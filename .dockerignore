@@ -5,3 +5,7 @@
 !server
 server/data
 !sdk/rust
+!admin
+admin/node_modules
+admin/dist
+admin/.astro

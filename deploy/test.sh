@@ -55,9 +55,12 @@ jar=$(mktemp); trap 'rm -f "$jar"' EXIT
 link=$(dc run --rm -T migrate invite-owner test@dwell.example 2>/dev/null)
 password=$(uuidgen)
 [ "$(status $url/api/me)" = 401 ] || fail "the admin API is open"
+for page in / /index.html /settings/; do [ "$(status $url$page)" = 303 ] || fail "$page opens without a session"; done
+api $url/sign-in/ | grep -q 'Sign in, Dwell' || fail "no sign-in page"; echo "ok: without a session only the sign-in page opens"
 [ "$(status -d '{"token":"'"${link#*#}"'","name":"Test","password":"'$password'"}' $url/api/invites/accept)" = 204 ] || fail "invite"
 [ "$(status -X POST $url/api/sign-out)" = 204 ] && [ "$(status $url/api/me)" = 401 ] || fail "sign-out"
 [ "$(status -d '{"email":"test@dwell.example","password":"'$password'"}' $url/api/sign-in)" = 204 ] || fail "sign-in"
+[ "$(status $url/)" = 200 ] || fail "no page after sign-in"
 key=$(api -d '{"name":"Made in the API","platforms":["web"]}' $url/api/apps | grep -o 'app_[0-9a-f]*'); sleep 11
 send 200; sent=$((sent - 1)); echo "ok: owner signs in, adds an app, and its key works"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H 'origin: https://evil.example' -X POST $url/api/apps)" = 403 ] || fail "another website can use the cookie"

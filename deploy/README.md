@@ -23,7 +23,7 @@ One program, `dwell-server`, is started with a different command for each servic
 | `nginx` | The only open port. Spreads requests, limits them for each address, sets the visitor's address | 1 |
 | `migrate` | Creates and updates the tables, then ends | 1 |
 | `intake` | Checks events, finds the place, puts them in the queue, answers with a receipt | `INTAKE_COPIES`, 2 |
-| `admin` | Team sign-in, roles, apps and keys: [12-team-access.md](../development/docs/12-team-access.md) | `ADMIN_COPIES`, 1 |
+| `admin` | The admin app: its pages, team sign-in, roles, apps and keys: [12-team-access.md](../development/docs/12-team-access.md) | `ADMIN_COPIES`, 1 |
 | `writer` | Moves groups from the queue to ClickHouse | `WRITER_COPIES`, 1 |
 
 The databases are in a network without a way in or out.
@@ -58,7 +58,7 @@ docker compose -f docker-compose.local.yml down          # add -v to delete the 
 3. Put the certificate in `deploy/certs/` as `cert.pem` (with its chain) and `key.pem`. After renewing it run `docker compose exec nginx nginx -s reload`.
 4. Set `DWELL_LISTEN=0.0.0.0:443`, `DWELL_LISTEN_HTTP=0.0.0.0:80` and `DWELL_PUBLIC_URL=https://your.domain`.
 5. Run `docker compose up -d --wait`.
-6. Run `docker compose run --rm migrate invite-owner you@example.com` and open the link. Until the screens exist, use the API.
+6. Run `docker compose run --rm migrate invite-owner you@example.com` and open the link.
 
 Without step 4 Dwell listens on this computer only. Another proxy in front must also use HTTPS towards Dwell. If it has a public address, add it to `TRUSTED_PROXIES`, otherwise places are those of the proxy. nginx limits requests for each address it sees, so behind such a proxy all visitors share one limit.
 
@@ -75,6 +75,7 @@ Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing d
 | `DWELL_SECRET_KEY` | none, needed | `admin`: encrypts stored credentials |
 | `DWELL_PUBLIC_URL` | `https://localhost:8443` | `admin`, `invite-owner`: links, callbacks, and the only page that may send changes |
 | `TRUSTED_PROXIES` | `127.0.0.0/8` | `intake`: networks whose `X-Forwarded-For` is believed |
+| `ADMIN_FILES` | `admin/dist` | `admin`: folder of the built admin app |
 | `LOCATION_FILE` | `server/data/city.mmdb` | `intake` |
 | `MAX_ACTIVE` | `1000` | `intake`: requests handled at once, for each copy |
 
