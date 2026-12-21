@@ -32,6 +32,6 @@ pub fn is_public(ip: &IpAddr) -> bool {
             !(a.is_private() || a.is_loopback() || a.is_link_local() || a.is_documentation() || a.is_multicast()
                 || x == 0 || x >= 240 || (x == 100 && y & 0xc0 == 64) || (x == 198 && y & 0xfe == 18) || (x, y, z) == (192, 0, 0))
         }
-        IpAddr::V6(a) => { let s = a.segments(); s[0] & 0xe000 == 0x2000 && !(s[0] == 0x2001 && s[1] == 0xdb8) }
+        IpAddr::V6(a) => { let s = a.segments(); s[0] & 0xe000 == 0x2000 && !(s[0] == 0x2001 && s[1] == 0xdb8) && !(s[0] == 0x3fff && s[1] < 0x1000) }
     }
 }
