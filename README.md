@@ -81,7 +81,7 @@ Live captures of the Dwell admin app (`1280×800`, seeded with `pnpm demo`):
 ## Speed
 
 <p align="center">
-  <img src="docs/benchmark.svg" alt="Chart of report times with 10 million events: the whole app dashboard takes 2.0 seconds the first time and 0.2 seconds when asked again" />
+  <img src="docs/benchmark.svg" alt="Chart of report times with 10 million events: the whole app dashboard takes 2.0 seconds, before it took 6.5, and with 5 people at once 2.0 instead of 13.6" />
 </p>
 
 Measured on one laptop with made-up events. All numbers and the method are in [docs/benchmark.md](docs/benchmark.md), and `pnpm bench` repeats them on your computer.
