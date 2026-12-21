@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 638" width="1160" height="638" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
 <title id="t">Dwell report speed with 10 million events</title>
-<desc id="d">Seconds for each report, the first time and asked again within 30 seconds. Whole app dashboard: 5.01 s, 1.60 s; People, visits and time: 2.76 s, 0.66 s; What people do, who comes back: 1.84 s, 0.90 s; Devices: 1.66 s, 0.18 s; One event, split by a custom field: 1.30 s, 0.93 s; Places: 1.02 s, under 0.01 s; One event, day by day: 0.70 s, 0.35 s; Values of a custom field: 0.68 s, under 0.01 s; Where people stop: 0.61 s, under 0.01 s; List of people: 0.33 s, 0.28 s; Dashboard, 5 people at once: 11.4 s, 5.33 s.</desc>
+<desc id="d">Seconds for each report, the first time and asked again within 30 seconds. Whole app dashboard: 4.04 s, 0.09 s; People, visits and time: 1.77 s, 0.26 s; What people do, who comes back: 1.67 s, 0.01 s; Devices: 1.50 s, 0.26 s; One event, split by a custom field: 1.26 s, 0.13 s; Places: 1.15 s, under 0.01 s; One event, day by day: 0.96 s, 0.21 s; Values of a custom field: 0.82 s, under 0.01 s; Where people stop: 0.50 s, 0.01 s; List of people: 0.32 s, 0.38 s; Dashboard, 5 people at once: 10.9 s, 0.37 s.</desc>
 <rect x="1" y="1" width="1158" height="636" rx="20" fill="#15161a" stroke="#3a3d46" stroke-width="1.5"/>
 <text x="28" y="44" font-size="21" font-weight="700" fill="#f4f4f2">Reports with 10 million events</text>
 <text x="28" y="68" font-size="13" fill="#a9acb8">Seconds to answer, last 30 days of 343,000 people. Shorter is faster.</text>
@@ -14,37 +14,37 @@
 <line x1="950.0" y1="124" x2="950.0" y2="572" stroke="#282a30"/><text x="950.0" y="590" font-size="11" fill="#a9acb8" text-anchor="middle">10 s</text>
 <line x1="1080.0" y1="124" x2="1080.0" y2="572" stroke="#282a30"/><text x="1080.0" y="590" font-size="11" fill="#a9acb8" text-anchor="middle">12 s</text>
 <text x="286" y="151" font-size="13" fill="#f4f4f2" text-anchor="end">Whole app dashboard</text>
-<path d="M300 135h321.6q4 0 4 4v5q0 4 -4 4h-321.6z" fill="#338ced"/><text x="633.6" y="145.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">5.01 s</text>
-<path d="M300 150h100.0q4 0 4 4v5q0 4 -4 4h-100.0z" fill="#00a888"/><text x="412.0" y="160.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">1.60 s</text>
+<path d="M300 135h258.6q4 0 4 4v5q0 4 -4 4h-258.6z" fill="#338ced"/><text x="570.6" y="145.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">4.04 s</text>
+<path d="M300 150h1.8q4 0 4 4v5q0 4 -4 4h-1.8z" fill="#00a888"/><text x="313.9" y="160.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.09 s</text>
 <text x="286" y="191" font-size="13" fill="#f4f4f2" text-anchor="end">People, visits and time</text>
-<path d="M300 175h175.4q4 0 4 4v5q0 4 -4 4h-175.4z" fill="#338ced"/><text x="487.4" y="185.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">2.76 s</text>
-<path d="M300 190h38.9q4 0 4 4v5q0 4 -4 4h-38.9z" fill="#00a888"/><text x="350.9" y="200.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.66 s</text>
+<path d="M300 175h111.0q4 0 4 4v5q0 4 -4 4h-111.0z" fill="#338ced"/><text x="423.1" y="185.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">1.77 s</text>
+<path d="M300 190h12.9q4 0 4 4v5q0 4 -4 4h-12.9z" fill="#00a888"/><text x="324.9" y="200.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.26 s</text>
 <text x="286" y="231" font-size="13" fill="#f4f4f2" text-anchor="end">What people do, who comes back</text>
-<path d="M300 215h115.6q4 0 4 4v5q0 4 -4 4h-115.6z" fill="#338ced"/><text x="427.6" y="225.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">1.84 s</text>
-<path d="M300 230h54.5q4 0 4 4v5q0 4 -4 4h-54.5z" fill="#00a888"/><text x="366.5" y="240.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.90 s</text>
+<path d="M300 215h104.5q4 0 4 4v5q0 4 -4 4h-104.5z" fill="#338ced"/><text x="416.6" y="225.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">1.67 s</text>
+<path d="M300 230h1.0q1.0 0 1.0 1.0v11.0q0 1.0 -1.0 1.0h-1.0z" fill="#00a888"/><text x="310.0" y="240.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.01 s</text>
 <text x="286" y="271" font-size="13" fill="#f4f4f2" text-anchor="end">Devices</text>
-<path d="M300 255h103.9q4 0 4 4v5q0 4 -4 4h-103.9z" fill="#338ced"/><text x="415.9" y="265.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">1.66 s</text>
-<path d="M300 270h7.7q4 0 4 4v5q0 4 -4 4h-7.7z" fill="#00a888"/><text x="319.7" y="280.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.18 s</text>
+<path d="M300 255h93.5q4 0 4 4v5q0 4 -4 4h-93.5z" fill="#338ced"/><text x="405.5" y="265.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">1.50 s</text>
+<path d="M300 270h12.9q4 0 4 4v5q0 4 -4 4h-12.9z" fill="#00a888"/><text x="324.9" y="280.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.26 s</text>
 <text x="286" y="311" font-size="13" fill="#f4f4f2" text-anchor="end">One event, split by a custom field</text>
-<path d="M300 295h80.5q4 0 4 4v5q0 4 -4 4h-80.5z" fill="#338ced"/><text x="392.5" y="305.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">1.30 s</text>
-<path d="M300 310h56.5q4 0 4 4v5q0 4 -4 4h-56.5z" fill="#00a888"/><text x="368.4" y="320.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.93 s</text>
+<path d="M300 295h77.9q4 0 4 4v5q0 4 -4 4h-77.9z" fill="#338ced"/><text x="389.9" y="305.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">1.26 s</text>
+<path d="M300 310h4.5q4 0 4 4v5q0 4 -4 4h-4.5z" fill="#00a888"/><text x="316.4" y="320.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.13 s</text>
 <text x="286" y="351" font-size="13" fill="#f4f4f2" text-anchor="end">Places</text>
-<path d="M300 335h62.3q4 0 4 4v5q0 4 -4 4h-62.3z" fill="#338ced"/><text x="374.3" y="345.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">1.02 s</text>
+<path d="M300 335h70.8q4 0 4 4v5q0 4 -4 4h-70.8z" fill="#338ced"/><text x="382.8" y="345.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">1.15 s</text>
 <path d="M300 350h1.0q1.0 0 1.0 1.0v11.0q0 1.0 -1.0 1.0h-1.0z" fill="#00a888"/><text x="310.0" y="360.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">under 0.01 s</text>
 <text x="286" y="391" font-size="13" fill="#f4f4f2" text-anchor="end">One event, day by day</text>
-<path d="M300 375h41.5q4 0 4 4v5q0 4 -4 4h-41.5z" fill="#338ced"/><text x="353.5" y="385.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">0.70 s</text>
-<path d="M300 390h18.8q4 0 4 4v5q0 4 -4 4h-18.8z" fill="#00a888"/><text x="330.8" y="400.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.35 s</text>
+<path d="M300 375h58.4q4 0 4 4v5q0 4 -4 4h-58.4z" fill="#338ced"/><text x="370.4" y="385.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">0.96 s</text>
+<path d="M300 390h9.7q4 0 4 4v5q0 4 -4 4h-9.7z" fill="#00a888"/><text x="321.6" y="400.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.21 s</text>
 <text x="286" y="431" font-size="13" fill="#f4f4f2" text-anchor="end">Values of a custom field</text>
-<path d="M300 415h40.2q4 0 4 4v5q0 4 -4 4h-40.2z" fill="#338ced"/><text x="352.2" y="425.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">0.68 s</text>
+<path d="M300 415h49.3q4 0 4 4v5q0 4 -4 4h-49.3z" fill="#338ced"/><text x="361.3" y="425.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">0.82 s</text>
 <path d="M300 430h1.0q1.0 0 1.0 1.0v11.0q0 1.0 -1.0 1.0h-1.0z" fill="#00a888"/><text x="310.0" y="440.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">under 0.01 s</text>
 <text x="286" y="471" font-size="13" fill="#f4f4f2" text-anchor="end">Where people stop</text>
-<path d="M300 455h35.6q4 0 4 4v5q0 4 -4 4h-35.6z" fill="#338ced"/><text x="347.6" y="465.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">0.61 s</text>
-<path d="M300 470h1.0q1.0 0 1.0 1.0v11.0q0 1.0 -1.0 1.0h-1.0z" fill="#00a888"/><text x="310.0" y="480.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">under 0.01 s</text>
+<path d="M300 455h28.5q4 0 4 4v5q0 4 -4 4h-28.5z" fill="#338ced"/><text x="340.5" y="465.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">0.50 s</text>
+<path d="M300 470h1.0q1.0 0 1.0 1.0v11.0q0 1.0 -1.0 1.0h-1.0z" fill="#00a888"/><text x="310.0" y="480.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.01 s</text>
 <text x="286" y="511" font-size="13" fill="#f4f4f2" text-anchor="end">List of people</text>
-<path d="M300 495h17.5q4 0 4 4v5q0 4 -4 4h-17.5z" fill="#338ced"/><text x="329.4" y="505.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">0.33 s</text>
-<path d="M300 510h14.2q4 0 4 4v5q0 4 -4 4h-14.2z" fill="#00a888"/><text x="326.2" y="520.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.28 s</text>
+<path d="M300 495h16.8q4 0 4 4v5q0 4 -4 4h-16.8z" fill="#338ced"/><text x="328.8" y="505.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">0.32 s</text>
+<path d="M300 510h20.7q4 0 4 4v5q0 4 -4 4h-20.7z" fill="#00a888"/><text x="332.7" y="520.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.38 s</text>
 <line x1="28" y1="528" x2="1132" y2="528" stroke="#3a3d46"/>
 <text x="286" y="551" font-size="13" fill="#f4f4f2" text-anchor="end">Dashboard, 5 people at once</text>
-<path d="M300 535h739.6q4 0 4 4v5q0 4 -4 4h-739.6z" fill="#338ced"/><text x="1051.6" y="545.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">11.4 s</text>
-<path d="M300 550h342.4q4 0 4 4v5q0 4 -4 4h-342.4z" fill="#00a888"/><text x="654.5" y="560.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">5.33 s</text>
-<text x="28" y="620" font-size="11.5" fill="#a9acb8">Laptop, Intel i5-10200H, ClickHouse limited to 4 GB. Typical of 5 runs, measured 2026-12-21. Made-up events. Run it yourself: pnpm bench</text></svg>
+<path d="M300 535h703.9q4 0 4 4v5q0 4 -4 4h-703.9z" fill="#338ced"/><text x="1015.9" y="545.5" font-size="11" fill="#f4f4f2" style="font-variant-numeric:tabular-nums">10.9 s</text>
+<path d="M300 550h20.1q4 0 4 4v5q0 4 -4 4h-20.1z" fill="#00a888"/><text x="332.1" y="560.5" font-size="11" fill="#a9acb8" style="font-variant-numeric:tabular-nums">0.37 s</text>
+<text x="28" y="620" font-size="11.5" fill="#a9acb8">Laptop, Intel i5-10200H, ClickHouse limited to 4 GB. Typical of 5 runs, measured 2026-12-22. Made-up events. Run it yourself: pnpm bench</text></svg>

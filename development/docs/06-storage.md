@@ -76,7 +76,7 @@ Files: [server/migrations](../../server/migrations). Built so far:
 | ClickHouse | `links` | A copy of which visitor is which person. It goes through the queue |
 | ClickHouse | `person_events`, `person_activity`, `person_visits` | Views of the three others, with the person in place of the visitor. Reports about people read these |
 | ClickHouse | `activity` | Who was active on which day. Filled from `events` by ClickHouse |
-| ClickHouse | `visits` | One row for each visit: when its events happened, and the last version and country. Filled from `events` by ClickHouse. Time spent, visits, versions and the list of people read this. A repeated event changes nothing in it |
+| ClickHouse | `visits` | One row for each visit: when its events happened, what people did (`names`), and the last version and country. Filled from `events` by ClickHouse. Time spent, visits, versions, who did what and the list of people read this. A repeated event changes nothing in it |
 
 `day` is the corrected time in the app's time zone when the event arrives. A later change of the time zone does not change old days.
 

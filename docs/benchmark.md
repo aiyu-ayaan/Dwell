@@ -1,22 +1,22 @@
 # How fast are the reports?
 
-Measured on 2026-12-21 with `pnpm bench`, on a laptop. Run it on your own computer to get your own numbers.
+Measured on 2026-12-22 with `pnpm bench`, on a laptop. Run it on your own computer to get your own numbers.
 
-10 million events, 342,995 people, 60 days. Intel(R) Core(TM) i5-10200H CPU @ 2.40GHz, 8 threads, 31 GB of memory, ClickHouse limited to 4 GB. Making the events took 23 seconds.
+10 million events, 342,995 people, 60 days. Intel(R) Core(TM) i5-10200H CPU @ 2.40GHz, 8 threads, 31 GB of memory, ClickHouse limited to 4 GB. Making the events took 27 seconds.
 
 | Report, last 30 days | Typical | Slowest of 5 | Again at once |
 | --- | --- | --- | --- |
-| Dashboard of an app, everything on it | 5.01 s | 5.49 s | 1.60 s |
-| People, visits and time, day by day | 2.76 s | 2.88 s | 0.66 s |
-| What people do, who comes back, versions | 1.84 s | 1.91 s | 0.90 s |
-| Where people stop | 0.61 s | 0.64 s | 0.00 s |
-| One event, day by day | 0.70 s | 0.80 s | 0.35 s |
-| One event, split by a custom field | 1.30 s | 1.43 s | 0.93 s |
-| Values of a custom field | 0.68 s | 0.71 s | 0.00 s |
-| Devices | 1.66 s | 1.86 s | 0.18 s |
-| Places | 1.02 s | 1.10 s | 0.00 s |
-| List of people | 0.33 s | 0.38 s | 0.28 s |
-| Dashboard, 5 people at once | 11.44 s | 11.87 s | 5.33 s |
+| Dashboard of an app, everything on it | 4.04 s | 6.35 s | 0.09 s |
+| People, visits and time, day by day | 1.77 s | 2.75 s | 0.26 s |
+| What people do, who comes back, versions | 1.67 s | 2.02 s | 0.01 s |
+| Where people stop | 0.50 s | 0.78 s | 0.01 s |
+| One event, day by day | 0.96 s | 1.00 s | 0.21 s |
+| One event, split by a custom field | 1.26 s | 1.74 s | 0.13 s |
+| Values of a custom field | 0.82 s | 0.99 s | 0.00 s |
+| Devices | 1.50 s | 1.89 s | 0.26 s |
+| Places | 1.15 s | 1.28 s | 0.00 s |
+| List of people | 0.32 s | 0.36 s | 0.38 s |
+| Dashboard, 5 people at once | 10.89 s | 13.22 s | 0.37 s |
 
 - **Typical** is the middle one of 5 runs. Every run counts from the start, with nothing remembered.
 - **Again at once** is one more run directly after. An answer that took more than half a second is kept for 30 seconds, as long as an open page waits before it asks again. Faster answers are always counted anew.
@@ -24,7 +24,25 @@ Measured on 2026-12-21 with `pnpm bench`, on a laptop. Run it on your own comput
 
 ## Before and after
 
-The same benchmark with 1 million events, before the table of visits and after it:
+10 million events on 2026-12-22, before and after cheaper counts and a list of what people did in each visit. Typical of 5 runs each, one after the other on the same laptop:
+
+| Report | Before | After |
+| --- | --- | --- |
+| Dashboard of an app, everything on it | 6.51 s | 4.04 s |
+| People, visits and time, day by day | 2.85 s | 1.77 s |
+| What people do, who comes back, versions | 1.98 s | 1.67 s |
+| Where people stop | 0.73 s | 0.50 s |
+| One event, day by day | 0.79 s | 0.96 s |
+| One event, split by a custom field | 1.37 s | 1.26 s |
+| Values of a custom field | 0.73 s | 0.82 s |
+| Devices | 1.60 s | 1.50 s |
+| Places | 1.22 s | 1.15 s |
+| List of people | 0.48 s | 0.32 s |
+| Dashboard, 5 people at once | 13.56 s | 10.89 s |
+
+Reports that were not changed also differ by up to 0.2 seconds between the two runs. Read small differences as noise.
+
+The step before that, on 2026-12-21: 1 million events, before the table of visits and after it:
 
 | Report | Before | After |
 | --- | --- | --- |

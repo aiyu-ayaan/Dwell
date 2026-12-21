@@ -111,7 +111,7 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [x] One address for `pnpm dev` and `pnpm start`, with the same data
 - [x] `pnpm dev` runs without an image or page build, at http://localhost:4321 with its own data
 - [x] Reports with 10 million events: a table of visits, no failed reports, and `pnpm bench` to measure them ([numbers](../docs/benchmark.md))
-- [ ] The whole dashboard within 2 seconds with 10 million events. It takes 5 seconds now, or 1.6 seconds when somebody asked within 30 seconds ([plan](docs/14-report-speed.md))
+- [ ] The whole dashboard within 2 seconds with 10 million events. It takes 4 seconds now (6.5 before 2026-12-22), or 0.1 seconds when somebody asked within 30 seconds ([plan](docs/14-report-speed.md))
 - [ ] Benchmark while events arrive, and with several apps
 - [ ] Filter all reports by the value of a custom field
 - [ ] Filter all reports by the value of a custom field
