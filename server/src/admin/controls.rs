@@ -11,7 +11,25 @@ use std::sync::Arc;
 /// Of every app the person may see.
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Vec<Control>>, Error> {
     let apps: Vec<i32> = member.apps.keys().copied().collect();
-    Ok(Json(controls::read(&admin.pg, member.role.is_none().then_some(&apps)).await?))
+    Ok(Json(controls::read(&admin.pg, member.role.is_none().then_some(&apps), false).await?))
+}
+
+/// Deleted ones, which can be brought back.
+pub async fn deleted(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>) -> Result<Json<Vec<Control>>, Error> {
+    member.require_in(Permission::ReadApp, app)?;
+    Ok(Json(controls::read(&admin.pg, Some(&[app]), true).await?))
+}
+
+async fn kind(admin: &Admin, app: i32, key: &str) -> Result<Kind, Error> {
+    sqlx::query_scalar("SELECT kind FROM control WHERE app_id = $1 AND key = $2 AND removed_at IS NULL").bind(app).bind(key).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)
+}
+
+/// Every app downloads all its values and the intake keeps them in memory. The same limits as Firebase.
+async fn check_size(db: &mut sqlx::PgConnection, app: i32) -> Result<(), Error> {
+    let (count, size): (i64, i64) = sqlx::query_as("SELECT count(*), coalesce(sum(length(value::text) + length(rules::text)), 0)::bigint FROM control WHERE app_id = $1 AND removed_at IS NULL").bind(app).fetch_one(db).await?;
+    if count > 3000 { return Err(Error::Bad("An app can have up to 3,000 controls. Delete some that no version of the app uses")) }
+    if size > 1_000_000 { return Err(Error::Bad("All controls of an app together can have 1,000,000 characters. Make some shorter, or delete old ones")) }
+    Ok(())
 }
 
 async fn platforms(admin: &Admin, app: i32) -> Result<Vec<String>, Error> {
@@ -33,6 +51,7 @@ pub async fn create(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
     form.setting.check(form.kind, &platforms(&admin, app).await?).map_err(Error::Bad)?;
     let (s, mut tx) = (&form.setting, admin.pg.begin().await?);
     if !controls::insert(&mut tx, app, &form.key, form.kind, s).await? { return Err(Error::Conflict("This app already has a control with this name for developers")) }
+    check_size(&mut tx, app).await?;
     remember(&mut tx, app, &form.key, member.id, s).await?;
     audit(&mut *tx, member.id, Some(app), "control.create", json!({ "key": form.key })).await?;
     tx.commit().await?;
@@ -45,12 +64,13 @@ pub struct Change { version: i32, #[serde(flatten)] setting: Setting }
 /// `version` is the one the person saw. If somebody else was faster, nothing is overwritten.
 pub async fn change(State(admin): State<Arc<Admin>>, member: Member, Path((app, key)): Path<(i32, String)>, Json(form): Json<Change>) -> Result<StatusCode, Error> {
     member.require_in(Permission::ChangeApp, app)?;
-    let kind: Kind = sqlx::query_scalar("SELECT kind FROM control WHERE app_id = $1 AND key = $2").bind(app).bind(&key).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
+    let kind = kind(&admin, app, &key).await?;
     form.setting.check(kind, &platforms(&admin, app).await?).map_err(Error::Bad)?;
     let (s, mut tx) = (&form.setting, admin.pg.begin().await?);
-    let changed = sqlx::query("UPDATE control SET name = $4, value = $5, rules = $6, off = $7, about = $8, unit = $9, share_group = $10, built_in = $11, version = version + 1 WHERE app_id = $1 AND key = $2 AND version = $3")
+    let changed = sqlx::query("UPDATE control SET name = $4, value = $5, rules = $6, off = $7, about = $8, unit = $9, share_group = $10, built_in = $11, version = version + 1 WHERE app_id = $1 AND key = $2 AND version = $3 AND removed_at IS NULL")
         .bind(app).bind(&key).bind(form.version).bind(&s.name).bind(&s.value).bind(Column(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).bind(&s.share_group).bind(s.built_in).execute(&mut *tx).await?;
     if changed.rows_affected() == 0 { return Err(Error::Conflict("Somebody else changed this control. Reload the page to see it")) }
+    check_size(&mut tx, app).await?;
     remember(&mut tx, app, &key, member.id, s).await?;
     audit(&mut *tx, member.id, Some(app), "control.change", json!({ "key": key })).await?;
     tx.commit().await?;
@@ -61,8 +81,19 @@ pub async fn change(State(admin): State<Arc<Admin>>, member: Member, Path((app, 
 pub async fn remove(State(admin): State<Arc<Admin>>, member: Member, Path((app, key)): Path<(i32, String)>) -> Result<StatusCode, Error> {
     member.require_in(Permission::ChangeApp, app)?;
     let mut tx = admin.pg.begin().await?;
-    if sqlx::query("DELETE FROM control WHERE app_id = $1 AND key = $2").bind(app).bind(&key).execute(&mut *tx).await?.rows_affected() == 0 { return Err(Error::NotFound) }
+    if sqlx::query("UPDATE control SET removed_at = now(), version = version + 1 WHERE app_id = $1 AND key = $2 AND removed_at IS NULL").bind(app).bind(&key).execute(&mut *tx).await?.rows_affected() == 0 { return Err(Error::NotFound) }
     audit(&mut *tx, member.id, Some(app), "control.remove", json!({ "key": key })).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// As it was. The app gets its value again.
+pub async fn restore(State(admin): State<Arc<Admin>>, member: Member, Path((app, key)): Path<(i32, String)>) -> Result<StatusCode, Error> {
+    member.require_in(Permission::ChangeApp, app)?;
+    let mut tx = admin.pg.begin().await?;
+    if sqlx::query("UPDATE control SET removed_at = NULL, version = version + 1 WHERE app_id = $1 AND key = $2 AND removed_at IS NOT NULL").bind(app).bind(&key).execute(&mut *tx).await?.rows_affected() == 0 { return Err(Error::NotFound) }
+    check_size(&mut tx, app).await?;
+    audit(&mut *tx, member.id, Some(app), "control.restore", json!({ "key": key })).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -72,7 +103,7 @@ pub async fn remove(State(admin): State<Arc<Admin>>, member: Member, Path((app, 
 /// How many devices of the last 30 days would get which value from this setting. Nothing is saved.
 pub async fn preview(State(admin): State<Arc<Admin>>, member: Member, Path((app, key)): Path<(i32, String)>, Json(setting): Json<Setting>) -> Result<Json<Value>, Error> {
     member.require_in(Permission::ReadApp, app)?;
-    let kind: Kind = sqlx::query_scalar("SELECT kind FROM control WHERE app_id = $1 AND key = $2").bind(app).bind(&key).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
+    let kind = kind(&admin, app, &key).await?;
     setting.check(kind, &platforms(&admin, app).await?).map_err(Error::Bad)?;
     // The same order as place_in() in controls.rs, a test compares them. Everybody between two shares gets the same, so they are counted together.
     let edges = std::iter::once(0).chain(setting.rules.iter().map(|r| r.places())).map(|n| n.to_string()).collect::<Vec<_>>().join(",");

@@ -35,6 +35,32 @@ async fn a_control_keeps_its_history_and_nobody_overwrites_somebody_else() {
     assert_eq!(owner.status(Method::DELETE, &format!("{all}/other"), Value::Null).await, 204);
     assert_eq!(owner.status(Method::DELETE, &one, Value::Null).await, 204);
     assert_eq!(owner.get("/api/controls").await, json!([]));
+    assert!(dwell_server::controls::load(&s.pg).await.unwrap().is_empty(), "apps no longer get it");
+    assert_eq!(owner.status(Method::PUT, &one, json!({ "version": 3, "name": "PDF", "value": true })).await, 404);
+
+    // Brought back as it was, and a new one may take the place of a deleted one.
+    let limit = |value: Value| json!({ "key": "limit", "kind": "number", "name": "Limit", "value": value });
+    let (all_deleted, limit_path) = (format!("/api/apps/{app}/deleted-controls"), format!("{all}/limit"));
+    assert_eq!(owner.status(Method::POST, &all, limit(json!(5))).await, 201);
+    assert_eq!(owner.status(Method::POST, &format!("{limit_path}/restore"), Value::Null).await, 404, "it is not deleted");
+    assert_eq!(owner.status(Method::DELETE, &limit_path, Value::Null).await, 204);
+    assert!(owner.get(&all_deleted).await.as_array().unwrap().iter().any(|c| c["key"] == "limit"));
+    assert_eq!(owner.status(Method::POST, &format!("{limit_path}/restore"), Value::Null).await, 204);
+    let back = owner.get("/api/controls").await[0].clone();
+    assert_eq!((&back["value"], &back["version"], owner.get(&format!("{limit_path}/history")).await.as_array().unwrap().len()), (&json!(5), &json!(3), 1));
+    assert_eq!(owner.status(Method::DELETE, &limit_path, Value::Null).await, 204);
+    assert_eq!(owner.status(Method::POST, &all, limit(json!(6))).await, 201);
+    assert_eq!(owner.get(&format!("{limit_path}/history")).await.as_array().unwrap().len(), 2, "the same kind keeps its history");
+    assert_eq!(owner.status(Method::DELETE, &limit_path, Value::Null).await, 204);
+    assert_eq!(owner.status(Method::POST, &all, json!({ "key": "limit", "kind": "text", "name": "Limit", "value": "six" })).await, 201);
+    assert_eq!(owner.get(&format!("{limit_path}/history")).await.as_array().unwrap().len(), 1, "an old number does not fit a text");
+    assert_eq!(owner.status(Method::POST, &all, new("limit")).await, 409);
+
+    // Limits of one app.
+    sqlx::query("INSERT INTO control (app_id, key, kind, name, value) SELECT $1, 'c' || n, 'text', 'C', to_jsonb(repeat('a', 328)) FROM generate_series(1, 2999) n").bind(app.as_i64().unwrap() as i32).execute(&s.pg).await.unwrap();
+    assert_eq!(owner.status(Method::POST, &all, new("one_more")).await, 400, "3,000 controls");
+    assert_eq!(owner.status(Method::PUT, &format!("{all}/c1"), json!({ "version": 1, "name": "C", "value": "a".repeat(20_000) })).await, 400, "1,000,000 characters");
+    assert_eq!(owner.status(Method::PUT, &format!("{all}/c1"), json!({ "version": 1, "name": "C", "value": "b" })).await, 204);
     s.stop().await;
 }
 

@@ -89,7 +89,7 @@ pub async fn show(State(admin): State<Arc<Admin>>, member: Member, Path((app, vi
     let Some(span) = span.first() else { return Err(Error::NotFound) };
     let installs: Vec<Uuid> = devices.iter().map(|d| d.install).collect();
     let (controls, described, _, said, agreed) = tokio::try_join!(
-        async { if devices.is_empty() { Ok(vec![]) } else { controls::read(&admin.pg, Some(&[app])).await } },
+        async { if devices.is_empty() { Ok(vec![]) } else { controls::read(&admin.pg, Some(&[app]), false).await } },
         fields::described(&admin, app),
         audit(&admin.pg, member.id, Some(app), "person.view", json!({})),
         feedback(&admin, app, &installs, Some(200)),

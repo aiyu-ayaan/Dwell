@@ -57,7 +57,7 @@ pub async fn create(State(admin): State<Arc<Admin>>, member: Member, Json(form):
     let mut tx = admin.pg.begin().await?;
     sqlx::query("UPDATE app SET icon = $2, shares_accounts = $3 WHERE id = $1").bind(id).bind(&form.icon).bind(form.shares_accounts).execute(&mut *tx).await?;
     if let Some(from) = form.copy_controls_from {
-        for Control { key, kind, mut setting, .. } in controls::read(&mut *tx, Some(&[from])).await? {
+        for Control { key, kind, mut setting, .. } in controls::read(&mut *tx, Some(&[from]), false).await? {
             // Lines for devices that the new app does not have are left out.
             setting.rules.retain_mut(|r| { let all = r.platforms.is_empty(); r.platforms.retain(|p| platforms.iter().any(|q| q == p.name())); all || !r.platforms.is_empty() });
             // A line with a version may have been for one device only, and now it would be for several.
@@ -89,7 +89,7 @@ pub async fn change(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
     sqlx::query("INSERT INTO app_platform (app_id, platform) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING").bind(app).bind(&platforms).execute(&mut *tx).await?;
     if let [only] = &before[..] && platforms.len() > 1 {
         // So far a line about versions could only mean this platform. From now on it has to say so.
-        for Control { key, mut setting, .. } in controls::read(&mut *tx, Some(&[app])).await? {
+        for Control { key, mut setting, .. } in controls::read(&mut *tx, Some(&[app]), false).await? {
             let mut changed = false;
             for r in setting.rules.iter_mut().filter(|r| r.platforms.is_empty() && (r.from.is_some() || r.below.is_some())) { r.platforms = form.platforms.iter().copied().filter(|p| p.name() == only).collect(); changed = true }
             if !changed { continue }
@@ -107,7 +107,7 @@ pub async fn change(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
 /// What would be lost, for the question before deleting.
 pub async fn size(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>) -> Result<Json<Value>, Error> {
     member.require(Permission::CreateApp)?;
-    let (feedback, controls, keys): (i64, i64, i64) = sqlx::query_as("SELECT (SELECT count(*) FROM feedback WHERE app_id = app.id), (SELECT count(*) FROM control WHERE app_id = app.id), (SELECT count(*) FROM app_key WHERE app_id = app.id AND revoked_at IS NULL) FROM app WHERE id = $1").bind(app).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
+    let (feedback, controls, keys): (i64, i64, i64) = sqlx::query_as("SELECT (SELECT count(*) FROM feedback WHERE app_id = app.id), (SELECT count(*) FROM control WHERE app_id = app.id AND removed_at IS NULL), (SELECT count(*) FROM app_key WHERE app_id = app.id AND revoked_at IS NULL) FROM app WHERE id = $1").bind(app).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
     let s = admin.ch.rows::<Size>(&format!("SELECT uniqExact(event_id) AS events, uniqExact(visitor) AS people FROM person_events WHERE app = {app}")).await?.pop();
     Ok(Json(json!({ "events": s.as_ref().map_or(0, |s| s.events), "people": s.map_or(0, |s| s.people), "feedback": feedback, "controls": controls, "keys": keys })))
 }

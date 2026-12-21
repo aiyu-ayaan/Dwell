@@ -38,6 +38,8 @@ async fn every_route_with_every_role() {
         (get.clone(), format!("/api/apps/{two}/controls/a/history"), none.clone(), [401, 404, 200, 200, 200]),
         (post.clone(), format!("/api/apps/{two}/controls/a/preview"), json!({ "name": "A", "value": true }), [401, 404, 200, 200, 200]),
         (delete.clone(), format!("/api/apps/{two}/controls/a"), none.clone(), [401, 404, 403, 204, 404]),
+        (get.clone(), format!("/api/apps/{two}/deleted-controls"), none.clone(), [401, 404, 200, 200, 200]),
+        (post.clone(), format!("/api/apps/{two}/controls/a/restore"), none.clone(), [401, 404, 403, 204, 404]),
         (get.clone(), format!("/api/apps/{two}/fields"), none.clone(), [401, 404, 200, 200, 200]),
         (put.clone(), format!("/api/apps/{two}/fields/format"), json!({ "name": "Format" }), [401, 404, 403, 204, 204]),
         (put.clone(), "/api/apps/999/fields/format".into(), json!({ "name": "Format" }), [401, 404, 403, 404, 404]),

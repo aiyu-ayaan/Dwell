@@ -224,16 +224,19 @@ impl Setting {
     }
 }
 
-/// The controls of these apps, or of all. One that cannot be read, for example after going back to an older Dwell, is left out:
+/// The controls of these apps, or of all, or those that were deleted. One that cannot be read, for example after going back to an older Dwell, is left out:
 /// apps then use the value built into them. It must not stop the others.
-pub async fn read(db: impl PgExecutor<'_>, apps: Option<&[i32]>) -> sqlx::Result<Vec<Control>> {
-    let rows = sqlx::query("SELECT app_id, key, kind, version, name, about, unit, value, rules, off, share_group, built_in FROM control WHERE $1::int[] IS NULL OR app_id = ANY($1) ORDER BY lower(name), app_id").bind(apps).fetch_all(db).await?;
+pub async fn read(db: impl PgExecutor<'_>, apps: Option<&[i32]>, deleted: bool) -> sqlx::Result<Vec<Control>> {
+    let rows = sqlx::query("SELECT app_id, key, kind, version, name, about, unit, value, rules, off, share_group, built_in FROM control WHERE ($1::int[] IS NULL OR app_id = ANY($1)) AND (removed_at IS NOT NULL) = $2 ORDER BY lower(name), app_id").bind(apps).bind(deleted).fetch_all(db).await?;
     Ok(rows.iter().filter_map(|r| Control::from_row(r).inspect_err(|e| eprintln!("a control cannot be read: {e}")).ok()).collect())
 }
 
-/// False if the app already has one with this key.
+/// False if the app already has one with this key. A deleted one is replaced, and its history goes on unless it was another kind.
 pub async fn insert(db: &mut PgConnection, app: i32, key: &str, kind: Kind, s: &Setting) -> sqlx::Result<bool> {
-    let made = sqlx::query("INSERT INTO control (app_id, key, kind, name, value, rules, off, about, unit, share_group, built_in) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING")
+    sqlx::query("DELETE FROM control_change h USING control c WHERE c.app_id = $1 AND c.key = $2 AND c.kind <> $3 AND c.removed_at IS NOT NULL AND h.app_id = c.app_id AND h.key = c.key").bind(app).bind(key).bind(kind).execute(&mut *db).await?;
+    let made = sqlx::query("INSERT INTO control (app_id, key, kind, name, value, rules, off, about, unit, share_group, built_in) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        ON CONFLICT (app_id, key) DO UPDATE SET (kind, name, value, rules, off, about, unit, share_group, built_in, version, removed_at) =
+            (excluded.kind, excluded.name, excluded.value, excluded.rules, excluded.off, excluded.about, excluded.unit, excluded.share_group, excluded.built_in, control.version + 1, NULL) WHERE control.removed_at IS NOT NULL")
         .bind(app).bind(key).bind(kind).bind(&s.name).bind(&s.value).bind(Json(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).bind(&s.share_group).bind(s.built_in).execute(db).await?;
     Ok(made.rows_affected() > 0)
 }
@@ -241,7 +244,7 @@ pub async fn insert(db: &mut PgConnection, app: i32, key: &str, kind: Kind, s: &
 /// Of every app. The intake keeps them in memory, so it answers while PostgreSQL is down.
 pub async fn load(pg: &PgPool) -> anyhow::Result<HashMap<i32, Vec<Control>>> {
     let mut apps = HashMap::<i32, Vec<Control>>::new();
-    for c in read(pg, None).await? { apps.entry(c.app).or_default().push(c) }
+    for c in read(pg, None, false).await? { apps.entry(c.app).or_default().push(c) }
     Ok(apps)
 }
 
