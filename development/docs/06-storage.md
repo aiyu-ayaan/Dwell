@@ -85,9 +85,9 @@ Files: [server/migrations](../../server/migrations). Built so far:
 Config is read far more often than it changes.
 
 1. The server keeps each project's rules in memory and applies them there. No database is asked in the normal case.
-2. A change is saved in PostgreSQL, then Valkey tells every server to reload.
-3. If an app already has the current version, the server answers "not changed" without a body.
-4. If Valkey is down, servers read PostgreSQL on a timer.
+2. A change is saved in PostgreSQL. Every server reads the controls again each 10 seconds. Planned: Valkey tells them at once.
+3. If an app already has the current values, the server answers 304 without a body. The app sends the `ETag` of its last answer. The tag is made from the values alone, so every copy of the server gives the same.
+4. If PostgreSQL is down, servers keep the last controls they read.
 
 ## Fast reports
 

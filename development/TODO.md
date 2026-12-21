@@ -6,7 +6,7 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 
 ## Now
 
-- **Doing:** phase 1. Events go through nginx, intake, Valkey and writer into ClickHouse ([how to run](../deploy/README.md)). The admin service has sign-in, login services and roles ([12](docs/12-team-access.md)), with screens for everything that has data ([13](docs/13-design-system.md)). Custom fields and the controls (remote config) work from app to screen. The server counts somebody who signs in on several devices once. Reports are a list of apps, and a dashboard for each app. The Rust SDK offline queue is in, but it does not send yet.
+- **Doing:** phase 1. Events go through nginx, intake, Valkey and writer into ClickHouse ([how to run](../deploy/README.md)). The admin service has sign-in, login services and roles ([12](docs/12-team-access.md)), with screens for everything that has data ([13](docs/13-design-system.md)). Custom fields and the controls (remote config) work from app to screen, with the conditions that Firebase has (#21). The server counts somebody who signs in on several devices once. Reports are a list of apps, and a dashboard for each app. The Rust SDK offline queue is in, but it does not send yet.
 - **Waiting for the owner:** approval of the [mockups](mockups) and chart colours.
 - **Next:** sending from the Rust SDK, with `identify`, then consent.
 - **Blocked:** comparing the admin screens waits for "Plan deck".
@@ -127,11 +127,14 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 
 ## Phase 2: Remote config
 
-- [ ] Typed values, rules and percentage rollout, with values and versions per platform
+- [x] Typed values, rules and percentage rollout, with values and versions per platform
 - [ ] Saved and built-in values in both SDKs
 - [x] History, undo and audit log
 - [x] Config screen, with ready-made starts and the code for the developer
-- [ ] Lines for a language, a system version and the value of a custom field (the app has to send them)
+- [x] Lines for a language, a system version and a detail of the app (the app has to send them)
+- [x] Lines with a start and end, shares with decimals, the same people for several controls, the built-in value, bringing back deleted controls, limits, and 304 for apps that have the current values ([contract](../contract/README.md#ask-for-controls), #21)
+- [ ] Shares for the person instead of the device after a sign-in ([05](docs/05-cross-platform.md))
+- [ ] Run `deploy/test.sh` with the 304 answer through nginx
 
 **Done when:** a feature in a real app is switched off remotely, and the app still starts without the network.
 

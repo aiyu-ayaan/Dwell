@@ -73,7 +73,7 @@ Each product has one list of event names used by every platform, for example `do
 - Rules compare versions **within** a platform, because web 5.1 and Android 2.3 are unrelated.
 - A feature can have a first version for each platform. Android may lag behind the web while it waits for store review.
 - Percentage rollouts use the user ID when there is one, so a person gets the same value everywhere. Before sign-in they use the install ID.
-- A value can therefore change at sign-in. This is a known problem without a perfect answer: hashing by device is stable at sign-in, but differs between a person's devices ([PostHog](https://posthog.com/docs/feature-flags/device-bucketing)). Each rollout chooses: **same for the person** (default) or **stable on the device**.
+- A value can therefore change at sign-in. This is a known problem without a perfect answer: hashing by device is stable at sign-in, but differs between a person's devices ([PostHog](https://posthog.com/docs/feature-flags/device-bucketing)). Each rollout chooses: **same for the person** (default) or **stable on the device**. Built so far: stable on the device.
 
 ## Feedback on several platforms
 

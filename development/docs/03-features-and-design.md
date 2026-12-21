@@ -16,9 +16,16 @@ Dwell is the internal admin app of a product company. One place holds all its pr
 ## Remote config
 
 - Values: yes or no, number, text, JSON.
-- Rules: platform, app version, OS, country, language, percentage of users.
+- Rules: platform, app version, system and its version, country, language, a start and end, details that the app sends, percentage of users with up to 4 decimals. The first line that fits decides.
+- Something that is not known never fits. An app without a version number is neither old nor new, and a line about a language does not fit a device that sends none.
+- A line, or everyone else, can get "the value built into the app". Then nothing is sent.
+- Controls with the same word in "Same people as" give their shares to the same people. Otherwise each control picks its own.
+- Start and end follow the clock of the server, because a device can have a wrong one.
+- A deleted control can be brought back with its lines and history.
+- Limits, the same as in [Firebase](https://firebase.google.com/docs/remote-config/parameters): 3,000 controls and 1,000,000 characters for each app.
+- Left out on purpose: patterns (regular expressions), groups of controls, and lines for single installs. A list of installs is personal data, so it would also need export and deletion. An app can send a detail such as `tester` instead.
 - Uses: feature switch, emergency off, minimum version, maintenance notice, announcement.
-- Every change is recorded and can be undone in one click.
+- Every change is recorded and can be undone in one click. Each control is published on its own.
 - Config is readable by anyone with the app. Never put secrets in it.
 
 ## Analytics
