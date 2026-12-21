@@ -1,0 +1,17 @@
+:root { color-scheme: light dark; --ink: light-dark(#15161a, #f4f4f2); --soft: light-dark(#5b606e, #a9acb8); --page: light-dark(#fff, #15161a); --line: light-dark(#7a7f8c, #777b88); --quiet: light-dark(#eceef2, #282a30); }
+/* The dialog follows color-scheme. This is all it takes to give it the corners of this site. */
+dwell-feedback { --dwell-radius: 6px; }
+* { box-sizing: border-box; }
+body { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; font: 1rem/1.5 system-ui, sans-serif; color: var(--ink); background: var(--page); }
+h1 { margin: 0; font-size: 1.75rem; line-height: 1.2; } h2 { margin: 0; font-size: 1.125rem; }
+header, main, footer, section { margin-bottom: 2rem; }
+section { padding: 1rem; border: 1px solid var(--line); border-radius: 6px; }
+button { min-height: 2.75rem; padding: 0 .875rem; font: inherit; color: inherit; background: var(--quiet); border: 0; border-radius: 6px; cursor: pointer; }
+#yes, #no, #note button { background: var(--ink); color: var(--page); }
+input { min-height: 2.75rem; flex: 1 1 12rem; min-width: 0; padding: 0 .75rem; font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; }
+form { display: flex; flex-wrap: wrap; gap: .5rem; } label { flex-basis: 100%; font-weight: 600; }
+ul { padding: 0; list-style: none; } li { padding: .625rem 0; border-bottom: 1px solid var(--quiet); overflow-wrap: anywhere; }
+footer, #limit { color: var(--soft); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; } dd { margin: 0; overflow-wrap: anywhere; color: var(--ink); }
+button + button { margin-inline-start: .25rem; }
+:focus-visible { outline: 2px solid light-dark(#1d6fe8, #8cbcff); outline-offset: 2px; }
