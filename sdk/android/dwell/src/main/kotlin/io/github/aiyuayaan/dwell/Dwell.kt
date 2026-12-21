@@ -124,7 +124,7 @@ public object Dwell {
         return Env(
             folder = { folder(app) },
             now = { Moment(System.currentTimeMillis(), SystemClock.elapsedRealtime()) },
-            // Android 6 does not count starts. Then each process is a run of its own.
+            // If a phone does not count its starts, each process is a run of its own.
             run = Settings.Global.getString(app.contentResolver, "boot_count") ?: uuid4(),
             loop = object : Loop {
                 override fun execute(work: Runnable) = timer.execute(work)

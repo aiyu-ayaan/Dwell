@@ -18,7 +18,8 @@ subprojects {
     afterEvaluate {
         extensions.configure<CommonExtension>("android") {
             compileSdk = 37
-            defaultConfig.minSdk = 23
+            // The lowest that WorkManager 2.12 allows.
+            defaultConfig.minSdk = 24
             lint.warningsAsErrors = true
             // New versions of other libraries must not break a build that did not change.
             lint.disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
