@@ -128,7 +128,7 @@ impl Controls {
     }
 
     /// `listener` is told which keys changed, whenever new values start to count. It runs on the thread of the library or of `apply()`, and should not wait.
-    /// Call what is returned to stop listening.
+    /// Call what is returned to stop listening. A clone of `Dwell` inside it keeps the library running until then.
     pub fn on_change(&self, listener: impl Fn(&[String]) + Send + Sync + 'static) -> impl FnOnce() + Send + 'static {
         let id = uuid::Uuid::new_v4();
         lock(&self.listeners).push((id, Arc::new(listener)));

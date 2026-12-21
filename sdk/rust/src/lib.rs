@@ -1,10 +1,21 @@
-//! Rust SDK. So far: consent, sessions and events, without the thread that runs them.
+//! Sends events, sign-ins and feedback of an app to a Dwell server, and reads its remote controls.
+//!
+//! Nothing is recorded before [`Dwell::set_consent`]`(true)`. The README has a guide.
+//!
+//! ```no_run
+//! use dwell::{Config, Dwell, props};
+//! let dwell = Dwell::start(Config::new("https://dwell.example.com", "app_...", "1.0.0", "/folder/of/the/app"));
+//! dwell.set_consent(true);
+//! dwell.track("document_exported", props! { "format" => "pdf" });
+//! let limit = dwell.config().whole_number("upload_limit_mb", 20);
+//! ```
 mod answer;
 mod check;
 mod controls;
 mod core;
 mod people;
 mod queue;
+mod run;
 mod state;
 mod world;
 
@@ -12,8 +23,13 @@ pub use controls::{Apply, ConfigInfo, ControlSettings, Controls, Refreshed, Sour
 pub use dwell_contract::{FeedbackKind, Platform};
 pub use serde_json::Value;
 pub use state::Dropped;
+use core::{Core, Shared};
+use dwell_contract::Feedback;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc::channel};
+use std::time::{Duration, Instant};
+use uuid::Uuid;
+use world::{Real, World};
 
 /// Custom fields of an event, made with [`props!`].
 pub type Props = serde_json::Map<String, Value>;
@@ -62,6 +78,97 @@ impl Config {
     pub fn system_version(self, version: impl Into<String>) -> Self { Self { system_version: version.into(), ..self } }
     pub fn controls(self, controls: ControlSettings) -> Self { Self { controls, ..self } }
 }
+
+/// How long the end of the app may wait for the disk.
+const LAST_SAVE: Duration = Duration::from_secs(1);
+
+/// The library, running. Clones are the same one. Nothing here fails, and only [`close`](Self::close) and [`Controls::refresh`] wait.
+#[derive(Clone)]
+pub struct Dwell(Arc<Inner>);
+
+struct Inner { shared: Arc<Shared>, world: Arc<dyn World>, install: Uuid, platform: Platform, version: String }
+
+impl Dwell {
+    /// Always gives a working object. If the folder cannot be used it works from memory, and [`status`](Self::status) says so.
+    pub fn start(config: Config) -> Self { Self::start_in(config, Arc::new(Real::new())) }
+
+    fn start_in(config: Config, world: Arc<dyn World>) -> Self {
+        let (jobs, work) = channel();
+        let core = Core::new(config, world.clone(), jobs);
+        let inner = Inner { shared: core.shared.clone(), world, install: core.state.install, platform: core.config.platform, version: core.config.version.clone() };
+        if let Err(e) = std::thread::Builder::new().name("dwell".into()).spawn(move || run::run(core, work)) {
+            let mut status = lock(&inner.shared.status);
+            (status.saved, status.problem) = (false, Some(format!("nothing is recorded: {e}")));
+        }
+        Self(Arc::new(inner))
+    }
+
+    /// Remembered. Before the first `true` no event is kept or sent. `false` deletes what waits.
+    pub fn set_consent(&self, analytics: bool) {
+        let at = self.0.world.at();
+        self.0.tell(move |core| core.consent(at, analytics));
+    }
+
+    /// Something a person did. `props` are custom fields, up to 8 KB. Never put names, email addresses or passwords in them.
+    pub fn track(&self, name: impl Into<String>, props: Props) {
+        let (at, id, name) = (self.0.world.at(), Uuid::now_v7(), name.into());
+        let props = check::event(&name, &props, &self.0.version, at.ts).then_some(props);
+        self.0.tell(move |core| core.track(at, id, &name, props));
+    }
+
+    /// After a sign-in, with the token from your backend. An app can call it at each start. Does nothing before consent.
+    pub fn identify(&self, token: impl Into<String>) {
+        let token = token.into();
+        self.0.tell(move |core| core.identify(token));
+    }
+
+    /// At sign-out: the next person is somebody else.
+    pub fn reset(&self) { self.0.tell(Core::new_visitor) }
+
+    /// Saves it for sending, also without consent, and says at once whether it is valid. A rating needs a score from 1 to 5, the others a message of at most 5,000 characters.
+    pub fn feedback(&self, kind: FeedbackKind, score: Option<i16>, message: impl Into<String>) -> bool {
+        let Inner { install, platform, version, .. } = &*self.0;
+        let f = Feedback { id: Uuid::now_v7(), install: *install, platform: *platform, version: version.clone(), kind, score, message: message.into() };
+        let good = check::feedback(&f);
+        if good { self.0.tell(move |core| core.feedback(f)) }
+        good
+    }
+
+    /// The remote controls.
+    pub fn config(&self) -> &Controls { &self.0.shared.controls }
+
+    /// What the app knows about itself, for lines of controls. Replaces what was said before.
+    pub fn set_details(&self, details: Props) { self.0.tell(move |core| core.set_details(details)) }
+
+    /// Whether somebody uses the app now: its window is in front, and there was input in the last 5 minutes. Time of use is measured from this.
+    pub fn set_in_use(&self, in_use: bool) {
+        let at = self.0.world.at();
+        self.0.tell(move |core| core.use_changed(at, in_use));
+    }
+
+    /// For a debug screen. A call from this moment may not show yet.
+    pub fn status(&self) -> Status { lock(&self.0.shared.status).clone() }
+
+    /// Sends now, unless the server asked to wait. Does not wait for it.
+    pub fn flush(&self) { self.0.tell(Core::flush) }
+
+    /// Call it when the app ends. Tries to send what waits, no longer than `wait`. The rest is on the disk for the next start. Later calls do nothing.
+    pub fn close(&self, wait: Duration) { self.0.close(wait) }
+}
+
+impl Inner {
+    fn tell(&self, job: impl FnOnce(&mut Core) + Send + 'static) { let _ = self.shared.jobs.send(Box::new(job)); }
+
+    fn close(&self, wait: Duration) {
+        let wait = wait.min(Duration::from_secs(3600));
+        let (at, until, (tell, told)) = (self.world.at(), Instant::now() + wait, channel());
+        self.tell(move |core| core.close(at, until, tell));
+        let _ = told.recv_timeout(wait + LAST_SAVE);
+    }
+}
+
+/// The last clone is gone: everything goes to the disk, and nothing more is sent.
+impl Drop for Inner { fn drop(&mut self) { self.close(Duration::ZERO) } }
 
 /// For a debug screen.
 #[derive(serde::Serialize, Clone, Default, Debug)]

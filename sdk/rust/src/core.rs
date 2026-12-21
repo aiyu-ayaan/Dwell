@@ -8,7 +8,7 @@ use crate::{Config, DROPPED, Props, Status, props};
 use dwell_contract::{Batch, Event, Feedback, Identify};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, mpsc::Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 const MINUTE: i64 = 60_000;
@@ -51,6 +51,8 @@ pub struct Core {
     pub problem: Option<String>,
     /// Stays until there is a new token, also when sending events works.
     pub sign_in_problem: Option<String>,
+    /// The app ends: the last moment to send, and who waits for it.
+    pub closing: Option<(Instant, Sender<()>)>,
 }
 
 /// What the app can read at any time without waiting.
@@ -74,11 +76,13 @@ impl Core {
         let (disk, state) = Disk::open(&config.folder);
         config.controls.details = good_details(config.controls.details);
         let shared = Arc::new(Shared { status: Mutex::default(), controls: Controls::new(&config.controls, &state.controls, jobs.clone()), jobs });
-        Self {
+        let core = Self {
             url: world::address(&config.url), queue: Queue::in_memory(config.max_bytes), dirty: true,
-            in_use: false, away: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), asking: Asking::new(), problem: None, sign_in_problem: None,
+            in_use: false, away: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), asking: Asking::new(), problem: None, sign_in_problem: None, closing: None,
             config, world, shared, state, disk,
-        }
+        };
+        core.show();
+        core
     }
 
     pub fn load(&mut self) {
@@ -134,6 +138,13 @@ impl Core {
     pub fn flush(&mut self) {
         self.go = true;
         self.pace.hurry();
+    }
+
+    pub fn close(&mut self, at: At, until: Instant, done: Sender<()>) {
+        self.use_changed(at, false);
+        self.asking.missing = false;
+        self.flush();
+        self.closing = Some((until, done));
     }
 
     fn session_runs(&self, at: At) -> bool {
@@ -278,9 +289,13 @@ impl Core {
     /// Saves what changed and shows it to the app.
     pub fn settle(&mut self) {
         if self.dirty { self.save() }
+        self.show();
+    }
+
+    fn show(&self) {
         let long = (!crate::check::version(&self.config.version)).then(|| "every event is refused: the version is longer than 50 characters".into());
         let problem = self.disk.problem.clone().or(self.queue.problem.clone()).or(self.url.clone().err()).or(long).or(self.problem.clone()).or(self.sign_in_problem.clone());
-        let status = Status { consent: self.state.analytics, waiting: self.queue.len(), messages: self.state.links.len() + self.state.feedback.len(), dropped: self.state.dropped, last_sent: self.state.last_sent, problem, saved: self.queue.on_disk() && self.disk.problem.is_none() };
+        let status = Status { consent: self.state.analytics, waiting: self.queue.len(), messages: self.state.links.len() + self.state.feedback.len(), dropped: self.state.dropped, last_sent: self.state.last_sent, problem, saved: self.queue.problem.is_none() && self.disk.problem.is_none() };
         *crate::lock(&self.shared.status) = status;
     }
 }
