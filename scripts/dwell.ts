@@ -4,7 +4,8 @@
 //   pnpm stop    stops it. The data stays
 //   pnpm demo    adds three made-up apps
 //   pnpm test    everything that has to pass before a commit
-// All but the last use one address, https://localhost:8443, and the same data.
+//   pnpm bench   how long reports take with 10 million events
+// All but the last two use one address, https://localhost:8443, and the same data.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
@@ -71,6 +72,14 @@ function demo() {
   run('node', ['deploy/demo.ts', ADDRESS, ...made]);
 }
 
+function bench() {
+  run('docker', [...DB, 'up', '-d', '--wait']);
+  run('cargo', ['build', '--release', '-p', 'dwell-server']);
+  env.DWELL_SERVER ??= `${env.CARGO_TARGET_DIR ?? `${root}/target`}/release/dwell-server`; // set it to compare with another build
+  run(env.DWELL_SERVER, ['migrate']);
+  run('node', ['scripts/bench.ts', ...process.argv.slice(3)]);
+}
+
 function test() {
   packages();
   run('docker', [...DB, 'up', '-d', '--wait']);
@@ -81,6 +90,6 @@ function test() {
   run('pnpm', ['build'], `${root}/admin`);
 }
 
-const jobs: Record<string, () => unknown> = { dev, start, demo, test, stop: () => { run('docker', [...DEV, '--profile', 'pages', 'down']); run('docker', [...DB, 'down']); } };
+const jobs: Record<string, () => unknown> = { dev, start, demo, test, bench, stop: () => { run('docker', [...DEV, '--profile', 'pages', 'down']); run('docker', [...DB, 'down']); } };
 const [job] = process.argv.slice(2);
-(jobs[job] ?? (() => stop('Use: pnpm dev, start, stop, demo or test')))();
+(jobs[job] ?? (() => stop('Use: pnpm dev, start, stop, demo, test or bench')))();

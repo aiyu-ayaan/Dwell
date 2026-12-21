@@ -9,7 +9,8 @@
     "start": "node scripts/dwell.ts start",
     "stop": "node scripts/dwell.ts stop",
     "demo": "node scripts/dwell.ts demo",
-    "test": "node scripts/dwell.ts test"
+    "test": "node scripts/dwell.ts test",
+    "bench": "node scripts/dwell.ts bench"
   },
   "packageManager": "pnpm@12.4.2"
 }
