@@ -1,0 +1,54 @@
+use dwell_phase0::{event::Event, queue::Queue};
+
+fn event(i: i64) -> Event {
+    Event { event_id: uuid::Uuid::now_v7(), ts: i, visitor: uuid::Uuid::nil(), name: "x".into() }
+}
+fn path(name: &str) -> std::path::PathBuf {
+    let p = std::env::temp_dir().join(format!("dwell-{name}-{}", uuid::Uuid::new_v4()));
+    let _ = std::fs::remove_file(&p);
+    p
+}
+
+#[test]
+fn survives_restart_at_every_cut() {
+    let p = path("cut");
+    let mut q = Queue::open(&p, 1 << 20).unwrap();
+    for i in 0..5 { q.push(event(i)).unwrap(); }
+    drop(q);
+    let whole = std::fs::read(&p).unwrap();
+    let record = whole.len() / 5;
+    // The app dies after writing any number of bytes.
+    for cut in 0..=whole.len() {
+        std::fs::write(&p, &whole[..cut]).unwrap();
+        let mut q = Queue::open(&p, 1 << 20).unwrap();
+        assert_eq!(q.len(), cut / record, "cut at {cut}");
+        q.push(event(99)).unwrap();
+        drop(q);
+        let q = Queue::open(&p, 1 << 20).unwrap();
+        assert_eq!(q.len(), cut / record + 1);
+        assert_eq!(q.next_batch(9).last().unwrap().ts, 99);
+    }
+}
+
+#[test]
+fn full_queue_drops_oldest_and_counts() {
+    let p = path("full");
+    let mut q = Queue::open(&p, 2_000).unwrap();
+    for i in 0..100 { q.push(event(i + 1000)).unwrap(); }
+    assert_eq!(q.len() as u64 + q.dropped, 100);
+    assert!(q.dropped > 0);
+    assert_eq!(q.next_batch(1)[0].ts, 1000 + q.dropped as i64);
+    assert!(std::fs::metadata(&p).unwrap().len() <= 2_000);
+}
+
+#[test]
+fn removes_only_what_was_confirmed() {
+    let p = path("rm");
+    let mut q = Queue::open(&p, 1 << 20).unwrap();
+    for i in 0..10 { q.push(event(i)).unwrap(); }
+    q.remove_first(4).unwrap();
+    q.push(event(10)).unwrap();
+    drop(q);
+    let q = Queue::open(&p, 1 << 20).unwrap();
+    assert_eq!(q.next_batch(99).iter().map(|e| e.ts).collect::<Vec<_>>(), (4..=10).collect::<Vec<_>>());
+}
