@@ -21,12 +21,14 @@ const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const signed = part({ alg: 'HS256', typ: 'JWT' }) + '.' + part({ sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 });
 const token = signed + '.' + createHmac('sha256', process.env.DWELL_SIGN_IN_KEY).update(signed).digest('base64url');
 
-// 2. In the app, with the token from your server. "install" and "visitor" are the same as in the events.
-POST ${location.origin}/v1/identify     x-app-key: <key of the app>
-{ "install": "<UUID of this device>", "visitor": "<UUID of this person>", "platform": "${app.platforms[0]}", "token": "<token>" }
+// 2. In the app, with the token from your server: after a sign-in, and again after the person agrees to be counted.
+dwell.identify(token);      // Rust: dwell.identify(token);   Android: Dwell.identify(token)
 
-// 3. When somebody signs out, start with a new "visitor". Otherwise two people on one computer become one.
-// Use a number as user.id, not a name or an email address. 409 means: this visitor is somebody else, start a new one.`);
+// 3. When somebody signs out. Otherwise two people on one computer become one.
+dwell.reset();              // Rust: dwell.reset();           Android: Dwell.reset()
+
+// Without a library: POST ${location.origin}/v1/identify, see https://github.com/aiyu-ayaan/Dwell/blob/master/contract/README.md
+// Use a number as user.id, not a name or an email address.`);
 </script>
 
 <section class="card" id="sign-in" bind:this={here!}><header class="line"><div><h2>One person, several devices</h2><p class="soft small">Dwell never guesses. It joins devices when somebody signs in to {app.name} on each of them.</p></div>

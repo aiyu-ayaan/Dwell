@@ -2,6 +2,7 @@
   import { api, message, type App, type Control, type Platform, type Rule, type Setting } from '../lib/api';
   import type { Context } from './Shell.svelte';
   import { idle, number, PLATFORM, rulesFor, sayGets, sayRule, uncounted, when } from '../lib/words';
+  import { readCode } from '../lib/code';
   import { copy as clip, note } from '../lib/toast.svelte';
   import ValueInput from './ValueInput.svelte';
   import LineMore from './LineMore.svelte';
@@ -63,13 +64,7 @@
     busy = false;
   }
   const details = $derived([...new Set(control.rules.flatMap(r => r.details.map(d => d.name)))]);
-  // See contract/README.md. The value behind ?? is the one that is built into the app.
-  const code = $derived(`const answer = await fetch('${location.origin}/v1/config', {
-  method: 'POST', headers: { 'x-app-key': KEY, 'content-type': 'application/json' },
-  body: JSON.stringify({ install: INSTALL_ID, platform: '${app.platforms[0]}', version: APP_VERSION${app.platforms[0] === 'web' ? ', language: navigator.language' : ''}${details.length ? `, details: { ${details.map(d => `${/^[a-z_$][\w$]*$/i.test(d) ? d : JSON.stringify(d)}: …`).join(', ')} }` : ''} }),
-});
-const { values } = await answer.json();
-const ${control.key.replace(/_+(\w?)/g, (_, c: string) => c.toUpperCase())} = values.${control.key} ?? ${JSON.stringify(control.value)};`);
+  const code = $derived(app.platforms.map(p => `// ${PLATFORM[p]}\n${readCode(p, control.key, control.kind, control.value, details)}`).join('\n\n'));
   const remove = () => confirm.show({ title: `Delete “${control.name}”`, type: control.key, text: `This deletes the control from ${app.name}:`, lost: [`${app.name} then uses the value that is built into it, for everyone`, 'You can bring the control back later, with its lines and its history', 'Other apps keep their own'], yes: 'Delete this control', undo: true, act: async () => { await api('DELETE', path); note('Control deleted'); await saved(); } });
 </script>
 
@@ -108,7 +103,7 @@ const ${control.key.replace(/_+(\w?)/g, (_, c: string) => c.toUpperCase())} = va
       <div class="gets">{#each app.platforms as p (p)}<div style:--c="var(--{p})"><Plat on={p} />
         {#if on(p).length}<ul>{#each on(p).slice(0, 5) as g, i (i)}<li><span class="share" aria-hidden="true"><i style:width="{share(g)}%"></i></span><strong>{sayGets(g, draft.unit).slice(0, 40)}</strong><span class="soft">{g.people === null ? 'Fewer than 10' : number(g.people)}</span><span class="soft">{g.people === null ? '' : `${Math.round(share(g))}%`}</span></li>{/each}</ul>{:else}<span class="soft">Nobody yet</span>{/if}</div>{/each}</div>
     {:else}<div class="skeleton-inline" role="status"><span class="sr">Counting</span><span class="skel-bar skel-w-lg"></span><span class="skel-bar skel-w-md"></span></div>{/if}</section>
-  <section class="card"><details class="more"><summary>For your developer: read this control in the app</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre tabindex="0">{code}</pre><p class="soft small">Keep the last answer on the device, and start without waiting for a new one. A change arrives within about 10 seconds after the app asks. The key is in <a href="/settings/app/?id={app.id}">the settings of {app.name}</a>.</p><button type="button" class="button" onclick={() => clip(code)}>Copy the code</button></details></section>
+  <section class="card"><details class="more"><summary>For your developer: read this control in the app</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre tabindex="0">{code}</pre><p class="soft small">The library keeps the last values on the device and asks every 15 minutes while the app is used. New values count at the next start, unless the app chooses otherwise. The key is in <a href="/settings/app/?id={app.id}">the settings of {app.name}</a>.</p><button type="button" class="button" onclick={() => clip(code)}>Copy the code</button></details></section>
   <section class="card"><header><h2>History</h2></header>
     {#await api<Past[]>('GET', `${path}/history`)}<div class="skeleton-inline" role="status"><span class="sr">Loading history</span><span class="skel-bar skel-w-full"></span><span class="skel-bar skel-w-lg"></span></div>{:then past}
       <ul class="rows">{#each past as h, i (h.id)}<li class="line"><div><p>{h.setting.off ? 'Off for everyone' : [...h.setting.rules.map(r => `${sayRule(r)}: ${sayGets(r, h.setting.unit)}`), `${h.setting.rules.length ? 'everyone else' : 'Everyone'}: ${sayGets(h.setting, h.setting.unit)}`].join('. ')}</p><span class="soft small">{h.by ?? 'Somebody who left'}, {when(h.at)}{i ? '' : ', now'}</span></div>{#if i && canChange}<button type="button" class="button" disabled={busy || dirty} onclick={() => save(setting(h.setting), 'Back to the older setting')}>Use this again</button>{/if}</li>{/each}</ul>
