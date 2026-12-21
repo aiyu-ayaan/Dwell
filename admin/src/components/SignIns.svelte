@@ -1,0 +1,38 @@
+<!-- The key with which an app says who signed in, so that one person on several devices counts once. -->
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { api, message, type App } from '../lib/api';
+  import { copy, note } from '../lib/toast.svelte';
+  import Confirm from './Confirm.svelte';
+  import Icon from './Icon.svelte';
+  import Secret from './Secret.svelte';
+  let { app, reload }: { app: App; reload: () => Promise<void> } = $props();
+  let key = $state(''), error = $state(''), here: HTMLElement, confirm: Confirm;
+  // The browser looked for this place before it was loaded.
+  onMount(() => { if (location.hash === '#sign-in') here.scrollIntoView(); });
+  const path = $derived(`/apps/${app.id}/sign-in-key`), mayChange = $derived(app.role !== 'viewer');
+  async function make() { const made = await api<{ key: string }>('POST', path); key = made.key; error = ''; await reload(); note('New key made. It works in about 10 seconds'); }
+  const first = () => make().catch(e => (error = message(e)));
+  const replace = () => confirm.show({ title: 'Replace the key?', yes: 'Replace the key', text: `Nobody new is recognised until the server of ${app.name} has the new key. People who are already recognised stay as they are.`, act: make });
+  const off = () => confirm.show({ title: 'Stop recognising people?', yes: 'Switch off', text: 'From now on, somebody who signs in on a new device counts as a new person. People who are already recognised stay as they are.', act: async () => { await api('DELETE', path); key = ''; await reload(); note('Switched off'); } });
+  const code = $derived(`// 1. On your server, after somebody signed in (Node, any library for JWT works). The key never goes into the app.
+import { createHmac } from 'node:crypto';
+const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const signed = part({ alg: 'HS256', typ: 'JWT' }) + '.' + part({ sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 });
+const token = signed + '.' + createHmac('sha256', process.env.DWELL_SIGN_IN_KEY).update(signed).digest('base64url');
+
+// 2. In the app, with the token from your server. "install" and "visitor" are the same as in the events.
+POST ${location.origin}/v1/identify     x-app-key: <key of the app>
+{ "install": "<UUID of this device>", "visitor": "<UUID of this person>", "platform": "${app.platforms[0]}", "token": "<token>" }
+
+// 3. When somebody signs out, start with a new "visitor". Otherwise two people on one computer become one.
+// Use a number as user.id, not a name or an email address. 409 means: this visitor is somebody else, start a new one.`);
+</script>
+
+<section class="card" id="sign-in" bind:this={here!}><header class="line"><div><h2>One person, several devices</h2><p class="soft small">Dwell never guesses. It joins devices when somebody signs in to {app.name} on each of them.</p></div>
+    <span class={['with', app.signs_in ? 'good' : 'soft']}><Icon name={app.signs_in ? 'check' : 'off'} />{app.signs_in ? 'On' : 'Off'}</span></header>
+  {#if error}<p class="bad" role="alert">{error}</p>{/if}
+  {#if key}<Secret label="Key for your server. It is shown only now" value={key} /><div class="actions"><button class="button main" onclick={() => copy(`DWELL_SIGN_IN_KEY=${key}\n\n${code}`)}>Copy key and instructions</button></div>{/if}
+  {#if mayChange}<div class="actions">{#if app.signs_in}<button class="button" onclick={replace}>Replace the key</button><button class="button danger" onclick={off}>Switch off</button>{:else}<button class="button main" onclick={first}>Switch on</button>{/if}</div>{/if}
+  <details class="more"><summary>For your developer</summary><pre>{code}</pre></details></section>
+<Confirm bind:this={confirm!} />

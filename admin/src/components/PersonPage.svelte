@@ -25,17 +25,17 @@
     busy = false;
   }
   const remove = () => confirm.show({
-    title: 'Delete this person', type: short, yes: 'Delete this person', text: `This deletes everything ${from.name} knows about the visitor ${short}:`,
+    title: 'Delete this person', type: short, yes: 'Delete this person', text: `This deletes everything ${from.name} knows about ${data.user ?? `the visitor ${short}`}:`,
     lost: ['Everything they did, on every day', `${data.devices.length === 1 ? 'The device' : `${data.devices.length} devices`} and the places`, `${data.feedback.length === 1 ? '1 piece' : `${data.feedback.length} pieces`} of feedback`, 'What they agreed to. If they open the app again, they are a new visitor'],
     act: async () => { await api('DELETE', `/apps/${from.id}/people/${id}`, { confirm: short }); location.assign(to('/people/')); },
   });
   function step(e: KeyboardEvent, i: number) { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); ((e.currentTarget as HTMLElement).parentElement?.children[i + d] as HTMLElement | undefined)?.focus(); } }
 </script>
 
-<div class="line"><div class="meta"><AppTag app={from} /><span>Number <code>{id}</code></span>{#if data.devices[0] && place(data.devices[0])}<span>Last {place(data.devices[0])}</span>{/if}</div>
+<div class="line"><div class="meta"><AppTag app={from} /><strong>{data.user ?? 'Unknown visitor'}</strong><span>Number <code>{id}</code></span>{#if data.devices[0] && place(data.devices[0])}<span>Last {place(data.devices[0])}</span>{/if}</div>
   {#if mayChange}<div class="actions"><button class="button" disabled={busy} onclick={save}>Download everything</button><button class="button danger" onclick={remove}>Delete person</button></div>{/if}</div>
 <section class="card">
-  <dl class="facts"><div><dt>First seen</dt><dd>{when(new Date(data.first).toISOString())}</dd></div><div><dt>Last active</dt><dd>{when(new Date(data.last).toISOString())}</dd></div><div><dt>Days used, out of {days.length}</dt><dd>{number(new Set(data.days.map(d => d.day)).size)}</dd></div><div><dt>Time used</dt><dd>{duration(data.days.reduce((n, d) => n + d.minutes, 0) * 60)}</dd></div></dl>
+  <dl class="facts"><div><dt>First seen</dt><dd>{when(new Date(data.first).toISOString())}</dd></div><div><dt>Last active</dt><dd>{when(new Date(data.last).toISOString())}</dd></div><div><dt>Days used, out of {days.length}</dt><dd>{number(new Set(data.days.map(d => d.day)).size)}</dd></div><div><dt>Time used</dt><dd>{duration(data.minutes * 60)}</dd></div></dl>
   <header class="line"><div><h2>When they used what</h2><p class="soft small">Minutes per day. Select a day to see what they did.</p></div><button class="link" onclick={() => (asTable = !asTable)}>{asTable ? 'Show as chart' : 'Show as table'}</button></header>
   {#if !lanes.length}<p class="soft">Nothing in these days.</p>
   {:else if asTable}<div class="scroll tall"><table><thead><tr><th>Day</th>{#each lanes as p (p)}<th class="r">{PLATFORM[p]}, min</th>{/each}</tr></thead><tbody>{#each days as d (d)}<tr><td>{dayName(d)}</td>{#each lanes as p (p)}<td class="r">{minutes(d, p)?.toFixed(1) ?? ''}</td>{/each}</tr>{/each}</tbody></table></div>

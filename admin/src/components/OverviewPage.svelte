@@ -63,7 +63,7 @@
         <Chart {lines} days={data.days} label={shown.name} help={shown.help} show={metric === 'time' ? m => duration(m * 60) : number} least={metric === 'time' ? 2 : 4}>
           {#snippet side()}{#if several && !platform}<div class="pick" role="group" aria-label="Lines in the chart"><button aria-pressed={by === 'app'} onclick={() => (by = 'app')}>By app</button><button aria-pressed={by === 'platform'} onclick={() => (by = 'platform')}>By device</button></div>{/if}{/snippet}
         </Chart></div>
-      <footer>{metric === 'time' ? 'Time is counted between things people do, so it is rather too low. Breaks of more than 5 minutes are left out. ' : ''}{several ? 'Someone who uses two apps counts once in “Everyone”, but only when both apps know it is the same person. ' : ''}Today is not over yet.</footer>
+      <footer>{metric === 'time' ? 'Time is counted between things people do, so it is rather too low. Breaks of more than 5 minutes are left out. ' : ''}{several ? 'Someone who uses two apps counts once in “Everyone”, but only when both apps know it is the same person. ' : ''}The dashed end is today.</footer>
     </section>
   {/if}
   {#if !app}
