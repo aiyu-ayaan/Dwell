@@ -15,7 +15,7 @@
   import { onMount, type Snippet } from 'svelte';
   import { api, Failed, message, type App, type Me, type Platform } from '../lib/api';
   import { live } from '../lib/live.svelte';
-  import { theme, toggleTheme } from '../lib/theme.svelte';
+  import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
   import { toast } from '../lib/toast.svelte';
   import { number, PLATFORM, PLATFORMS } from '../lib/words';
   import Blank from './Blank.svelte';
@@ -31,6 +31,11 @@
   ];
   // What belongs to one app keeps the chosen app in its address, so it can be shared.
   const SCOPED = GROUPS[0].links.concat(GROUPS[1].links).map(l => l.id as string);
+  const THEMES: { value: ThemeChoice; icon: IconName; label: string }[] = [
+    { value: 'system', icon: 'monitor', label: 'Auto' },
+    { value: 'light', icon: 'sun', label: 'Light' },
+    { value: 'dark', icon: 'moon', label: 'Dark' },
+  ];
   let me = $state(kept?.me), apps = $state<App[]>(kept?.apps ?? []), error = $state(''), menu = $state(false), chosen = $state<number>(), days = $state(30), device = $state<Platform>();
   let switcher = $state<HTMLDetailsElement>(), account = $state<HTMLDetailsElement>(), opener = $state<HTMLButtonElement>(), closer = $state<HTMLButtonElement>();
   const app = $derived(apps.find(a => a.id === chosen)), owner = $derived(me?.member.role === 'owner');
@@ -39,6 +44,34 @@
   const platform = $derived(device && platforms.includes(device) ? device : undefined);
   const query = $derived(`days=${days}${app ? `&app=${app.id}` : ''}${platform ? `&platform=${platform}` : ''}`);
   const here = $derived(SCOPED.includes(page) ? GROUPS.flatMap(g => g.links).find(l => l.id === page)!.href : '/');
+  const themeOptions = $derived(THEMES.map(t => ({
+    ...t,
+    hint: t.value === 'system' ? `Auto (${theme.resolved === 'dark' ? 'Dark' : 'Light'})` : t.label,
+    ariaLabel: t.value === 'system' ? `Auto (${theme.resolved === 'dark' ? 'Dark' : 'Light'})` : `${t.label} theme`,
+  })));
+  function stepGroup(e: KeyboardEvent) {
+    const k = e.key;
+    if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+    const buttons = Array.from((e.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+    const i = buttons.indexOf(e.currentTarget as HTMLButtonElement);
+    if (i < 0 || buttons.length < 2) return;
+    e.preventDefault();
+    const next = k === 'ArrowRight' ? (i + 1) % buttons.length
+      : k === 'ArrowLeft' ? (i - 1 + buttons.length) % buttons.length
+      : k === 'Home' ? 0 : buttons.length - 1;
+    buttons[next]?.focus();
+  }
+  function stepTheme(e: KeyboardEvent, i: number) {
+    const k = e.key;
+    const next = k === 'ArrowRight' || k === 'ArrowDown' ? (i + 1) % THEMES.length
+      : k === 'ArrowLeft' || k === 'ArrowUp' ? (i - 1 + THEMES.length) % THEMES.length
+      : k === 'Home' ? 0 : k === 'End' ? THEMES.length - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    setTheme(THEMES[next].value);
+    const radios = (e.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    radios?.[next]?.focus();
+  }
   function to(path: string, id = chosen): string {
     const q = new URLSearchParams();
     if (id) q.set('app', String(id)); if (days !== 30) q.set('days', String(days)); if (platform) q.set('platform', platform);
@@ -110,18 +143,66 @@
   </aside>
   <div>
     <header class="bar">
-      <button class="button menu" bind:this={opener} aria-label="Open menu" aria-expanded={menu} aria-controls="side" onclick={() => show(true)}><Icon name="menu" /></button>
-      <div class="crumb">{#if me}{#if SCOPED.includes(page)}<span>{app?.name ?? 'All apps'}</span><Icon name="next" />{/if}{#each crumbs as c, i (i)}<a href={c.href === here ? to(c.href) : c.href}>{c.name}</a><Icon name="next" />{/each}<strong>{title}</strong>{/if}</div>
-      <span class="gap"></span>
-      {#if me && live.at}<span class={['live', live.off && 'off']} role="status">{#if live.off}<Icon name="warn" />Not live, numbers from {live.at}{:else}<i></i>Updated {live.at}{/if}</span>{/if}
-      {#if me && filters}
-        {#if platforms.length > 1}<div class="pick" role="group" aria-label="Show only">
-          <button aria-pressed={!platform} onclick={() => choose(days, undefined)}>All</button>
-          {#each platforms as p (p)}<button aria-pressed={platform === p} onclick={() => choose(days, p)}><Icon name={p} />{PLATFORM[p]}</button>{/each}
-        </div>{/if}
-        <select aria-label="Dates" value={days} onchange={e => choose(Number(e.currentTarget.value), device)}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select>
-      {/if}
-      <button class="button icon-only" type="button" aria-label={theme.resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme.resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onclick={toggleTheme}><Icon name={(theme.resolved === 'dark' ? 'sun' : 'moon') as unknown as IconName} /></button>
+      <div class="bar-context">
+        <button class="button menu" type="button" bind:this={opener} aria-label="Open menu" aria-expanded={menu} aria-controls="side" onclick={() => show(true)}><Icon name="menu" /></button>
+        <nav class="crumb" aria-label="Breadcrumb">
+          {#if me}
+            <ol>
+              {#if SCOPED.includes(page)}<li><span>{app?.name ?? 'All apps'}</span><Icon name="next" /></li>{/if}
+              {#each crumbs as c, i (i)}<li><a href={c.href === here ? to(c.href) : c.href}>{c.name}</a><Icon name="next" /></li>{/each}
+              <li class="crumb-current"><strong aria-current="page">{title}</strong></li>
+            </ol>
+          {/if}
+        </nav>
+        {#if me && live.at}
+          <span class="bar-sep bar-sep-live" aria-hidden="true"></span>
+          <span class={['live', live.off && 'off']} role="status" aria-atomic="true">
+            {#if live.off}
+              <Icon name="warn" /><span>Not live, numbers from <time>{live.at}</time></span>
+            {:else}
+              <span class="live-dot" aria-hidden="true"></span><span>Updated <time>{live.at}</time></span>
+            {/if}
+          </span>
+        {/if}
+      </div>
+      <div class="bar-end">
+        {#if me && filters}
+          <div class="bar-filters">
+            {#if platforms.length > 1}
+              <div class="pick" role="group" aria-label="Filter by platform">
+                <button type="button" aria-pressed={!platform} onclick={() => choose(days, undefined)} onkeydown={stepGroup}>All</button>
+                {#each platforms as p (p)}
+                  <button type="button" aria-pressed={platform === p} onclick={() => choose(days, p)} onkeydown={stepGroup}><Icon name={p} /><span>{PLATFORM[p]}</span></button>
+                {/each}
+              </div>
+            {/if}
+            <div class="bar-select">
+              <Icon name="calendar" />
+              <select aria-label="Date range" value={days} onchange={e => choose(Number(e.currentTarget.value), device)}>
+                <option value={7}>Last 7 days</option>
+                <option value={30}>Last 30 days</option>
+                <option value={90}>Last 90 days</option>
+              </select>
+              <Icon name="down" />
+            </div>
+          </div>
+          <span class="bar-sep bar-sep-chrome" aria-hidden="true"></span>
+        {/if}
+        <div class="theme-pick" role="radiogroup" aria-label="Theme">
+          {#each themeOptions as t, i (t.value)}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={theme.choice === t.value}
+              aria-label={t.ariaLabel}
+              title={t.hint}
+              tabindex={theme.choice === t.value ? 0 : -1}
+              onclick={() => setTheme(t.value)}
+              onkeydown={e => stepTheme(e, i)}
+            ><Icon name={t.icon} /></button>
+          {/each}
+        </div>
+      </div>
     </header>
     <main id="main" tabindex="-1">
       {#if error}<div class="notice bad" role="alert"><Icon name="warn" /><p>{error}</p><button class="button" onclick={reload}>Try again</button></div>{/if}

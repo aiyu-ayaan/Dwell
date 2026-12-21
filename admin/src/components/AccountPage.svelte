@@ -23,7 +23,7 @@
 <section class="card">
   <header><h2>Theme</h2><p class="soft">Choose how Dwell looks on this device.</p></header>
   <div class="choices" role="radiogroup" aria-label="Theme">
-    {#each [['system', 'System', 'Follow your device'], ['light', 'Light', 'Always bright'], ['dark', 'Dark', 'Always dark']] as [value, label, detail] (value)}
+    {#each [['system', 'Auto', 'Follow your device'], ['light', 'Light', 'Always bright'], ['dark', 'Dark', 'Always dark']] as [value, label, detail] (value)}
       <label class="choice">
         <input type="radio" name="theme" {value} checked={theme.choice === value} onchange={() => setTheme(value as ThemeChoice)} />
         <span><strong>{label}</strong><small>{detail}</small></span>
