@@ -6,7 +6,7 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 
 ## Now
 
-- **Doing:** phase 1. Events go through nginx, intake, Valkey and writer into ClickHouse ([how to run](../deploy/README.md)). The Rust SDK offline queue is in, but it does not send yet.
+- **Doing:** phase 1. Events go through nginx, intake, Valkey and writer into ClickHouse ([how to run](../deploy/README.md)). The admin service has sign-in, login services and roles ([12](docs/12-team-access.md)), without screens. The Rust SDK offline queue is in, but it does not send yet.
 - **Waiting for the owner:** approval of the [mockups](mockups) and chart colours.
 - **Next:** sending from the Rust SDK, then signed `identify` and consent (new service that writes to PostgreSQL), then reports.
 - **Blocked:** comparing the admin screens waits for "Plan deck".
@@ -30,7 +30,7 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 - [x] **Location.** Country, region and city, on a world map
 - [x] **TypeScript.** All new web code, no JavaScript
 - [x] **Live data.** As much as possible, over WebSocket
-- [ ] **HTTPS.** Dwell speaks HTTP and expects a proxy with HTTPS in front. Proposed: keep it so, and offer certificates in nginx later
+- [x] **HTTPS.** In Dwell's nginx, with the company's own certificate
 - [ ] **Live connection on phones.** Proposed: off at first on Android, because it costs battery
 - [x] **GitHub repository.** Public, `aiyu-ayaan/Dwell`. Phases are also on the dev board
 - [x] **Integrations.** Google Analytics, Search Console, and others with APIs
@@ -86,6 +86,10 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [ ] API contract and shared test cases (sending events is described in [contract](../contract/README.md); test cases are open)
 - [x] Server: apps, keys, event intake, duplicate check, limits
 - [x] PostgreSQL, Valkey queue, ClickHouse writer, nginx, Docker Compose files
+- [x] Team: sign-in, invites, login services, roles, audit log (server)
+- [ ] Try a real client at Google, Microsoft, Slack and GitHub. So far they were tested against a copy
+- [ ] Screens for sign-in, invite, team and login services
+- [ ] Second factor for passwords
 - [ ] Publish the server image, which `docker-compose.yml` needs
 - [ ] Fill `install`, `visitor` and `consent`; refuse late events of deleted people
 - [ ] Load test of the new server through nginx, as in phase 0
@@ -141,7 +145,7 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [ ] Platforms screen: mix, order, moves
 - [ ] Surveys, triggers and pauses, once per person across platforms
 - [ ] Popups for web, webview desktop and Compose
-- [ ] Team roles
+- [x] Team roles (built in phase 1)
 
 **Done when:** a survey runs on all three platforms, and a deleted user leaves no data behind.
 
