@@ -28,6 +28,8 @@ Dwell is an open-source admin app that a product company hosts itself. Its team 
 | `development/docs/07-client-libraries.md` | Library use, offline queue, retries, outages |
 | `development/docs/08-notifications.md` | FCM, inbox, campaigns, tracking |
 | `development/docs/09-phase-0-results.md` | Measured numbers and corrections to the plan |
+| `development/docs/10-live-data.md` | WebSocket, what is live, broken connections |
+| `development/docs/11-location.md` | Country, region, city, accuracy, privacy |
 
 When a decision changes, update the document and the "Decided" table in the same change.
 
@@ -47,7 +49,7 @@ Proposed unless marked as decided.
 - People are linked across platforms only by signing in. Never by IP address or device details.
 - Events are never rewritten. Links between IDs are applied when a report runs.
 - Survey answers, consent and deletions go straight to PostgreSQL, never through the queue.
-- Unique people are counted from people. Never add up daily or platform totals.
+- Unique people are counted from people. Never add up daily, platform or app totals.
 - Apps must start and work when Dwell cannot be reached.
 - A library deletes an event from the device only after a receipt that names its batch. Dropped events are counted and reported.
 - Valkey runs with `appendfsync always`. Numbers of events never come from the daily table, because repeats count twice there.
@@ -56,6 +58,10 @@ Proposed unless marked as decided.
 - Notification limits, quiet hours and the need for agreement are settings in the admin app, never fixed in code or in an SDK. A refusal by the person always wins.
 - A person gets a campaign once across all platforms.
 - Click rate is opened divided by shown, never by sent.
+- Settings and controls belong to one app. "All apps" compares them and never edits several at once.
+- Show live data wherever the source allows it, and say clearly when a page is not live. Events still go in batches with a receipt, never only over the WebSocket.
+- Use a visitor's address only to find the place, then drop it. Never store or log it. A place with fewer than 10 people is not named.
+- Screens use everyday words. The developer's name for a thing comes second, in small letters.
 - App keys are public. They must never read analytics or user data.
 - Imported data stays separate from events and always shows its source. Never add its totals to Dwell's own.
 - Service credentials are encrypted, and imports use read-only access where offered.

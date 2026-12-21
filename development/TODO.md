@@ -6,9 +6,9 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 
 ## Now
 
-- **Doing:** phase 0. Storage and outage tests are done, see [results](docs/09-phase-0-results.md).
+- **Doing:** phase 0. Storage, outage and [location](docs/11-location.md) tests are done. Mockups for several apps, places and live data are made.
 - **Waiting for the owner:** approval of the [mockups](mockups) and chart colours.
-- **Next:** usage time in a Tauri app, one person on three platforms.
+- **Next:** mockups of the last six pages, the full SDK design, usage time in a Tauri app, one person on three platforms.
 - **Blocked:** comparing the admin screens waits for "Plan deck".
 
 ## Decisions needed from you
@@ -25,6 +25,11 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 - [x] **Offline.** Apps keep data while Dwell is down
 - [x] **Notifications.** FCM on Android, a queue on web and desktop, with tracking
 - [x] **Notification limits.** Set in the admin app. They start as 3 promotions a week, quiet from 21:00 to 9:00, and agreement needed
+- [x] **Several apps.** Own settings for each app, and a merged view of all
+- [x] **Everyday words.** Screens are for people without a technical job
+- [x] **Location.** Country, region and city, on a world map
+- [x] **Live data.** As much as possible, over WebSocket
+- [ ] **Live connection on phones.** Proposed: off at first on Android, because it costs battery
 - [x] **GitHub repository.** Public, `aiyu-ayaan/Dwell`. Phases are also on the dev board
 - [x] **Integrations.** Google Analytics, Search Console, and others with APIs
 
@@ -63,7 +68,12 @@ Small throwaway experiments.
 - [x] Offline test with shortened times: break each part, compare sent and stored totals
 - [ ] Offline test in a real browser with Claude in Chrome, and one full-day outage
 - [ ] Import one week from Search Console and Google Analytics with a service account
-- [ ] Mock up Overview, a user page and Config in Learn's style, with `/ui-ux-pro-max` and `/frontend-design:frontend-design`. Made in [mockups](mockups), waiting for the owner's approval
+- [x] Location test: true address behind proxies, known answers, 22 real addresses ([experiment](../experiments/location))
+- [ ] Live connections: memory for 10,000 and 100,000, all returning at once, a lost hint ([10](docs/10-live-data.md))
+- [ ] Location of home and mobile connections, with addresses whose place is known
+- [ ] Write the full SDK design for Rust, TypeScript and Kotlin: functions, setup, packages, format, errors, tests, live connection
+- [ ] Mock up Feedback, Messages, Website visitors, App store, Connected services and Settings
+- [ ] Mock up Overview, Reports, Devices, Places, People, a person, Controls and Add app in Learn's style, with `/ui-ux-pro-max` and `/frontend-design:frontend-design`. Made in [mockups](mockups), waiting for the owner's approval
 - [ ] Choose chart colours, checked for contrast and colour blindness
 
 **Done when:** the databases are confirmed or changed, and you have approved the mockups.
