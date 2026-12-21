@@ -1,0 +1,145 @@
+//! Controls: values that change an app without an update. The server applies the rules, apps get final values.
+use dwell_contract::Platform;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use sqlx::{PgPool, types::Json};
+use std::{cmp::Ordering, collections::HashMap};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum Kind { Switch, Number, Text, Json }
+
+/// Every condition that is given has to fit.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    /// Empty: all.
+    #[serde(default)]
+    pub platforms: Vec<Platform>,
+    /// This version or newer.
+    #[serde(default)]
+    pub from: Option<String>,
+    /// Only versions before this one.
+    #[serde(default)]
+    pub below: Option<String>,
+    /// Two letters each. Empty: all, also when the country is not known.
+    #[serde(default)]
+    pub countries: Vec<String>,
+    /// Share of the people for whom the rest fits.
+    pub percent: u8,
+    pub value: Value,
+}
+
+/// What the team can change and undo.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Setting { pub name: String, pub value: Value, #[serde(default)] pub rules: Vec<Rule>, #[serde(default)] pub off: bool }
+
+pub struct Control { pub key: String, pub setting: Setting }
+
+pub struct Who<'a> { pub platform: Platform, pub version: &'a str, pub country: &'a str, pub install: uuid::Uuid }
+
+impl Control {
+    pub fn value_for(&self, who: &Who) -> Value {
+        if self.setting.off { return Value::Bool(false) }
+        self.setting.rules.iter().find(|r| r.fits(who, &self.key)).map_or(&self.setting.value, |r| &r.value).clone()
+    }
+}
+
+impl Rule {
+    fn fits(&self, who: &Who, key: &str) -> bool {
+        (self.platforms.is_empty() || self.platforms.contains(&who.platform))
+            && self.from.as_deref().is_none_or(|v| compare(who.version, v).is_ge())
+            && self.below.as_deref().is_none_or(|v| compare(who.version, v).is_lt())
+            && (self.countries.is_empty() || self.countries.iter().any(|c| c == who.country))
+            && place_in(key, who.install) < self.percent
+    }
+}
+
+/// 0 to 99, always the same for an install and a control. So a higher percentage only adds people and takes nobody out.
+fn place_in(key: &str, install: uuid::Uuid) -> u8 {
+    let hash = Sha256::new().chain_update(install.as_bytes()).chain_update(key).finalize();
+    (u32::from_be_bytes([hash[0], hash[1], hash[2], hash[3]]) % 100) as u8
+}
+
+/// By numbers: 2.10 is newer than 2.9, and 2.0 is the same as 2. What follows "-" or "+" does not count.
+fn compare(a: &str, b: &str) -> Ordering {
+    let parts = |v: &str| v.trim_start_matches('v').split(['-', '+']).next().unwrap_or("").split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    let (a, b) = (parts(a), parts(b));
+    (0..a.len().max(b.len())).map(|i| a.get(i).unwrap_or(&0).cmp(b.get(i).unwrap_or(&0))).find(|o| o.is_ne()).unwrap_or(Ordering::Equal)
+}
+
+impl Setting {
+    /// The reason is shown to the person who wrote it.
+    pub fn check(&self, kind: Kind, platforms: &[String]) -> Result<(), &'static str> {
+        let fits = |v: &Value| match kind { Kind::Switch => v.is_boolean(), Kind::Number => v.is_number(), Kind::Text => v.is_string(), Kind::Json => true };
+        let version = |v: &Option<String>| v.as_ref().is_none_or(|v| v.len() <= 50 && !v.is_empty() && v.split('.').all(|p| !p.is_empty() && p.len() < 10 && p.bytes().all(|b| b.is_ascii_digit())));
+        if self.name.trim().is_empty() || self.name.chars().count() > 100 { return Err("The control needs a name of up to 100 characters") }
+        if self.off && kind != Kind::Switch { return Err("Only an on or off control can be switched off for everyone") }
+        if self.rules.len() > 50 { return Err("A control can have up to 50 rules") }
+        if serde_json::to_string(self).map_or(true, |s| s.len() > 64 * 1024 || s.contains("\\u0000")) { return Err("This is too long, or it has characters that cannot be saved") }
+        if !fits(&self.value) || !self.rules.iter().all(|r| fits(&r.value)) { return Err("A value does not fit this kind of control") }
+        for r in &self.rules {
+            if r.percent > 100 { return Err("A share is between 0 and 100 percent") }
+            if !r.platforms.iter().all(|p| platforms.iter().any(|q| q == p.name())) { return Err("The app does not run on one of these devices") }
+            if !version(&r.from) || !version(&r.below) { return Err("Write a version with numbers and dots, for example 2.4.0") }
+            // Web 5.1 and Android 2.3 have nothing to do with each other.
+            if (r.from.is_some() || r.below.is_some()) && r.platforms.len() != 1 && platforms.len() != 1 { return Err("A rule with a version needs exactly one kind of device") }
+            if !r.countries.iter().all(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase())) { return Err("Write countries with two letters, for example DE") }
+        }
+        Ok(())
+    }
+}
+
+/// The controls of every app. The intake keeps them in memory, so it answers while PostgreSQL is down.
+pub async fn load(pg: &PgPool) -> anyhow::Result<HashMap<i32, Vec<Control>>> {
+    let rows: Vec<(i32, String, String, Value, Json<Vec<Rule>>, bool)> = sqlx::query_as("SELECT app_id, key, name, value, rules, off FROM control").fetch_all(pg).await?;
+    let mut apps = HashMap::<i32, Vec<Control>>::new();
+    for (app, key, name, value, Json(rules), off) in rows { apps.entry(app).or_default().push(Control { key, setting: Setting { name, value, rules, off } }) }
+    Ok(apps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use uuid::Uuid;
+
+    fn control(rules: Value) -> Control { Control { key: "pdf_export".into(), setting: Setting { name: "PDF".into(), value: json!(false), rules: serde_json::from_value(rules).unwrap(), off: false } } }
+    fn who(platform: Platform, version: &'static str, country: &'static str) -> Who<'static> { Who { platform, version, country, install: Uuid::nil() } }
+
+    #[test]
+    fn the_first_rule_that_fits_decides() {
+        let mut c = control(json!([
+            { "platforms": ["android"], "below": "2.4.0", "percent": 100, "value": false },
+            { "platforms": ["android", "desktop"], "percent": 100, "value": true },
+            { "countries": ["DE"], "percent": 100, "value": true }]));
+        for (platform, version, country, value) in [(Platform::Android, "2.3.9", "DE", false), (Platform::Android, "2.4", "", true), (Platform::Android, "2.10.0-beta", "", true), (Platform::Web, "9", "FR", false), (Platform::Web, "9", "", false), (Platform::Web, "9", "DE", true)] {
+            assert_eq!(c.value_for(&who(platform, version, country)), json!(value), "{platform:?} {version} {country}");
+        }
+        c.setting.off = true;
+        assert_eq!(c.value_for(&who(Platform::Desktop, "1", "")), json!(false));
+    }
+
+    #[test]
+    fn a_higher_share_only_adds_people() {
+        let people: Vec<Uuid> = (0..10_000).map(|_| Uuid::new_v4()).collect();
+        let on = |percent: u8| people.iter().filter(|p| control(json!([{ "percent": percent, "value": true }])).value_for(&Who { install: **p, ..who(Platform::Web, "1", "") }) == json!(true)).collect::<Vec<_>>();
+        let (none, some, more, every) = (on(0), on(20), on(50), on(100));
+        assert!(none.is_empty() && every.len() == people.len() && some.iter().all(|p| more.contains(p)));
+        assert!((1_700..2_300).contains(&some.len()) && (4_600..5_400).contains(&more.len()), "{} {}", some.len(), more.len());
+    }
+
+    #[test]
+    fn wrong_settings_are_refused() {
+        let both = ["web".to_owned(), "android".to_owned()];
+        let check = |kind, value: Value, rule: Value| { let rules = if rule.is_null() { json!([]) } else { json!([rule]) }; Setting { name: "A".into(), value, rules: serde_json::from_value(rules).unwrap(), off: false }.check(kind, &both) };
+        assert!(check(Kind::Switch, json!(true), json!({ "platforms": ["web"], "from": "2.0", "percent": 5, "value": false })).is_ok());
+        for (kind, value, rule) in [
+            (Kind::Switch, json!("yes"), Value::Null), (Kind::Number, json!("5"), Value::Null), (Kind::Text, json!("a\0"), Value::Null), (Kind::Number, json!(5), json!({ "percent": 5, "value": "6" })),
+            (Kind::Switch, json!(true), json!({ "percent": 101, "value": true })), (Kind::Switch, json!(true), json!({ "platforms": ["desktop"], "percent": 1, "value": true })),
+            (Kind::Switch, json!(true), json!({ "from": "2.0", "percent": 1, "value": true })), (Kind::Switch, json!(true), json!({ "platforms": ["web"], "from": "two", "percent": 1, "value": true })),
+            (Kind::Switch, json!(true), json!({ "countries": ["de"], "percent": 1, "value": true }))] { assert!(check(kind, value.clone(), rule.clone()).is_err(), "{value} {rule}"); }
+    }
+}

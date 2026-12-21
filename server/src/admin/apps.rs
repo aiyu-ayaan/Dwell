@@ -23,7 +23,7 @@ pub async fn create(State(admin): State<Arc<Admin>>, member: Member, Json(form):
     let zone = form.time_zone.as_deref().unwrap_or("UTC");
     if form.name.trim().is_empty() || form.name.chars().count() > 100 { return Err(Error::Bad("The app needs a name of up to 100 characters")) }
     if zone.parse::<chrono_tz::Tz>().is_err() { return Err(Error::Bad("Unknown time zone")) }
-    let platforms: BTreeSet<_> = form.platforms.iter().map(|p| match p { Platform::Web => "web", Platform::Desktop => "desktop", Platform::Android => "android" }.to_owned()).collect();
+    let platforms: BTreeSet<_> = form.platforms.iter().map(|p| p.name().to_owned()).collect();
     if platforms.is_empty() { return Err(Error::Bad("Choose at least one platform")) }
     let (id, key) = apps::create(&admin.pg, form.name.trim(), &platforms.into_iter().collect::<Vec<_>>(), zone).await?;
     audit(&admin.pg, member.id, Some(id), "app.create", json!({})).await?;

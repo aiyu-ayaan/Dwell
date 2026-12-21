@@ -1,9 +1,10 @@
 //! Takes batches from apps and puts them into the queue. It never reads analytics.
 mod check;
+mod feedback;
 
-use crate::{apps::{self, AppInfo}, location::{address, place::{Place, Places}}, queue, settings};
+use crate::{apps::{self, AppInfo}, controls::{self, Control, Who}, location::{address, place::{Place, Places}}, queue, settings};
 use axum::{Json, Router, extract::{ConnectInfo, DefaultBodyLimit, Request, State}, http::{HeaderMap, HeaderName, Method, StatusCode, header}, middleware::{Next, from_fn_with_state}, response::{IntoResponse, Response}, routing::{get, post}};
-use dwell_contract::{Batch, Receipt};
+use dwell_contract::{Batch, Config, ConfigRequest, Receipt};
 use ipnet::IpNet;
 use redis::{AsyncCommands, aio::ConnectionManager};
 use sqlx::PgPool;
@@ -16,8 +17,10 @@ const MAX_BODY: usize = 1024 * 1024;
 
 struct Intake {
     valkey: ConnectionManager,
+    pg: PgPool,
     /// None until PostgreSQL has answered once.
     keys: RwLock<Option<HashMap<String, AppInfo>>>,
+    controls: RwLock<HashMap<i32, Vec<Control>>>,
     places: Option<Places>,
     our_proxies: Vec<IpNet>,
     active: Semaphore,
@@ -28,13 +31,15 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
     let file = settings::env("LOCATION_FILE", "server/data/city.mmdb");
     let places = Places::open(&file).inspect_err(|e| eprintln!("intake: no places, {file}: {e}")).ok();
     let active = Semaphore::new(settings::env("MAX_ACTIVE", "1000").parse()?);
-    let intake = Arc::new(Intake { valkey: queue::manager()?, keys: RwLock::new(None), places, our_proxies, active });
-    tokio::spawn(refresh_keys(intake.clone(), pg));
+    let intake = Arc::new(Intake { valkey: queue::manager()?, pg, keys: RwLock::new(None), controls: RwLock::default(), places, our_proxies, active });
+    tokio::spawn(refresh(intake.clone()));
 
     // Any website may send, because the key decides which app it is. Nothing here can be read.
     let cors = CorsLayer::new().allow_origin(Any).allow_methods([Method::POST]).allow_headers([header::CONTENT_TYPE, HeaderName::from_static("x-app-key")]).max_age(Duration::from_secs(3600));
     let routes = Router::new()
         .route("/v1/batch", post(batch))
+        .route("/v1/config", post(config))
+        .route("/v1/feedback", post(feedback::save))
         .layer(DefaultBodyLimit::max(MAX_BODY)).layer(from_fn_with_state(intake.clone(), admit)).layer(cors)
         .route("/health", get(|| async { "ok" }))
         .with_state(intake);
@@ -44,12 +49,13 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// A new or revoked key takes effect within 10 seconds. While PostgreSQL is down the last known keys stay.
-async fn refresh_keys(intake: Arc<Intake>, pg: PgPool) {
+/// A new key or a changed control takes effect within 10 seconds. While PostgreSQL is down the last known ones stay.
+async fn refresh(intake: Arc<Intake>) {
     loop {
-        match apps::keys(&pg).await {
-            Ok(keys) => *intake.keys.write().unwrap() = Some(keys),
-            Err(e) => eprintln!("intake: keys not loaded: {e}"),
+        // Keys last: an app that is let in must not get an answer without its controls.
+        match tokio::try_join!(controls::load(&intake.pg), apps::keys(&intake.pg)) {
+            Ok((controls, keys)) => { *intake.controls.write().unwrap() = controls; *intake.keys.write().unwrap() = Some(keys) }
+            Err(e) => eprintln!("intake: keys and controls not loaded: {e}"),
         }
         tokio::time::sleep(Duration::from_secs(10)).await;
     }
@@ -63,12 +69,7 @@ async fn admit(State(intake): State<Arc<Intake>>, request: Request, next: Next) 
 }
 
 async fn batch(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(batch): Json<Batch>) -> Response {
-    let app = match intake.keys.read().unwrap().as_ref() {
-        // Not 401: an app that gets it waits a day.
-        None => return later(5),
-        Some(keys) => headers.get("x-app-key").and_then(|k| keys.get(k.to_str().ok()?)).cloned(),
-    };
-    let Some(app) = app else { return StatusCode::UNAUTHORIZED.into_response() };
+    let app = match intake.app(&headers) { Ok(app) => app, Err(answer) => return answer };
     if batch.events.len() > MAX_EVENTS { return StatusCode::PAYLOAD_TOO_LARGE.into_response() }
 
     let place = intake.place(peer, &headers, &app);
@@ -83,7 +84,25 @@ async fn batch(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInfo
     Json(Receipt { batch: batch.batch, accepted, refused }).into_response()
 }
 
+/// The values for one install. They are public: anyone with the app can ask for them.
+async fn config(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(ask): Json<ConfigRequest>) -> Response {
+    let app = match intake.app(&headers) { Ok(app) => app, Err(answer) => return answer };
+    let place = intake.place(peer, &headers, &app);
+    let who = Who { platform: ask.platform, version: &ask.version, country: place.country.as_deref().unwrap_or(""), install: ask.install };
+    let controls = intake.controls.read().unwrap();
+    let values = controls.get(&app.id).into_iter().flatten().map(|c| (c.key.clone(), c.value_for(&who))).collect();
+    Json(Config { values }).into_response()
+}
+
 impl Intake {
+    fn app(&self, headers: &HeaderMap) -> Result<AppInfo, Response> {
+        match self.keys.read().unwrap().as_ref() {
+            // Not 401: an app that gets it waits a day.
+            None => Err(later(5)),
+            Some(keys) => headers.get("x-app-key").and_then(|k| keys.get(k.to_str().ok()?)).cloned().ok_or_else(|| StatusCode::UNAUTHORIZED.into_response()),
+        }
+    }
+
     /// The address is used here and goes no further.
     fn place(&self, peer: SocketAddr, headers: &HeaderMap, app: &AppInfo) -> Place {
         let forwarded = headers.get_all("x-forwarded-for").iter().filter_map(|v| v.to_str().ok()).collect::<Vec<_>>().join(",");

@@ -20,6 +20,10 @@ pub struct Event {
 #[serde(rename_all = "lowercase")]
 pub enum Platform { Web, Desktop, Android }
 
+impl Platform {
+    pub fn name(self) -> &'static str { match self { Self::Web => "web", Self::Desktop => "desktop", Self::Android => "android" } }
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Batch {
     pub batch: uuid::Uuid,
@@ -38,4 +42,32 @@ pub struct Receipt {
     /// These will never be valid. The device deletes and counts them.
     #[serde(default)]
     pub refused: Vec<uuid::Uuid>,
+}
+
+/// Asks which values the controls have for this install.
+#[derive(Serialize, Deserialize, Debug)]
+pub struct ConfigRequest { pub install: uuid::Uuid, pub platform: Platform, pub version: String }
+
+/// Final values. The rules stay on the server.
+#[derive(Serialize, Deserialize, Debug)]
+pub struct Config { pub values: serde_json::Map<String, serde_json::Value> }
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum FeedbackKind { Problem, Idea, Rating, Other }
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct Feedback {
+    /// Never changes on a retry.
+    pub id: uuid::Uuid,
+    pub install: uuid::Uuid,
+    pub platform: Platform,
+    pub version: String,
+    pub kind: FeedbackKind,
+    /// 1 to 5. A rating needs it, the others may have it.
+    #[serde(default)]
+    pub score: Option<i16>,
+    /// Only a rating may leave it empty.
+    #[serde(default)]
+    pub message: String,
 }
