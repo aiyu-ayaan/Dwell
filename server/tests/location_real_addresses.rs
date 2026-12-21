@@ -1,6 +1,6 @@
 //! Checks the real database with public addresses of universities and network offices, whose place is well known.
 //! Countries must be right. Cities are counted and shown, because no database gets all of them right.
-use dwell_location::place::{Detail, Places};
+use dwell_server::location::place::{Detail, Places};
 
 const KNOWN: &[(&str, &str, &str, &str)] = &[
     ("128.32.1.1", "US", "Berkeley", "University of California, Berkeley"), ("18.9.22.69", "US", "Cambridge", "MIT"),

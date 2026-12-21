@@ -1,5 +1,5 @@
-//! Shows what the database knows. usage: locate <address>...      or: locate speed
-use dwell_location::{address::is_public, place::{Detail, Places}};
+//! Shows what the database knows. usage: cargo run --example locate -- <address>...      or: locate speed
+use dwell_server::location::{address::is_public, place::{Detail, Places}};
 use std::{net::{IpAddr, Ipv4Addr}, time::Instant};
 
 fn main() {

@@ -1,0 +1,11 @@
+[package]
+name = "dwell-server"
+license = "AGPL-3.0-only"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+ipnet = "2"
+maxminddb = "0.34"
+serde = { version = "1", features = ["derive"] }

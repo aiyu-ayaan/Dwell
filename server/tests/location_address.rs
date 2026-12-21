@@ -1,4 +1,4 @@
-use dwell_location::address::{is_public, visitor};
+use dwell_server::location::address::{is_public, visitor};
 
 fn find(peer: &str, forwarded: &str) -> Option<String> {
     let ours = ["10.0.0.0/8".parse().unwrap(), "2001:470:1::/48".parse().unwrap()];
