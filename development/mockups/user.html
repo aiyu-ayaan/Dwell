@@ -3,33 +3,33 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Anna Keller, Dwell mockup</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"></head>
 <body>
 <div class="app"><main>
-  <div class="head"><div class="id"><span class="face big" aria-hidden="true">AK</span><div><h1>Anna Keller</h1><div class="meta"><code>u_48213</code><span>anna@example.com</span><span>Germany</span></div></div></div>
-    <div class="actions"><button class="button" data-export>Export data</button><button class="button danger" data-delete>Delete person</button></div></div>
+  <div class="head"><div class="id"><span class="face big" aria-hidden="true">AK</span><div><h1>Anna Keller</h1><div class="meta"><span>anna@example.com</span><span>Germany</span><span>Customer number <code>u_48213</code></span></div></div></div>
+    <div class="actions"><button class="button" data-export>Download everything about Anna</button><button class="button danger" data-delete>Delete person</button></div></div>
   <div data-ready class="stack">
-    <div class="notice" data-late><span id="w"></span><p><strong>Events from Android are arriving late.</strong> <span class="soft">Anna's phone was offline until 08:12. Days may still change.</span></p></div>
+    <div class="notice" data-late><span id="w"></span><p><strong>Some activity from Anna's phone came in late.</strong> <span class="soft">Anna's phone was offline until 08:12. Days may still change.</span></p></div>
     <section class="card" aria-labelledby="b1">
-      <dl class="facts" style="border-bottom:1px solid var(--hair)"><div><dt>First seen</dt><dd>22 November</dd></div><div><dt>Last active</dt><dd>Today, 14:06</dd></div><div><dt>Days active, of 30</dt><dd id="nd"></dd></div><div><dt>Time used</dt><dd id="nt"></dd></div></dl>
-      <header><div><h2 id="b1">Activity across devices</h2><p>Minutes per day. Select a day to see its events.</p></div><button class="link" id="t2">Show as table</button></header>
+      <dl class="facts" style="border-bottom:1px solid var(--hair)"><div><dt>First seen</dt><dd>22 November</dd></div><div><dt>Last active</dt><dd>Today, 14:06</dd></div><div><dt>Days used, out of 30</dt><dd id="nd"></dd></div><div><dt>Time used</dt><dd id="nt"></dd></div></dl>
+      <header><div><h2 id="b1">When Anna used what</h2><p>Minutes per day. Select a day to see what Anna did.</p></div><button class="link" id="t2">Show as table</button></header>
       <div class="in"><div id="lanes"><div class="lanes" id="lanebox"></div><div class="lane" aria-hidden="true"><span></span><div class="axis" id="axis"></div></div></div><div class="scroll dense" id="lanetable"></div></div>
-      <footer class="legend key"><span><i></i>Signed in</span><span><i class="before"></i>Before sign-in, added to Anna later</span></footer>
+      <footer class="legend key"><span><i></i>Signed in</span><span><i class="before"></i>Before signing in, added later</span></footer>
     </section>
     <div class="row32">
-      <section class="card" aria-labelledby="b2"><header><h2 id="b2">Events</h2><label><span class="sr">Day</span><select id="which"></select></label></header><div class="in" id="events"></div></section>
+      <section class="card" aria-labelledby="b2"><header><h2 id="b2">What Anna did</h2><label><span class="sr">Day</span><select id="which"></select></label></header><div class="in" id="events"></div></section>
       <div class="stack">
         <section class="card" aria-labelledby="b3"><header><h2 id="b3">Devices</h2></header><div class="in"><ul class="rows" id="devices"></ul></div></section>
-        <section class="card" aria-labelledby="b4"><header><h2 id="b4">Config Anna receives</h2></header><div class="in"><ul class="rows">
-          <li><div class="pair"><a href="config.html"><code>pdf_export</code></a><span class="chip on">On</span></div><div class="soft small">Off on Android, her version is too old</div></li>
-          <li><div class="pair"><code>max_upload_mb</code><span class="chip">50</span></div><div class="soft small">The default</div></li></ul></div></section>
+        <section class="card" aria-labelledby="b4"><header><h2 id="b4">What Anna sees in the app</h2></header><div class="in"><ul class="rows">
+          <li><div class="pair"><a href="config.html?app=fieldnote&key=pdf_export">Export to PDF</a><span class="chip on">On</span></div><div class="soft small">Off on Android, because that version is too old</div></li>
+          <li><div class="pair"><span>Largest file size</span><span class="chip">50 MB</span></div><div class="soft small">200 MB on desktop</div></li></ul></div></section>
         <section class="card" aria-labelledby="b5" data-has="desktop"><header><h2 id="b5">Feedback</h2></header><div class="in"><p>Export to PDF loses my page breaks. Everything else about it is great.</p><div class="meta" id="fbm" style="padding-top:.3rem"></div></div></section>
-        <section class="card" aria-labelledby="b6"><header><h2 id="b6">Agreement</h2></header><div class="in"><div class="pair"><span>Analytics</span><span class="chip on" data-ic="check">Agreed</span></div><div class="pair"><span>Promotions</span><span class="chip off" data-ic="off">Refused</span></div></div><footer>She refused promotions on Android. That applies on every device.</footer></section>
+        <section class="card" aria-labelledby="b6"><header><h2 id="b6">What Anna allowed</h2></header><div class="in"><div class="pair"><span>Counting what Anna does</span><span class="chip on" data-ic="check">Agreed</span></div><div class="pair"><span>Offers and news</span><span class="chip off" data-ic="off">Refused</span></div></div><footer>Anna said no to offers on the phone. That counts everywhere.</footer></section>
       </div>
     </div>
   </div>
-  <dialog id="del" aria-labelledby="dt"><form method="dialog"><h2 id="dt">Delete Anna Keller?</h2><p>This removes her devices, 1,204 events, one answer and earlier exports from Dwell. It cannot be undone.</p><p class="soft small">She disappears from reports within seconds. The stored files are cleaned within a day.</p><label class="stack" style="gap:.35rem">Type <code>u_48213</code> to confirm<input type="text" id="confirm" autocomplete="off" spellcheck="false"></label><div class="actions"><button class="button" value="cancel">Keep</button><button class="button danger" value="delete" id="really" disabled>Delete person</button></div></form></dialog>
+  <dialog id="del" aria-labelledby="dt"><form method="dialog"><h2 id="dt">Delete Anna Keller?</h2><p>This removes everything Dwell knows about Anna: devices, activity, one answer and earlier downloads. It cannot be undone.</p><p class="soft small">Anna disappears from your numbers within seconds, and from all files within a day.</p><label class="stack" style="gap:.35rem">Type <code>u_48213</code> to confirm<input type="text" id="confirm" autocomplete="off" spellcheck="false"></label><div class="actions"><button class="button" value="cancel">Keep</button><button class="button danger" value="delete" id="really" disabled>Delete person</button></div></form></dialog>
 </main></div>
 <script src="mock.js"></script><script src="data.js"></script>
 <script>
-frame('users', { empty: ['No activity in these dates', 'Anna exists, but none of her devices sent an event between 22 November and 21 December.', 'Show the last 90 days'], error: ['This person did not load', 'Dwell cannot reach its reporting database. Nothing about this person was changed.'] }, ['Users', 'Anna Keller']);
+frame('users', { empty: ['No activity in these dates', 'Anna exists, but nobody used Anna’s devices between 22 November and 21 December.', 'Show the last 90 days'], error: ['This person did not load', 'Nothing about this person was changed. Try again in a moment.'] }, ['People', 'Anna Keller']);
 $('#w').innerHTML = icon('warn'); $('#fbm').innerHTML = plat('desktop', 'Desktop 2.8.1') + '<span>4 of 5</span><span>Today</span>';
 $$('[data-ic]').forEach(e => e.insertAdjacentHTML('afterbegin', icon(e.dataset.ic)));
 
@@ -49,15 +49,15 @@ $('#lanetable').innerHTML = `<table><thead><tr><th>Day</th>${Object.values(P).ma
 tableToggle($('#t2'), $('#lanes'), $('#lanetable'));
 
 const events = [
-  [29, '14:06', 'desktop', 'survey_answered', 'Export to PDF, 4 of 5'], [29, '14:02', 'desktop', 'document_exported', 'format pdf, 12 pages'], [29, '13:20', 'desktop', 'session_start', 'version 2.8.1'], [29, '10:31', 'web', 'session_start', 'version 5.1'], [29, '08:12', 'android', 'session_start', 'version 2.3.7, saved offline at 07:50'],
-  [28, '16:44', 'desktop', 'document_exported', 'format docx, 3 pages'], [28, '09:15', 'android', 'note_created', 'from camera'], [22, '11:30', 'desktop', 'app_updated', '2.7.4 to 2.8.1'], [22, '10:58', 'web', 'link_shared', 'read only'],
-  [15, '08:03', 'android', 'signed_in', 'linked to u_48213'], [14, '19:41', 'android', 'first_open', 'Pixel 9, version 2.3.7'], [8, '09:22', 'desktop', 'signed_in', 'linked to u_48213'], [8, '09:20', 'desktop', 'first_open', 'Windows 11, version 2.7.4'], [3, '18:07', 'web', 'signed_up', 'linked to u_48213'], [0, '21:15', 'web', 'first_open', 'from Google search'] ];
+  [29, '14:06', 'desktop', 'survey_answered', 'Export to PDF, 4 of 5'], [29, '14:02', 'desktop', 'document_exported', 'as PDF, 12 pages'], [29, '13:20', 'desktop', 'session_start', 'version 2.8.1'], [29, '10:31', 'web', 'session_start', 'version 5.1'], [29, '08:12', 'android', 'session_start', 'version 2.3.7, phone was offline at 07:50'],
+  [28, '16:44', 'desktop', 'document_exported', 'as Word, 3 pages'], [28, '09:15', 'android', 'note_created', 'from camera'], [22, '11:30', 'desktop', 'app_updated', '2.7.4 to 2.8.1'], [22, '10:58', 'web', 'link_shared', 'read only'],
+  [15, '08:03', 'android', 'signed_in', 'Dwell now knows it is Anna'], [14, '19:41', 'android', 'first_open', 'Pixel 9, version 2.3.7'], [8, '09:22', 'desktop', 'signed_in', 'Dwell now knows it is Anna'], [8, '09:20', 'desktop', 'first_open', 'Windows 11, version 2.7.4'], [3, '18:07', 'web', 'signed_up', 'Dwell now knows it is Anna'], [0, '21:15', 'web', 'first_open', 'from Google search'] ];
 function showEvents() {
   const p = document.body.dataset.platform, list = events.filter(e => (picked === null || e[0] === picked) && (p === 'all' || e[2] === p));
   $('#which').value = picked ?? '';
   const days = [...new Set(list.map(e => e[0]))];
-  $('#events').innerHTML = days.map(d => `<h3 class="day">${d === 29 ? 'Today' : d === 28 ? 'Yesterday' : dayName(d, { weekday: 'long', day: 'numeric', month: 'long' })}</h3><ul class="events">${list.filter(e => e[0] === d).map(([, t, q, n, x]) => `<li class="${q}"><span class="dot">${icon(q)}<span class="sr">${P[q]}</span></span><span><code>${n}</code><br><span class="soft small">${x}</span></span><span class="soft small">${t}</span></li>`).join('')}</ul>`).join('')
-    || '<p class="soft">This mockup lists no events for that day. The product would show them here.</p>';
+  $('#events').innerHTML = days.map(d => `<h3 class="day">${d === 29 ? 'Today' : d === 28 ? 'Yesterday' : dayName(d, { weekday: 'long', day: 'numeric', month: 'long' })}</h3><ul class="events">${list.filter(e => e[0] === d).map(([, t, q, n, x]) => `<li class="${q}"><span class="dot">${icon(q)}<span class="sr">${P[q]}</span></span><span>${ACTIONS[n]}<br><span class="soft small">${x}</span></span><span class="soft small">${t}</span></li>`).join('')}</ul>`).join('')
+    || '<p class="soft">This mockup has no details for that day. The product would show them here.</p>';
 }
 const pick = i => { picked = picked === i ? null : i; $$('[data-day]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.day === picked)); showEvents(); };
 $$('[data-day]').forEach(b => { b.onclick = () => pick(+b.dataset.day); b.onkeydown = e => { const n = { ArrowLeft: b.previousElementSibling, ArrowRight: b.nextElementSibling }[e.key]; if (n?.matches('button')) { b.tabIndex = -1; n.tabIndex = 0; n.focus(); } }; });
@@ -65,7 +65,7 @@ $('#which').innerHTML = '<option value="">All days</option>' + use.web.map((_, i
 $('#which').onchange = e => { picked = null; e.target.value === '' ? pick(null) : pick(+e.target.value); }; document.addEventListener('platform', showEvents); showEvents();
 
 $('#devices').innerHTML = [['desktop', 'Windows 11', '2.8.1, latest', 'today, 14:06'], ['android', 'Pixel 9, Android 16', '2.3.7, update available', 'today, 08:12'], ['web', 'Chrome on Windows', '5.1, latest', 'today, 10:31']].map(([p, n, v, t]) => `<li data-has="${p}">${plat(p, n)}<div class="meta"><span>Version ${v}</span><span>Active ${t}</span></div></li>`).join('');
-$('[data-export]').onclick = () => toast('Export started. You get a file with everything about Anna');
+$('[data-export]').onclick = () => toast('Download started. You get a file with everything about Anna');
 $('[data-delete]').onclick = () => { $('#confirm').value = ''; $('#really').disabled = true; $('#del').showModal(); $('#confirm').focus(); };
 $('#confirm').oninput = e => $('#really').disabled = e.target.value !== 'u_48213';
 $('#confirm').onkeydown = e => { if (e.key === 'Enter' && $('#really').disabled) e.preventDefault(); };
