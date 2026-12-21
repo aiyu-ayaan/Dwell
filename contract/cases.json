@@ -1,0 +1,113 @@
+{
+  "about": "Every library runs these cases. The rules behind them are in development/docs/15-library-design.md.",
+  "batch_answers": [
+    { "case": "a receipt deletes the batch", "status": 200, "body": "{\"batch\":\"$batch\",\"accepted\":2,\"refused\":[]}", "do": "delete", "dropped": 0 },
+    { "case": "refused events are deleted and counted", "status": 200, "body": "{\"batch\":\"$batch\",\"accepted\":1,\"refused\":[\"$event\"]}", "do": "delete", "dropped": 1 },
+    { "case": "a receipt without the list of refused events", "status": 200, "body": "{\"batch\":\"$batch\",\"accepted\":2}", "do": "delete", "dropped": 0 },
+    { "case": "a refused ID that was not sent is not counted", "status": 200, "body": "{\"batch\":\"$batch\",\"accepted\":2,\"refused\":[\"00000000-0000-4000-8000-000000000009\"]}", "do": "delete", "dropped": 0 },
+    { "case": "a receipt for another batch", "status": 200, "body": "{\"batch\":\"00000000-0000-4000-8000-000000000001\",\"accepted\":2,\"refused\":[]}", "do": "back_off" },
+    { "case": "the login page of a hotel", "status": 200, "body": "<html>Please log in</html>", "do": "back_off" },
+    { "case": "an empty answer", "status": 200, "body": "", "do": "back_off" },
+    { "case": "JSON from somebody else", "status": 200, "body": "[1,2]", "do": "back_off" },
+    { "case": "a redirect", "status": 302, "headers": { "location": "http://login.example/" }, "body": "", "do": "back_off" },
+    { "case": "a format the server does not know", "status": 400, "body": "", "do": "back_off" },
+    { "case": "a format the server does not know, second kind", "status": 422, "body": "", "do": "back_off" },
+    { "case": "a wrong key", "status": 401, "body": "", "do": "wait", "seconds": 86400 },
+    { "case": "a refused key", "status": 403, "body": "", "do": "wait", "seconds": 86400 },
+    { "case": "too large", "status": 413, "body": "", "do": "split" },
+    { "case": "too many requests", "status": 429, "headers": { "retry-after": "7" }, "body": "", "do": "wait", "seconds": 7 },
+    { "case": "a full queue", "status": 503, "headers": { "retry-after": "5" }, "body": "", "do": "wait", "seconds": 5 },
+    { "case": "a waiting time of ten years is cut to a day", "status": 503, "headers": { "retry-after": "315360000" }, "body": "", "do": "wait", "seconds": 86400 },
+    { "case": "a waiting time that is a date", "status": 503, "headers": { "retry-after": "Wed, 21 Oct 2026 07:28:00 GMT" }, "body": "", "do": "back_off" },
+    { "case": "a waiting time below zero", "status": 503, "headers": { "retry-after": "-5" }, "body": "", "do": "back_off" },
+    { "case": "503 without a waiting time", "status": 503, "body": "", "do": "back_off" },
+    { "case": "a broken server", "status": 500, "body": "", "do": "back_off" },
+    { "case": "no network", "status": 0, "body": "", "do": "back_off" }
+  ],
+  "identify_answers": [
+    { "case": "linked", "status": 200, "body": "{\"visitor\":\"$visitor\"}", "do": "delete" },
+    { "case": "a login page", "status": 200, "body": "<html></html>", "do": "back_off" },
+    { "case": "another visitor in the answer", "status": 200, "body": "{\"visitor\":\"00000000-0000-4000-8000-000000000001\"}", "do": "back_off" },
+    { "case": "the token is wrong or too old", "status": 403, "body": "", "do": "drop" },
+    { "case": "this visitor is somebody else", "status": 409, "body": "", "do": "new_visitor" },
+    { "case": "a mistake", "status": 422, "body": "", "do": "drop" },
+    { "case": "a wrong key", "status": 401, "body": "", "do": "wait", "seconds": 86400 },
+    { "case": "busy", "status": 503, "headers": { "retry-after": "5" }, "body": "", "do": "wait", "seconds": 5 },
+    { "case": "a broken server", "status": 500, "body": "", "do": "back_off" }
+  ],
+  "feedback_answers": [
+    { "case": "saved", "status": 200, "body": "{\"id\":\"$id\"}", "do": "delete" },
+    { "case": "a login page", "status": 200, "body": "<html></html>", "do": "back_off" },
+    { "case": "another feedback in the answer", "status": 200, "body": "{\"id\":\"00000000-0000-4000-8000-000000000001\"}", "do": "back_off" },
+    { "case": "never valid", "status": 422, "body": "", "do": "drop" },
+    { "case": "a wrong key", "status": 401, "body": "", "do": "wait", "seconds": 86400 },
+    { "case": "busy", "status": 429, "headers": { "retry-after": "9" }, "body": "", "do": "wait", "seconds": 9 },
+    { "case": "a broken server", "status": 502, "body": "", "do": "back_off" }
+  ],
+  "config_answers": [
+    { "case": "new values", "status": 200, "headers": { "etag": "\"new\"" }, "body": "{\"values\":{\"a\":2}}", "do": "save", "values": { "a": 2 }, "etag": "\"new\"" },
+    { "case": "no controls at all", "status": 200, "headers": { "etag": "\"new\"" }, "body": "{\"values\":{}}", "do": "save", "values": {}, "etag": "\"new\"" },
+    { "case": "nothing changed", "status": 304, "body": "", "do": "keep" },
+    { "case": "cut off", "status": 200, "headers": { "etag": "\"new\"" }, "body": "{\"values\":{\"a\":", "do": "back_off" },
+    { "case": "a login page", "status": 200, "body": "<html></html>", "do": "back_off" },
+    { "case": "values that are not a group", "status": 200, "body": "{\"values\":[1]}", "do": "back_off" },
+    { "case": "a wrong key", "status": 401, "body": "", "do": "wait", "seconds": 86400 },
+    { "case": "a mistake", "status": 422, "body": "", "do": "back_off" },
+    { "case": "busy", "status": 503, "headers": { "retry-after": "5" }, "body": "", "do": "wait", "seconds": 5 }
+  ],
+  "config_reads": {
+    "values": { "on": true, "text": "blue", "whole": 20, "part": 20.5, "whole_as_part": 20.0, "zero": 0, "empty": "", "group": { "a": [1] }, "nothing": null },
+    "reads": [
+      { "key": "on", "as": "bool", "default": false, "gives": true },
+      { "key": "text", "as": "bool", "default": false, "gives": false },
+      { "key": "whole", "as": "bool", "default": true, "gives": true },
+      { "key": "missing", "as": "bool", "default": true, "gives": true },
+      { "key": "text", "as": "text", "default": "red", "gives": "blue" },
+      { "key": "empty", "as": "text", "default": "red", "gives": "" },
+      { "key": "whole", "as": "text", "default": "red", "gives": "red" },
+      { "key": "whole", "as": "number", "default": 1, "gives": 20 },
+      { "key": "part", "as": "number", "default": 1, "gives": 20.5 },
+      { "key": "zero", "as": "number", "default": 1, "gives": 0 },
+      { "key": "text", "as": "number", "default": 1, "gives": 1 },
+      { "key": "on", "as": "number", "default": 7, "gives": 7 },
+      { "key": "nothing", "as": "number", "default": 7, "gives": 7 },
+      { "key": "whole", "as": "whole_number", "default": 1, "gives": 20 },
+      { "key": "whole_as_part", "as": "whole_number", "default": 1, "gives": 20 },
+      { "key": "part", "as": "whole_number", "default": 1, "gives": 1 },
+      { "key": "group", "as": "json", "default": null, "gives": { "a": [1] } }
+    ]
+  },
+  "events": [
+    { "case": "ordinary", "name": "document_exported", "props": { "format": "pdf", "pages": 12, "first": true }, "good": true },
+    { "case": "no name", "name": "", "good": false },
+    { "case": "only spaces", "name": "  ", "good": false },
+    { "case": "100 letters", "name_repeat": ["x", 100], "good": true },
+    { "case": "101 letters", "name_repeat": ["x", 101], "good": false },
+    { "case": "100 letters of two bytes", "name_repeat": ["é", 100], "good": true },
+    { "case": "100 signs outside the first plane", "name_repeat": ["😀", 100], "good": true },
+    { "case": "101 signs outside the first plane", "name_repeat": ["😀", 101], "good": false },
+    { "case": "properties of 8 KB", "name": "x", "prop_repeat": ["x", 8184], "good": true },
+    { "case": "properties one byte over 8 KB", "name": "x", "prop_repeat": ["x", 8185], "good": false },
+    { "case": "properties over 8 KB in bytes, not in letters", "name": "x", "prop_repeat": ["é", 4093], "good": false }
+  ],
+  "feedback": [
+    { "case": "a rating without a text", "kind": "rating", "score": 5, "message": "", "good": true },
+    { "case": "a rating without a score", "kind": "rating", "score": null, "message": "Nice", "good": false },
+    { "case": "a score of 6", "kind": "rating", "score": 6, "message": "", "good": false },
+    { "case": "a score of 0", "kind": "rating", "score": 0, "message": "", "good": false },
+    { "case": "a problem", "kind": "problem", "score": null, "message": "It crashed", "good": true },
+    { "case": "a problem with a score", "kind": "problem", "score": 1, "message": "It crashed", "good": true },
+    { "case": "a problem without a text", "kind": "problem", "score": null, "message": " ", "good": false },
+    { "case": "5000 letters", "kind": "idea", "score": null, "message_repeat": ["é", 5000], "good": true },
+    { "case": "5001 letters", "kind": "idea", "score": null, "message_repeat": ["é", 5001], "good": false },
+    { "case": "a zero character", "kind": "idea", "score": null, "message": "a\u0000b", "good": false }
+  ],
+  "waits": [
+    { "failures": 1, "from": 5, "to": 10 },
+    { "failures": 2, "from": 10, "to": 20 },
+    { "failures": 3, "from": 20, "to": 40 },
+    { "failures": 9, "from": 1280, "to": 2560 },
+    { "failures": 10, "from": 1800, "to": 3600 },
+    { "failures": 1000, "from": 1800, "to": 3600 }
+  ]
+}

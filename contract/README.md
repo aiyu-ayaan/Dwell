@@ -1,6 +1,6 @@
 # API contract
 
-MIT. The format between apps and the server, used by the server and the SDKs. The Rust types in `src/lib.rs` are the source.
+MIT. The format between apps and the server, used by the server and the SDKs. The Rust types in `src/lib.rs` are the source. `cases.json` holds the test cases that every library runs.
 
 ## Send events
 
