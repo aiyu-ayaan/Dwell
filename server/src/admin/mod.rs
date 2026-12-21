@@ -6,6 +6,7 @@ mod controls;
 mod error;
 mod feedback;
 mod pages;
+mod people;
 mod providers;
 mod reports;
 mod session;
@@ -66,6 +67,8 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/providers", post(providers::add))
         .route("/api/providers/{id}", put(providers::change_secret).delete(providers::remove))
         .route("/api/apps", get(apps::list).post(apps::create))
+        .route("/api/apps/{id}", put(apps::change).delete(apps::remove))
+        .route("/api/apps/{id}/size", get(apps::size))
         .route("/api/apps/{id}/keys", get(apps::keys).post(apps::add_key))
         .route("/api/apps/{id}/keys/{key}", delete(apps::revoke_key))
         .route("/api/controls", get(controls::list))
@@ -75,7 +78,13 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/feedback", get(feedback::list))
         .route("/api/apps/{id}/feedback/{item}", put(feedback::mark).delete(feedback::remove))
         .route("/api/reports", get(reports::overview))
-        .route("/api/apps/{id}/report", get(reports::app))
+        .route("/api/reports/usage", get(reports::usage))
+        .route("/api/reports/funnel", get(reports::funnel))
+        .route("/api/reports/devices", get(reports::devices))
+        .route("/api/reports/places", get(reports::places))
+        .route("/api/people", get(people::list))
+        .route("/api/apps/{id}/people/{visitor}", get(people::show).delete(people::remove))
+        .route("/api/apps/{id}/people/{visitor}/export", get(people::export))
         .route("/api/team", get(team::list).post(team::create))
         .route("/api/team/invites", post(team::invite))
         .route("/api/team/invites/{id}", delete(team::cancel_invite))

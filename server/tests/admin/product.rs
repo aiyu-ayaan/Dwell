@@ -86,13 +86,71 @@ async fn numbers_match_a_hand_count() {
     let only = owner.get(&format!("/api/reports?days=7&app={id}&platform=android")).await;
     assert_eq!((&only["all"]["sum"]["people"], &only["all"]["sum"]["visits"], &only["all"]["sum"]["time"]), (&json!(1.0), &json!(1.0), &json!(90.0)));
 
-    let r = owner.get(&format!("/api/apps/{id}/report?days=7")).await;
-    assert_eq!((&r["people"], &r["actions"]), (&json!(12), &json!([{ "name": "open", "people": 12, "times": 14 }, { "name": "save", "people": 2, "times": 3 }])));
-    assert_eq!(r["platforms"], json!([{ "platform": "web", "people": 11 }, { "platform": "android", "people": 1 }]));
-    assert_eq!(r["versions"], json!([{ "platform": "android", "version": "7", "people": 1 }, { "platform": "web", "version": "2", "people": 11 }]));
-    assert_eq!((&r["countries"], &r["small_countries"], &r["unknown_countries"]), (&json!([]), &json!(11), &json!(1)), "each person once, and small places without a name");
-    for bad in ["days=8", "platform=web'"] { assert_eq!(owner.status(Method::GET, &format!("/api/apps/{id}/report?{bad}"), Value::Null).await, 400); }
-    ch.query(&format!("DELETE FROM events WHERE app = {id}")).await.unwrap();
-    ch.query(&format!("DELETE FROM activity WHERE app = {id}")).await.unwrap();
+    let r = owner.get("/api/reports/usage?days=7").await;
+    assert_eq!((&r["people"], &r["app_people"], &r["life"]), (&json!(12), &json!([{ "app": id, "people": 12 }]), &json!({ "fresh": 10, "known": 2, "back": 0, "quiet": 0 })));
+    assert_eq!(r["normal_day"], json!(14.0 / 7.0));
+    assert_eq!(r["actions"], json!([{ "app": id, "name": "open", "platforms": ["web", "android"], "people": 12, "times": 14 }, { "app": id, "name": "save", "platforms": ["web", "android"], "people": 2, "times": 3 }]));
+    assert_eq!(r["versions"], json!([{ "app": id, "platform": "web", "version": "2", "people": 11 }, { "app": id, "platform": "android", "version": "7", "people": 1 }]));
+    let weeks = r["weeks"].as_array().unwrap();
+    assert_eq!(weeks.iter().map(|w| w["people"].as_u64().unwrap()).sum::<u64>(), 12, "everybody started in one week");
+
+    // Ben saved and opened later. Anna did both at the same moment, which is no order.
+    let steps = |s: &str, hours: u32| format!("/api/reports/funnel?app={id}&days=7&hours={hours}&steps={}", s.replace('"', "%22").replace(' ', "%20").replace('\'', "%27"));
+    assert_eq!(owner.get(&steps(r#"["save","open"]"#, 1)).await, json!([2, 1]));
+    assert_eq!(owner.get(&steps(r#"["it's ) one","open"]"#, 1)).await, json!([0, 0]), "a name is text and never SQL");
+    for bad in [steps(r#"["open"]"#, 1), steps(r#"["open","save"]"#, 0), steps("open", 1)] { assert_eq!(owner.status(Method::GET, &bad, Value::Null).await, 400, "{bad}"); }
+
+    let d = owner.get("/api/reports/devices?days=7").await;
+    assert_eq!(d["platforms"], json!([{ "path": ["web"], "people": 11 }, { "path": ["android"], "people": 1 }]));
+    assert!(d["actions"].as_array().unwrap().contains(&json!({ "app": id, "platform": "web", "name": "open", "people": 11.0 })));
+    let places = owner.get("/api/reports/places?days=7").await;
+    assert_eq!(places, json!({ "places": [], "small": 11, "unknown": 1 }), "each person once, and small places without a name");
+    assert_eq!(owner.status(Method::GET, "/api/reports/places?country=de'", Value::Null).await, 400);
+
+    let people = owner.get("/api/people?days=7").await;
+    assert_eq!((people.as_array().unwrap().len(), &people[0]["visitor"], &people[0]["days"], &people[0]["visits"]), (12, &json!(anna), &json!(3), &json!(3)));
+    assert_eq!(owner.get(&format!("/api/people?days=7&q={}", &ben.to_string()[..8])).await.as_array().unwrap().len(), 1);
+    assert_eq!(owner.get("/api/people?q=%27%20OR%201").await, json!([]));
+
+    sqlx::query("INSERT INTO feedback (app_id, id, install, kind, message, platform, version, country) VALUES ($1, $2, $3, 'idea', 'From Ben', 'android', '7', '')").bind(id).bind(Uuid::new_v4()).bind(ben).execute(&s.pg).await.unwrap();
+    let one = format!("/api/apps/{id}/people/{ben}");
+    let shown = owner.get(&format!("{one}?days=7")).await;
+    assert_eq!((shown["events"].as_array().unwrap().len(), &shown["days"][0]["minutes"], &shown["feedback"][0]["message"], &shown["devices"][0]["version"]), (3, &json!(1.5), &json!("From Ben"), &json!("7")));
+    assert_eq!(owner.get(&format!("{one}/export")).await["events"].as_array().unwrap().len(), 3);
+    assert_eq!(owner.status(Method::DELETE, &one, json!({ "confirm": "wrong" })).await, 400);
+    assert_eq!(owner.status(Method::DELETE, &one, json!({ "confirm": ben.to_string()[..8] })).await, 204);
+    assert_eq!(owner.status(Method::GET, &one, Value::Null).await, 404);
+    assert_eq!((owner.get("/api/feedback").await, owner.get("/api/reports?days=7").await["all"]["sum"]["people"].clone()), (json!([]), json!(11.0)));
+    for bad in ["days=8", "platform=web'"] { assert_eq!(owner.status(Method::GET, &format!("/api/reports/usage?{bad}"), Value::Null).await, 400); }
+
+    // The whole app, with everything in both databases.
+    let path = format!("/api/apps/{id}");
+    assert_eq!(owner.get(&format!("{path}/size")).await, json!({ "events": 16, "people": 11, "feedback": 0, "controls": 0, "keys": 1 }));
+    assert_eq!(owner.status(Method::DELETE, &path, json!({ "confirm": "a" })).await, 400);
+    assert_eq!(owner.status(Method::DELETE, &path, json!({ "confirm": "A" })).await, 204);
+    assert_eq!(owner.get("/api/apps").await, json!([]));
+    for table in ["events", "activity"] { assert_eq!(ch.query(&format!("SELECT count() FROM {table} WHERE app = {id}")).await.unwrap().trim(), "0", "{table}"); }
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn an_app_can_be_changed_and_a_new_one_can_begin_with_its_controls() {
+    let s = Server::start().await;
+    let mut owner = s.owner().await;
+    let first = owner.json(Method::POST, "/api/apps", json!({ "name": "A", "platforms": ["web", "desktop"] })).await["id"].clone();
+    let path = format!("/api/apps/{first}");
+    let form = |icon: Value, platforms: Value| json!({ "name": "Notes", "platforms": platforms, "icon": icon, "location_detail": "country", "shares_accounts": true });
+    for bad in ["http://a.example/i.png", "javascript:alert(1)", "https://u:p@a.example/", "data:image/svg+xml;base64,AAAA", "data:image/png;base64,\"><b>", "data:image/png;base64,"] { assert_eq!(owner.status(Method::PUT, &path, form(json!(bad), json!(["web", "desktop"]))).await, 400, "{bad}"); }
+    assert_eq!(owner.status(Method::PUT, &path, form(json!(format!("data:image/png;base64,{}", "A".repeat(100_000))), json!(["web", "desktop"]))).await, 400, "too big");
+    assert_eq!(owner.status(Method::PUT, &path, form(Value::Null, json!(["web"]))).await, 400, "a platform has numbers");
+    for icon in ["https://a.example/i.png", "data:image/png;base64,iVBORw0KGgo="] { assert_eq!(owner.status(Method::PUT, &path, form(json!(icon), json!(["android", "web", "desktop"]))).await, 204); }
+    let app = &owner.get("/api/apps").await[0];
+    assert_eq!((&app["name"], &app["platforms"], &app["location_detail"], &app["shares_accounts"], &app["icon"]), (&json!("Notes"), &json!(["web", "desktop", "android"]), &json!("country"), &json!(true), &json!("data:image/png;base64,iVBORw0KGgo=")));
+
+    let rules = json!([{ "platforms": ["web"], "percent": 50, "value": 5 }, { "platforms": ["android", "web"], "percent": 100, "value": 6 }, { "platforms": [], "percent": 10, "value": 7 }]);
+    assert_eq!(owner.status(Method::POST, &format!("{path}/controls"), json!({ "key": "limit", "kind": "number", "name": "Limit", "about": "The biggest file", "unit": "MB", "value": 1, "rules": rules })).await, 201);
+    let second = owner.json(Method::POST, "/api/apps", json!({ "name": "B", "platforms": ["android"], "copy_controls_from": first })).await["id"].clone();
+    let copied = owner.get("/api/controls").await.as_array().unwrap().iter().find(|c| c["app"] == second).unwrap().clone();
+    assert_eq!((&copied["about"], &copied["unit"], copied["rules"].as_array().unwrap().len(), &copied["rules"][0]["platforms"]), (&json!("The biggest file"), &json!("MB"), 2, &json!(["android"])));
     s.stop().await;
 }

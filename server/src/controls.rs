@@ -33,8 +33,8 @@ pub struct Rule {
 }
 
 /// What the team can change and undo.
-#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
-pub struct Setting { pub name: String, pub value: Value, #[serde(default)] pub rules: Vec<Rule>, #[serde(default)] pub off: bool }
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+pub struct Setting { pub name: String, #[serde(default)] pub about: String, #[serde(default)] pub unit: String, pub value: Value, #[serde(default)] pub rules: Vec<Rule>, #[serde(default)] pub off: bool }
 
 pub struct Control { pub key: String, pub setting: Setting }
 
@@ -76,6 +76,7 @@ impl Setting {
         let fits = |v: &Value| match kind { Kind::Switch => v.is_boolean(), Kind::Number => v.is_number(), Kind::Text => v.is_string(), Kind::Json => true };
         let version = |v: &Option<String>| v.as_ref().is_none_or(|v| v.len() <= 50 && !v.is_empty() && v.split('.').all(|p| !p.is_empty() && p.len() < 10 && p.bytes().all(|b| b.is_ascii_digit())));
         if self.name.trim().is_empty() || self.name.chars().count() > 100 { return Err("The control needs a name of up to 100 characters") }
+        if self.about.chars().count() > 300 || self.unit.chars().count() > 20 { return Err("The description can have 300 characters and the unit 20") }
         if self.off && kind != Kind::Switch { return Err("Only an on or off control can be switched off for everyone") }
         if self.rules.len() > 50 { return Err("A control can have up to 50 rules") }
         if serde_json::to_string(self).map_or(true, |s| s.len() > 64 * 1024 || s.contains("\\u0000")) { return Err("This is too long, or it has characters that cannot be saved") }
@@ -97,7 +98,7 @@ pub async fn load(pg: &PgPool) -> anyhow::Result<HashMap<i32, Vec<Control>>> {
     #[allow(clippy::type_complexity)]
     let rows: Vec<(i32, String, String, Value, Json<Vec<Rule>>, bool)> = sqlx::query_as("SELECT app_id, key, name, value, rules, off FROM control").fetch_all(pg).await?;
     let mut apps = HashMap::<i32, Vec<Control>>::new();
-    for (app, key, name, value, Json(rules), off) in rows { apps.entry(app).or_default().push(Control { key, setting: Setting { name, value, rules, off } }) }
+    for (app, key, name, value, Json(rules), off) in rows { apps.entry(app).or_default().push(Control { key, setting: Setting { name, value, rules, off, ..Default::default() } }) }
     Ok(apps)
 }
 
@@ -107,7 +108,7 @@ mod tests {
     use serde_json::json;
     use uuid::Uuid;
 
-    fn control(rules: Value) -> Control { Control { key: "pdf_export".into(), setting: Setting { name: "PDF".into(), value: json!(false), rules: serde_json::from_value(rules).unwrap(), off: false } } }
+    fn control(rules: Value) -> Control { Control { key: "pdf_export".into(), setting: Setting { name: "PDF".into(), value: json!(false), rules: serde_json::from_value(rules).unwrap(), ..Default::default() } } }
     fn who(platform: Platform, version: &'static str, country: &'static str) -> Who<'static> { Who { platform, version, country, install: Uuid::nil() } }
 
     #[test]
@@ -135,7 +136,7 @@ mod tests {
     #[test]
     fn wrong_settings_are_refused() {
         let both = ["web".to_owned(), "android".to_owned()];
-        let check = |kind, value: Value, rule: Value| { let rules = if rule.is_null() { json!([]) } else { json!([rule]) }; Setting { name: "A".into(), value, rules: serde_json::from_value(rules).unwrap(), off: false }.check(kind, &both) };
+        let check = |kind, value: Value, rule: Value| { let rules = if rule.is_null() { json!([]) } else { json!([rule]) }; Setting { name: "A".into(), value, rules: serde_json::from_value(rules).unwrap(), ..Default::default() }.check(kind, &both) };
         assert!(check(Kind::Switch, json!(true), json!({ "platforms": ["web"], "from": "2.0", "percent": 5, "value": false })).is_ok());
         for (kind, value, rule) in [
             (Kind::Switch, json!("yes"), Value::Null), (Kind::Number, json!("5"), Value::Null), (Kind::Text, json!("a\0"), Value::Null), (Kind::Number, json!(5), json!({ "percent": 5, "value": "6" })),

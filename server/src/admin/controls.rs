@@ -7,13 +7,13 @@ use serde_json::{Value, json};
 use sqlx::types::Json as Column;
 use std::sync::Arc;
 
-type Row = (i32, String, Kind, String, Value, Column<Vec<Rule>>, bool, i32);
+type Row = (i32, String, Kind, String, Value, Column<Vec<Rule>>, bool, i32, String, String);
 
 /// Of every app the person may see.
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Value>, Error> {
-    let rows: Vec<Row> = sqlx::query_as("SELECT app_id, key, kind, name, value, rules, off, version FROM control ORDER BY lower(name), app_id").fetch_all(&admin.pg).await?;
+    let rows: Vec<Row> = sqlx::query_as("SELECT app_id, key, kind, name, value, rules, off, version, about, unit FROM control ORDER BY lower(name), app_id").fetch_all(&admin.pg).await?;
     Ok(Json(rows.into_iter().filter(|r| member.role_in(r.0).is_some())
-        .map(|(app, key, kind, name, value, rules, off, version)| json!({ "app": app, "key": key, "kind": kind, "version": version, "name": name, "value": value, "rules": rules, "off": off })).collect()))
+        .map(|(app, key, kind, name, value, rules, off, version, about, unit)| json!({ "about": about, "unit": unit, "app": app, "key": key, "kind": kind, "version": version, "name": name, "value": value, "rules": rules, "off": off })).collect()))
 }
 
 async fn platforms(admin: &Admin, app: i32) -> Result<Vec<String>, Error> {
@@ -21,7 +21,7 @@ async fn platforms(admin: &Admin, app: i32) -> Result<Vec<String>, Error> {
     if platforms.is_empty() { Err(Error::NotFound) } else { Ok(platforms) }
 }
 
-async fn remember(db: &mut sqlx::PgConnection, app: i32, key: &str, member: i32, setting: &Setting) -> sqlx::Result<()> {
+pub async fn remember(db: &mut sqlx::PgConnection, app: i32, key: &str, member: i32, setting: &Setting) -> sqlx::Result<()> {
     sqlx::query("INSERT INTO control_change (app_id, key, member_id, setting) VALUES ($1, $2, $3, $4)").bind(app).bind(key).bind(member).bind(Column(setting)).execute(db).await.map(drop)
 }
 
@@ -34,8 +34,8 @@ pub async fn create(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
     if !ok { return Err(Error::Bad("The name for developers starts with a letter and has only a to z, 0 to 9 and _")) }
     form.setting.check(form.kind, &platforms(&admin, app).await?).map_err(Error::Bad)?;
     let (s, mut tx) = (&form.setting, admin.pg.begin().await?);
-    let made = sqlx::query("INSERT INTO control (app_id, key, kind, name, value, rules, off) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING")
-        .bind(app).bind(&form.key).bind(form.kind).bind(&s.name).bind(&s.value).bind(Column(&s.rules)).bind(s.off).execute(&mut *tx).await?;
+    let made = sqlx::query("INSERT INTO control (app_id, key, kind, name, value, rules, off, about, unit) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING")
+        .bind(app).bind(&form.key).bind(form.kind).bind(&s.name).bind(&s.value).bind(Column(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).execute(&mut *tx).await?;
     if made.rows_affected() == 0 { return Err(Error::Conflict("This app already has a control with this name for developers")) }
     remember(&mut tx, app, &form.key, member.id, s).await?;
     audit(&mut *tx, member.id, Some(app), "control.create", json!({ "key": form.key })).await?;
@@ -52,8 +52,8 @@ pub async fn change(State(admin): State<Arc<Admin>>, member: Member, Path((app, 
     let kind: Kind = sqlx::query_scalar("SELECT kind FROM control WHERE app_id = $1 AND key = $2").bind(app).bind(&key).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
     form.setting.check(kind, &platforms(&admin, app).await?).map_err(Error::Bad)?;
     let (s, mut tx) = (&form.setting, admin.pg.begin().await?);
-    let changed = sqlx::query("UPDATE control SET name = $4, value = $5, rules = $6, off = $7, version = version + 1 WHERE app_id = $1 AND key = $2 AND version = $3")
-        .bind(app).bind(&key).bind(form.version).bind(&s.name).bind(&s.value).bind(Column(&s.rules)).bind(s.off).execute(&mut *tx).await?;
+    let changed = sqlx::query("UPDATE control SET name = $4, value = $5, rules = $6, off = $7, about = $8, unit = $9, version = version + 1 WHERE app_id = $1 AND key = $2 AND version = $3")
+        .bind(app).bind(&key).bind(form.version).bind(&s.name).bind(&s.value).bind(Column(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).execute(&mut *tx).await?;
     if changed.rows_affected() == 0 { return Err(Error::Conflict("Somebody else changed this control. Reload the page to see it")) }
     remember(&mut tx, app, &key, member.id, s).await?;
     audit(&mut *tx, member.id, Some(app), "control.change", json!({ "key": key })).await?;

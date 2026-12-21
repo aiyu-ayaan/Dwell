@@ -27,7 +27,12 @@ impl ClickHouse {
 
     /// Only numbers, dates and fixed words may be put into `sql`, never text from a person.
     pub async fn rows<T: serde::de::DeserializeOwned>(&self, sql: &str) -> anyhow::Result<Vec<T>> {
-        let text = self.send(&[("default_format", "JSONEachRow"), ("output_format_json_quote_64bit_integers", "0")], sql.to_owned()).await?;
+        self.rows_with(sql, &[]).await
+    }
+
+    /// Text goes into `values` and stands in the SQL as {name:String}. Each name begins with "param_".
+    pub async fn rows_with<T: serde::de::DeserializeOwned>(&self, sql: &str, values: &[(&str, &str)]) -> anyhow::Result<Vec<T>> {
+        let text = self.send(&[&[("default_format", "JSONEachRow"), ("output_format_json_quote_64bit_integers", "0")], values].concat(), sql.to_owned()).await?;
         text.lines().map(|line| Ok(serde_json::from_str(line)?)).collect()
     }
 
