@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dwell mockup</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"></head>
+<body>
+<div class="app"><main></main></div>
+<script src="mock.js"></script><script src="data.js"></script>
+<script>
+const q = new URLSearchParams(location.search), setup = q.get('setup') && here?.isNew ? here : null;
+const snippet = (a, p) => ({ web: `import { Dwell } from '@dwell/web';\n\nconst dwell = Dwell.start({ server: 'https://dwell.example.com', key: 'pk_web_${a.id}' });`,
+  desktop: `let dwell = Dwell::start(Config {\n    server: "https://dwell.example.com",\n    key: "pk_desktop_${a.id}",\n})?;`,
+  android: `Dwell.start(this, server = "https://dwell.example.com", key = "pk_android_${a.id}")` })[p];
+if (!setup) {
+  page({ nav: '', title: 'Add app', lead: 'An app is one product. Its web, desktop and Android versions belong together.', crumbs: ['Add app'], always: true, plain: true,
+    body: `<form class="card narrow" id="new" novalidate><div class="in stack" style="padding-top:1.25rem">
+      <label class="field"><span>Name</span><input type="text" id="name" maxlength="40" autocomplete="off" aria-describedby="nameerr"><span class="error" id="nameerr" role="alert"></span></label>
+      <fieldset aria-describedby="platerr"><legend>Where does it run?</legend><div class="choices">${Object.keys(P).map(p => `<label class="choice"><input type="checkbox" name="p" value="${p}">${plat(p)}</label>`).join('')}</div><small>You can add another platform later.</small><span class="error" id="platerr" role="alert"></span></fieldset>
+      <fieldset><legend>How do people sign in?</legend>
+        <label class="choice"><input type="radio" name="s" value="shared" checked><span><strong>Same account as your other apps</strong><small>A person who uses several apps counts once in All apps.</small></span></label>
+        <label class="choice"><input type="radio" name="s" value="own"><span><strong>Its own accounts, or no sign-in</strong><small>Dwell cannot tell who also uses your other apps, and never guesses.</small></span></label></fieldset>
+      <fieldset><legend>Start its config from</legend><select id="copy" aria-label="Start its config from"><option value="">Empty</option>${LIVE.map(a => `<option value="${a.id}">A copy of ${a.name}</option>`).join('')}</select><small>A copy is separate. Later changes in one app never reach the other.</small></fieldset>
+    </div><footer class="actions"><button class="button main">Add app</button><a class="button" href="index.html?app=all">Cancel</a></footer></form>` });
+  $('#new').onsubmit = e => {
+    e.preventDefault(); const name = $('#name').value.trim(), p = $$('[name=p]:checked').map(x => x.value), taken = APPS.some(a => a.name.toLowerCase() === name.toLowerCase());
+    $('#nameerr').textContent = !name ? 'Enter a name.' : taken ? 'Another app already has this name.' : ''; $('#platerr').textContent = p.length ? '' : 'Choose at least one platform.';
+    if (!name || taken) return $('#name').focus(); if (!p.length) return $('[name=p]').focus();
+    const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'app'; let id = base, n = 2; while (appOf(id) || id === 'all') id = `${base}-${n++}`;
+    (store.apps ||= []).push({ id, name, p, signin: $('[name=s]:checked').value, copy: $('#copy').value }); save(); location.href = `add.html?app=${id}&setup=1`;
+  };
+} else {
+  page({ nav: '', title: `Set up ${esc(setup.name)}`, lead: 'Add the library to each platform. Dwell shows the first event here.', crumbs: ['Setup'], always: true, plain: true,
+    actions: `<a class="button" href="${to('settings')}">App settings</a>`,
+    body: `<div class="stack narrow">${setup.p.map(p => card(plat(p), '', `<pre class="code" tabindex="0" aria-label="Code for ${P[p]}">${esc(snippet(setup, p))}</pre>`, { side: `<button class="link" data-copy="${p}">Copy</button>`, foot: `<span class="status">${icon('off')}No event received yet</span>` })).join('')}
+      <p class="soft small">These keys are public. They can only send data, never read it. Library names are not final.</p><div class="actions"><a class="button main" href="${to('config')}">Set up its config</a><a class="button" href="index.html?app=all">Go to All apps</a></div></div>` });
+  $$('[data-copy]').forEach(b => b.onclick = () => navigator.clipboard.writeText(snippet(setup, b.dataset.copy)).then(() => toast('Copied'), () => toast('Your browser did not allow copying. Select the code instead')));
+}
+</script>
+</body></html>
