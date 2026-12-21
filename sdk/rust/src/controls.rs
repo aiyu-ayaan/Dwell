@@ -12,6 +12,9 @@ use std::time::Duration;
 /// How soon after a question the next one may follow.
 const PAUSE: i64 = 10_000;
 
+/// A value with more lists and groups inside each other counts as missing.
+const LEVELS: usize = 100;
+
 /// When new values start to count.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub enum Apply {
@@ -233,7 +236,11 @@ impl Core {
     pub fn controls_answered(&mut self, at: At, a: Answer) {
         let old = &self.state.controls;
         let new = match answer::config(&a) {
-            Do::Done(config) => Ok(Saved { values: config.values, etag: a.etag.clone(), at: Some(at.ts) }),
+            Do::Done(mut config) => {
+                // Such a value could be read here, but not from the state file, which would then lose everything else in it.
+                config.values.retain(|_, v| !check::deeper(std::iter::once(v), LEVELS));
+                Ok(Saved { values: config.values, etag: a.etag.clone(), at: Some(at.ts) })
+            }
             Do::Keep if old.etag.is_some() => Ok(Saved { at: Some(at.ts), ..old.clone() }),
             other => Err(other),
         };

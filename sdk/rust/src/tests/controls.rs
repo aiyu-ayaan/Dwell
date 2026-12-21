@@ -110,3 +110,16 @@ fn refresh_says_what_happened() {
     assert_eq!(caller.join().unwrap(), Refreshed::Waiting);
     assert_eq!(app.config().refresh(std::time::Duration::ZERO), Refreshed::Waiting);
 }
+
+#[test]
+fn deep_values_never_cost_the_consent() {
+    for levels in 90..130 {
+        let mut app = start("deep", ControlSettings::default());
+        app.consent(true);
+        app.asks();
+        app.gets(says(200, format!("{{\"values\":{{\"a\":{}1{}}}}}", "[".repeat(levels), "]".repeat(levels))));
+        let (install, saved) = (app.core.state.install, app.core.state.controls.values.len());
+        let app = app.again(START + 1000);
+        assert_eq!((app.core.state.analytics, app.core.state.install, app.core.state.controls.values.len()), (true, install, saved), "{levels} levels");
+    }
+}
