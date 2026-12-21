@@ -111,9 +111,24 @@ impl Core {
             self.state.session = Some(w.event.session);
             self.state.last_use = w.event.ts;
         }
+        self.heed_refusal();
     }
 
     pub fn consent(&mut self, at: At, yes: bool) {
+        self.heed_refusal();
+        if !yes { self.disk.refuse() }
+        self.answer_consent(at, yes);
+    }
+
+    /// A no always wins, also one that somebody gave in another process. Only a later yes here ends it.
+    fn heed_refusal(&mut self) {
+        if !self.disk.was_refused() { return }
+        self.answer_consent(self.world.at(), false);
+        self.save();
+        self.disk.heeded();
+    }
+
+    fn answer_consent(&mut self, at: At, yes: bool) {
         if yes == self.state.analytics && (yes || self.queue.len() + self.state.links.len() == 0) { return }
         self.state.analytics = yes;
         self.dirty = true;
@@ -207,6 +222,7 @@ impl Core {
 
     /// What to do now. Also records the sign of life.
     pub fn next(&mut self) -> Next {
+        self.heed_refusal();
         let at = self.world.at();
         let now = at.forward;
         let mut wake: Option<i64> = None;

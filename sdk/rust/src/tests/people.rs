@@ -98,3 +98,32 @@ fn withdrawn_consent_takes_links_with_it_and_odd_tokens_do_nothing() {
     app.consent(true);
     linked(&mut app, "7");
 }
+
+#[test]
+fn a_no_in_a_second_process_counts_for_the_owner_too() {
+    let mut owner = App::new("refused");
+    owner.consent(true);
+    owner.track("a");
+    owner.core.flush();
+    let mut second = App::start(owner.core.config.clone(), START);
+    assert!(second.status().consent && !second.status().saved);
+    second.consent(false);
+    assert_eq!((owner.asks(), owner.status().consent, owner.status().waiting), (None, false, 0));
+    // A later yes in the owner wins, also when it had no turn since the no.
+    owner.consent(true);
+    second.consent(true);
+    second.consent(false);
+    owner.consent(true);
+    owner.track("b");
+    assert_eq!((owner.asks(), owner.names()), (None, vec!["app_opened".to_string(), "b".into()]));
+    // The second one still thinks it is a no, and says it again.
+    second.consent(false);
+    // The owner ends without another turn.
+    let config = owner.core.config.clone();
+    drop(owner);
+    let mut owner = App::start(config, START + 1000);
+    owner.core.settle();
+    assert_eq!((owner.status().consent, owner.names().len()), (false, 0));
+    owner.consent(true);
+    assert!(owner.again(START + 2000).core.state.analytics, "it was heeded once");
+}

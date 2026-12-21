@@ -183,6 +183,7 @@ In the folder `dwell`, readable for whoever can read that folder:
 | --- | --- |
 | `events` | Waiting events, at most 50 MB. If it is full, the oldest go and are counted. An event leaves only after a receipt from Dwell |
 | `state.json` | Random IDs of install, visitor and visit, the consent, the ID of the signed-in person, waiting sign-in links and feedback, and the last controls |
+| `refused` | Only for a moment: a no in a second process, which the owner of the folder then follows |
 | `lock` | Held by the one process that owns the folder. A second one works from memory with the same install |
 
 ## Example

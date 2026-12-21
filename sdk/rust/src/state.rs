@@ -46,6 +46,8 @@ pub struct Dropped {
 }
 
 pub struct Disk {
+    /// A no in a process that does not own the folder. The owner finds it.
+    refusal: PathBuf,
     /// None: another process owns the folder, or it cannot be used.
     folder: Option<PathBuf>,
     /// Held as long as this process owns the folder.
@@ -59,18 +61,29 @@ impl Disk {
         let folder = folder.join("dwell");
         let lock = std::fs::create_dir_all(&folder).and_then(|()| File::create(folder.join("lock"))).map_err(TryLockError::Error).and_then(|f| f.try_lock().map(|()| f));
         // A broken file gives new IDs. The events have a file of their own and stay.
-        let state: State = std::fs::read(folder.join("state.json")).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default();
+        let mut state: State = std::fs::read(folder.join("state.json")).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default();
+        let refusal = folder.join("refused");
+        state.analytics &= !refusal.exists();
         let problem = match lock {
-            Ok(lock) => return (Self { folder: Some(folder), _lock: Some(lock), problem: None }, state),
+            Ok(lock) => return (Self { refusal, folder: Some(folder), _lock: Some(lock), problem: None }, state),
             Err(TryLockError::WouldBlock) => "another process uses the folder, so everything is in memory only".into(),
             Err(TryLockError::Error(e)) => format!("the folder cannot be used, so everything is in memory only: {e}"),
         };
         // What waits there is sent by its owner.
         let state = State { dropped: Dropped::default(), links: Vec::new(), feedback: Vec::new(), ..state };
-        (Self { folder: None, _lock: None, problem: Some(problem) }, state)
+        (Self { refusal, folder: None, _lock: None, problem: Some(problem) }, state)
     }
 
     pub fn events(&self) -> Option<PathBuf> { self.folder.as_ref().map(|f| f.join("events")) }
+
+    /// Whether another process left a no for this one, which owns the folder.
+    pub fn was_refused(&self) -> bool { self.folder.is_some() && self.refusal.exists() }
+
+    /// The no is saved now. If it could not be saved it stays for the next start.
+    pub fn heeded(&self) { if self.problem.is_none() { let _ = std::fs::remove_file(&self.refusal); } }
+
+    /// Leaves a no for the owner of the folder.
+    pub fn refuse(&self) { if self.folder.is_none() { let _ = File::create(&self.refusal).and_then(|f| f.sync_all()); } }
 
     pub fn save(&mut self, state: &State) {
         let Some(folder) = &self.folder else { return };
