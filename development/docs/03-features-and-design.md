@@ -67,19 +67,41 @@ Imported data appears on the same time axis as Dwell's own data, always labelled
 
 | Screen | Shows |
 | --- | --- |
-| Overview | Active users, retention, usage time, latest feedback, imported totals, import errors |
-| Analytics | Events, retention, funnels, versions, usage time |
-| Platforms | Platform mix, order, moves, features compared |
-| Users | List, filters and one page per user |
-| Config | Keys, rules, history |
+| Overview | What happens right now, people, who comes back, time, latest feedback, imported totals, import errors |
+| Reports | Events, retention, funnels, versions, usage time |
+| Devices | Platform mix, order, moves, features compared |
+| Places | World map, countries, regions and cities. See [11-location.md](11-location.md) |
+| People | List, filters and one page per person |
+| Controls | Remote config: values, rules, history |
 | Feedback | Surveys and replies |
-| Campaigns | Notifications, audience, results |
-| Search and traffic | Search Console and Google Analytics |
-| Store | Google Play reviews, crashes and installs |
-| Connections | Services, last import, errors |
-| Settings | Projects, keys, team, notification limits, privacy, audit log |
+| Messages | Notifications, audience, results |
+| Website visitors | Search Console and Google Analytics |
+| App store | Google Play reviews, crashes and installs |
+| Connected services | Services, last import, errors |
+| Settings | Apps, keys, team, notification limits, privacy, audit log |
 
-A project switcher, a platform filter and a date range stay at the top of every screen.
+The app switcher holds "All apps", each app and "Add app". A platform filter and a date range stay at the top of every report. A page updates by itself and says when it is not live.
+
+## Everyday words
+
+The owner asked on 2026-12-21 that people without a technical job understand every screen.
+
+- Everyday words come first. The developer's name for the same thing stands below in small letters, so both sides can talk about it.
+- A heading asks the question the numbers answer. Each number has one sentence that explains it.
+- What only a developer can do is a message to pass on. The code is folded away.
+- The metric definitions above do not change, only their names on the screen.
+
+| Definition | On the screen |
+| --- | --- |
+| Active users | People |
+| Session | Visit |
+| Usage time, median | Typical time per person |
+| Retention, day 1, 7, 30 | Who comes back: next day, after 7 days, after 30 days |
+| Stickiness | Out of 100 people, how many use it on a normal day |
+| Funnel | Where people stop |
+| Adoption | Which version do people have? |
+| Config key, rule, default | Control, line, everyone else |
+| Event | What people do |
 
 ## Visual direction
 
@@ -90,7 +112,7 @@ The look uses Learn's colours and type, laid out as a dense product dashboard. M
 - **Not copied:** course colours and the memory-drawing colours. They have a meaning in Learn that does not exist here.
 - **Different:** tighter spacing and smaller headings, because an admin app shows more at once. Equal-width digits only in long tables.
 - **Main idea:** three platform lanes, always in the order web, desktop, Android. They show the overlap on Overview, the devices on a person's page, and who gets a value in Config.
-- **Charts, proposed:** web `#338ced`, desktop `#e76624`, Android `#00a888`, everyone in ink. The set passes the contrast and red-green checks on the card colour. Blue and green are close for the rare blue-yellow colour blindness, so a platform always has its icon and name too.
+- **Charts, proposed:** web `#338ced`, desktop `#e76624`, Android `#00a888`, everyone in ink. Apps use violet `#9887ef`, amber `#d28e05` and pink `#e24d8b`, always with their first letter. Both sets pass the contrast and red-green checks on the card colour. Blue and green are close for the rare blue-yellow colour blindness, so a platform always has its icon and name too.
 - **Shares and heat tables** use greys, because each colour already means a platform.
 
 **Skills for UI work.** Every mockup and screen is made with two skills, loaded before the work starts:

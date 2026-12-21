@@ -15,6 +15,8 @@ No product code is written yet, only phase 0 experiments. Research was done on 2
 | [07-client-libraries.md](07-client-libraries.md) | How apps use the libraries, and how no data is lost while Dwell is down |
 | [08-notifications.md](08-notifications.md) | Push on Android through FCM, inbox on web and desktop, tracking |
 | [09-phase-0-results.md](09-phase-0-results.md) | What the storage and outage tests proved, with numbers |
+| [10-live-data.md](10-live-data.md) | What is live, over which connection, and what happens when it breaks |
+| [11-location.md](11-location.md) | Country, region and city: how, how exact, and privacy |
 | [../TODO.md](../TODO.md) | Open decisions, phases and tasks |
 
 ## The plan in short
@@ -27,6 +29,9 @@ No product code is written yet, only phase 0 experiments. Research was done on 2
 - **Offline:** events wait on the device while Dwell is down.
 - **Notifications:** push on Android, an inbox shown at the next visit on web and desktop.
 - **Integrations:** a daily copy of data from services that have an API.
+- **Several apps:** each app has its own settings. "All apps" counts a person once.
+- **Live:** pages and running apps get changes over a WebSocket. Other services are as fresh as they allow.
+- **Place:** country, region and city from the address, which is not stored.
 - **Order:** analytics first, then config, integrations, Android, feedback, and notifications.
 
 ## Decided
@@ -41,8 +46,12 @@ No product code is written yet, only phase 0 experiments. Research was done on 2
 | 2026-12-21 | PostgreSQL, ClickHouse and Valkey. Owner left the choice open; the phase 0 test confirmed it |
 | 2026-12-21 | Apps keep data while Dwell is down and send it later |
 | 2026-12-21 | Notifications: FCM on Android, a simple queue on web and desktop, with tracking |
-| 2026-12-21 | Notification limits are set in the admin app, for the installation and for each project |
+| 2026-12-21 | Notification limits are set in the admin app, for the installation and for each app |
 | 2026-12-21 | Public repository `aiyu-ayaan/Dwell` |
+| 2026-12-21 | Several apps in one Dwell: own settings for each, and one merged view |
+| 2026-12-21 | Screens use everyday words, for people without a technical job |
+| 2026-12-21 | Country, region and city, shown on a world map |
+| 2026-12-21 | Live data as much as possible, over WebSocket |
 | 2026-12-21 | AGPL-3.0-only for the server and admin app, MIT for the libraries and the API contract |
 
 ## Not planned

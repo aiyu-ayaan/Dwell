@@ -62,19 +62,21 @@ Dwell/
 
 ## Data model
 
+The words changed with the mockups on 2026-12-21 (proposed): what other documents call a project is now an **app**, and its web, desktop and Android versions are its **platforms**.
+
 | Record | Holds |
 | --- | --- |
-| Project | One product, with its keys and privacy mode |
-| App | One platform build of a project: web, desktop or Android |
-| Install | Random ID, app, first and last seen |
+| App | One product, for example Fieldnote, with its keys, controls, limits and privacy settings. Nothing is shared between apps |
+| Platform | The web, desktop or Android version of an app |
+| Install | Random ID, app, platform, first and last seen |
 | Visitor | A person on one install before sign-in, and the user it was linked to |
 | User | ID given by the company's app, traits |
 | Event | Unique ID, name, properties, platform, install, visitor, user, session, device time and server time |
-| Session | Foreground time, version, OS, country |
+| Session | Foreground time, version, OS, place |
 | Config | Key, type, default, rules, version history |
 | Survey, Answer | Questions, trigger and rules; reply with its context |
 | Campaign | Text, audience, time, end, goal |
-| Notification settings | Limits for the installation, and changes for each project |
+| Notification settings | Limits for the installation, and changes for each app |
 | Push address | Firebase Installation ID of an install, permission, last refresh |
 | Message state | What one person did with one campaign |
 | Connection | Service, encrypted credentials, last import, last error |
@@ -124,8 +126,21 @@ How one person is followed across platforms is in [05-cross-platform.md](05-cros
 - Service credentials are encrypted. The encryption key is given to the server at start and is never stored with the data. If the key is lost, services must be connected again.
 - Imports use read-only access wherever the service offers it.
 - Opening a user page or exporting data writes an audit entry.
+- The visitor's address is used to find a place and is then thrown away. It is never stored or logged. See [11-location.md](11-location.md).
 - Limits on request rate, body size and property count. Every event is checked against a schema.
 - Webhooks and connections must not reach private network addresses.
+
+## All apps together
+
+The company sees each app alone, or all apps as one.
+
+- A person counts once in "All apps" if they sign in to each app with the same account. The company says at setup whether an app shares its accounts.
+- People are never found by adding up the apps. Visits and events can be added.
+- Settings and controls belong to one app. "All apps" shows them side by side and never edits several at once. A copy to another app is separate from then on.
+
+## Live data
+
+The admin app and running apps get changes over a WebSocket. Events still travel in batches with a receipt. See [10-live-data.md](10-live-data.md).
 
 ## Reliability
 
