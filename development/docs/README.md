@@ -20,6 +20,7 @@ Phase 1 started on 2026-12-21. Research was done the same day.
 | [12-team-access.md](12-team-access.md) | Team sign-in, login services, roles, protection, admin API |
 | [13-design-system.md](13-design-system.md) | Colours, type, spacing, parts and the design audit of the admin app |
 | [14-report-speed.md](14-report-speed.md) | How fast reports are with 10 million events, and what to do next |
+| [15-library-design.md](15-library-design.md) | Exact behaviour of the Rust, web and Android libraries |
 | [../TODO.md](../TODO.md) | Open decisions, phases and tasks |
 
 ## The plan in short

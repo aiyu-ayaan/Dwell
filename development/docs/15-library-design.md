@@ -1,0 +1,178 @@
+# Design of the client libraries
+
+Status: on 2026-12-22 this became the design that the Rust, TypeScript and Kotlin libraries are built from. It makes [07-client-libraries.md](07-client-libraries.md) exact and wins where the two disagree. The requests and answers are in the [contract](../../contract/README.md). Every library runs the cases in [contract/cases.json](../../contract/cases.json). Points marked "proposed" are choices the owner has not confirmed.
+
+## Functions
+
+Names follow the habit of each language (`set_consent`, `setConsent`). Nothing throws, blocks the interface or needs the network.
+
+| Function | Does |
+| --- | --- |
+| `start(url, app_key, version, …)` | Reads the saved state and starts. Always gives a working object. If the storage cannot be used, it works from memory and `status` says so |
+| `set_consent(analytics)` | Remembered. Before the first `true` no event is kept or sent. `false` deletes waiting events and links |
+| `track(name, props)` | Checks, gives ID and time, saves, returns |
+| `identify(token)` | Links the visitor to the person in the token |
+| `reset()` | At sign-out: new visitor, new session, install stays |
+| `feedback(kind, score, message)` | Saves it for sending. Says at once whether it is valid. There is also a [ready dialog](#feedback-dialog) |
+| `config` | Reads values and has its own [settings and functions](#controls) |
+| `set_details(details)` | What the app knows, for lines of controls. Not stored |
+| `status()` | Waiting events, dropped events by reason, last successful send, last problem |
+| `flush()` | Sends now, unless a wait that the server asked for is running |
+| `close()` | A short last attempt, where the platform has an end |
+
+`identify` takes only the token. The person's ID is its `sub`, so a second argument could only contradict it.
+
+## Identities
+
+- **Install, visitor, session:** random UUIDs, version 4. `event_id` and `batch` are version 7. They are kept apart from the key, so a new key in an app update keeps install and queue.
+- **Session:** ends after 30 minutes without use, also across a restart of the app. The check is made when the next event is recorded.
+- **Before consent** the install ID exists, because controls with a share need it. Events, visitor and session do not leave the device.
+- **`identify`** reads `sub` from the token without checking the signature; the server checks it.
+  - The visitor is already linked to the same `sub`: nothing is sent. An app can call it at each start.
+  - The visitor belongs to another `sub`: a new visitor and session start first, as in `reset`.
+  - Without consent it does nothing. The app calls it again after consent.
+  - The link is remembered as done only after the server's answer.
+- **409:** if the visitor in the link is still the current one, a new visitor starts and the link is sent again with it. If not, the link is dropped. A second 409 for the same link drops it.
+- **403:** the link is dropped and `status` says that a new token is needed.
+
+## Events the library sends itself
+
+Reports count time between events that are at most 5 minutes apart. Without a sign of life, reading for 10 minutes would count as nothing. Proposed names:
+
+| Event | When |
+| --- | --- |
+| `app_opened` | The app comes to the front, or the start of a session |
+| `app_active` | Every 4 minutes while in use, if nothing else was recorded in that time |
+| `app_closed` | The app leaves the front |
+| `events_dropped` | After a receipt, if events were lost since the last report. Properties `full`, `refused`, `invalid`: numbers |
+
+"In use" is: web, the page is visible and there was input in the last 5 minutes; Android, an activity is started; Rust, what the app says with `set_in_use(bool)`, because a library cannot see windows. A page or activity change within an app is not a new `app_opened`.
+
+## Queue
+
+- An event is saved before it is sent, and deleted only after a receipt that names its batch. No other answer deletes events.
+- Largest size: web 5 MB, desktop 50 MB, Android 10 MB. If it is full, the oldest events go and are counted as `full`.
+- Links and feedback wait in a list of their own. They are never removed to make room, and are sent first.
+- Dropped counts are saved, so they survive a restart. They return to zero when `events_dropped` is recorded. An `events_dropped` that is itself lost is not counted.
+- An event that the server would refuse (`events` in the cases) is not saved, and counts as `invalid`.
+- **Age.** The library does not delete by age. The server refuses events over 90 days and the library counts them. A device clock that is wrong for one hour could otherwise delete everything.
+- The first problem with storage must not lose the running app: the library goes on in memory.
+
+## Sending
+
+- When: 20 events wait, or 30 seconds after the first, or the app leaves the front, or `flush`.
+- A batch holds at most 500 events and 900 KB. After a receipt the next batch follows at once, until nothing waits.
+- One request at a time, 30 seconds each at most. No redirects are followed.
+- `url` must be `https`, or `http` to the own computer (`localhost`, `127.0.0.1`, `10.0.2.2` for the Android emulator). Otherwise nothing is sent and `status` says why.
+- An answer is read up to 1 MB.
+
+| `do` in the cases | Meaning |
+| --- | --- |
+| `delete` | Done. Remove from the device. The next request may follow |
+| `drop` | Will never be valid. Remove and tell `status` |
+| `split` | Try again with half the events. With a single event: `back_off` |
+| `wait` | Keep. Not before `seconds`, and at most half as long again, at random. At most a day in the header, plus that random part |
+| `back_off` | Keep. After failure number n wait at random between half and all of `min(10 × 2^(n-1), 3600)` seconds |
+| `save`, `keep` | Config only: replace the saved values and `ETag` as one, or leave them |
+
+- One wait covers links, feedback and events, because it is the same server. Controls have a wait of their own.
+- A success sets the failures to zero. `back_off` ends early when the network returns or the app comes to the front. `wait` does not end early.
+- The web library keeps the wait across page loads. Otherwise every click on a website would ask a server that is down.
+
+## Time
+
+The server finds the right time from the age `sent_at - ts`. That is wrong if the device clock changed while the event waited. So the library also keeps, with each event, a clock that only counts forward and the ID of its run (a page load, a process, or a start of the phone).
+
+- Events of the current run: `sent_at = ts + (forward clock now - forward clock then)`. This is the present time on the clock that the event was recorded with.
+- Events of an earlier run: `sent_at` is the device clock.
+- Only events for which `sent_at` agrees within 1 second, or that all come from earlier runs, go into one batch. `ts` never changes.
+- These two values stay on the device.
+
+## Controls
+
+- Reads come from the saved values, else from the built-in value. A value of another type gives the built-in one.
+- Asks at the start, on the interval while in use, when the app comes to the front after more than the interval, and after `set_details` changed something.
+- An answer is saved whole with its `ETag`.
+
+The app chooses these settings at `start`. Each has a value that fits most apps.
+
+| Setting | Meaning | Starts as |
+| --- | --- | --- |
+| `defaults` | The values built into the app, in one place. A read uses the default given in the call first, then this one. The admin app can export the file | Empty |
+| `refresh_seconds` | How often to ask while in use. At least 60, or 10 with `debug` | 900 |
+| `timeout_seconds` | For one request for controls, 1 to 30 | 10 |
+| `apply` | `next_start`: new values wait for the next start or `apply()`. `at_once`: they count as soon as they arrive | `next_start` |
+| `details` | What the app knows about itself, for lines of controls | Empty |
+
+| Function of `config` | Does |
+| --- | --- |
+| `bool`, `text`, `number`, `whole_number`, `json` | Reads one value |
+| `all()` | The values that count now, over `defaults` |
+| `source(key)` | `server`, `default` or `none`, for a debug screen |
+| `refresh()` | Asks now, at most once in 10 seconds, and never during a wait that the server asked for. Gives `changed`, `same`, `waiting` or `failed`, and never throws |
+| `apply()` | See above. Says whether a value changed |
+| `on_change(listener)` | Told which keys changed, when new values start to count. Gives a way to stop listening |
+| `info()` | Last answer, last problem, whether new values wait for `apply()` |
+
+- Consent is not needed: the request stores nothing on the server.
+
+## Feedback dialog
+
+The function `feedback` stays, for apps that draw their own form. Beside it there is a ready dialog that an app can change. It uses only the public functions, so it is an optional part and costs nothing when it is not included.
+
+| Library | Dialog |
+| --- | --- |
+| Android | Composable `DwellFeedbackDialog` in its own module `dwell-feedback`, so `dwell` itself needs no Compose |
+| Web, Electron, Tauri | `openFeedback(dwell, options)` in `dwell-sdk/feedback`: a native `<dialog>` in a shadow root, so page styles and dialog styles do not mix |
+| Rust | None, because there is no common toolkit. A Tauri app uses the web dialog through the bridge |
+
+What the app can choose:
+
+| Option | Meaning | Starts as |
+| --- | --- | --- |
+| `kinds` | Which of problem, idea, rating, other are offered, and their order. With one kind there is no choice to make, so it is not shown | problem, idea, rating |
+| `kind` | The one selected at first | The first of `kinds` |
+| `score` | For kinds other than rating: `hidden` or `optional`. A rating always needs it | `hidden` |
+| `message` | For a rating: `optional` or `hidden`. The others always need it | `optional` |
+| `texts` | Every word in the dialog, for other languages | English |
+| Look | Android: the app's `MaterialTheme`, a `modifier`, and slots for header, footer and the score. Web: CSS variables, light and dark, and `::part` | Follows the app or system |
+| `on_sent`, `on_close` | Told what happened | Nothing |
+
+- After sending, the dialog says thank you and that the text is on its way, not that it has arrived. It also works offline.
+- "Send" explains what is missing instead of being dead without a reason. The number of letters left shows from 4,500 of 5,000.
+- A text that is not sent yet survives turning the phone, and closing by accident within the same page or screen.
+- It works by keyboard and screen reader, focus returns to where it was, targets are at least 48 dp or 44 px, and motion follows the system setting.
+- It asks for no name or email address, and says that personal details should not be written.
+- Opening it records nothing. A rating never leads to a Google Play review.
+
+## What Overview and Reports get
+
+| Number in the admin app | Comes from |
+| --- | --- |
+| People, new people, coming back | `visitor`, on every event. Kept across restarts, new only after `reset` |
+| Visits | `session`, by the rule of 30 minutes |
+| Typical time | Times of events in one session with gaps of at most 5 minutes, so `app_active` fills quiet use and `app_closed` marks the end |
+| Versions | `version`, as it was when the event happened |
+| Platforms | `platform` of the batch |
+| Signed-in share, one person on several devices | `identify` |
+| What people do | `track`. The library's own events are not something people did, so reports leave them out of this list |
+
+- `app_opened` is recorded before the first `track` of a session, also when the app calls `track` straight after the start.
+- Time in the background is not usage: no event is sent by the library itself after `app_closed` until the app returns. An app that calls `track` in the background is still recorded.
+- Each library has a test with a known day of use, with an exact number of sessions and events and exact times. After that day has gone through a local Dwell, Overview must show the same numbers as a count by hand.
+
+## Several windows and webviews
+
+- **Web:** all tabs share install, visitor, session and queue. One tab sends, chosen with Web Locks. Where they are missing, each tab may send; repeats count once.
+- **Rust:** one process owns the folder, by a lock on a file. A second process works from memory with the same install, and `status` says so.
+- **Electron:** the main process owns everything. **Tauri:** the Rust side does. Pages use the bridge of the web library, which forwards each call, so there is one install.
+- **Bridge messages** are `(method, arguments)`, with the method names of the TypeScript library. The Rust library answers them in `call`. An unknown method or wrong argument gives an error value, never a crash.
+
+## Platform facts that changed the plan
+
+- `sendBeacon` cannot send the header `x-app-key`. The web library uses `fetch` with `keepalive`, which has the same limit of 64 KiB for all open requests ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/RequestInit)). The last batch is cut to 60 KB.
+- Android: identities, queue and values are excluded from backup by living in `noBackupFilesDir`, which the system never backs up ([Android](https://developer.android.com/reference/android/content/Context#getNoBackupFilesDir())).
+
+## Not in the first version
+
+Surveys with questions made in the admin app, the inbox and push, the live connection, and sending a refusal to the server: the server has no request for them yet. Page views are not recorded by themselves, because addresses of pages can hold secrets; the app calls `track`.

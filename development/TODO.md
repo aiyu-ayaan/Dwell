@@ -74,7 +74,7 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [x] Location test: true address behind proxies, known answers, 22 real addresses (now in [server](../server))
 - [ ] Live connections: memory for 10,000 and 100,000, all returning at once, a lost hint ([10](docs/10-live-data.md))
 - [ ] Location of home and mobile connections, with addresses whose place is known
-- [ ] Write the full SDK design for Rust, TypeScript and Kotlin: functions, setup, packages, format, errors, tests, live connection
+- [x] Write the full SDK design for Rust, TypeScript and Kotlin ([15](docs/15-library-design.md)). The live connection is open
 - [ ] Move the mockup scripts from JavaScript to TypeScript (`mock.js`, `data.js`, `check.js`, `tools/build-map.mjs` and the scripts inside the pages)
 - [ ] Mock up Feedback, Messages, Website visitors, App store, Connected services and Settings
 - [ ] Mock up Overview, Reports, Devices, Places, People, a person, Controls and Add app in Learn's style, with `/ui-ux-pro-max` and `/frontend-design:frontend-design`. Made in [mockups](mockups), waiting for the owner's approval

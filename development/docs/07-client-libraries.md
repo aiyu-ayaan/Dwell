@@ -1,6 +1,6 @@
 # Client libraries and offline delivery
 
-Status: proposed. Nothing is built. Code samples show the intended use and do not run yet. Sources were read on 2026-12-21. Points and numbers without a link are design choices to test.
+Status: proposed on 2026-12-21. The exact design that the libraries are built from is [15-library-design.md](15-library-design.md), and it wins where the two disagree. Sources were read on 2026-12-21. Points and numbers without a link are design choices to test.
 
 This document is written from the side of the app that includes a Dwell library.
 
@@ -20,9 +20,9 @@ Kotlin:
 ```kotlin
 Dwell.start(context, DwellConfig(url = "https://dwell.example.com", appKey = "app_..."))
 
-Dwell.setConsent(analytics = true, promotions = false)
+Dwell.setConsent(analytics = true)
 Dwell.track("document_exported", mapOf("format" to "pdf"))
-Dwell.identify(userId, signedToken)   // after sign-in
+Dwell.identify(signedToken)           // after sign-in
 Dwell.reset()                         // at sign-out
 val limit = Dwell.config.long("upload_limit_mb", default = 20)
 ```
@@ -30,7 +30,7 @@ val limit = Dwell.config.long("upload_limit_mb", default = 20)
 TypeScript:
 
 ```ts
-const dwell = createDwell({ url: 'https://dwell.example.com', appKey: 'app_...' });
+const dwell = createDwell({ url: 'https://dwell.example.com', appKey: 'app_...', version: '1.0.0' });
 dwell.track('document_exported', { format: 'pdf' });
 const limit = dwell.config.number('upload_limit_mb', 20);
 ```
@@ -38,7 +38,7 @@ const limit = dwell.config.number('upload_limit_mb', 20);
 Rust:
 
 ```rust
-let dwell = Dwell::start(Config::new("https://dwell.example.com", "app_..."))?;
+let dwell = Dwell::start(Config::new("https://dwell.example.com", "app_...", "1.0.0", folder));
 dwell.track("document_exported", props! { "format" => "pdf" });
 let limit = dwell.config().i64("upload_limit_mb", 20);
 ```
@@ -87,9 +87,9 @@ track() ─► give it an ID and time ─► save on the device ─► send a ba
 | --- | --- | --- | --- |
 | Where | IndexedDB | File in the app data folder | SQLite in private app storage |
 | Largest size | 5 MB | 50 MB | 10 MB |
-| Longest age | 90 days | 90 days | 90 days |
+| Longest age | 90 days, decided by the server | The same | The same |
 | Sender | One tab for all tabs | One process for all windows | WorkManager, when there is a network |
-| At close | `sendBeacon` when the page is hidden | Short last attempt, else next start | WorkManager continues later |
+| At close | `fetch` with `keepalive` when the page is hidden | Short last attempt, else next start | WorkManager continues later |
 
 At about 500 bytes for each event and 50 events a day, 5 MB is about 200 days. The age limit is reached first, except in very busy apps.
 
@@ -99,7 +99,7 @@ Consent, sign-in links and answers are also sent first after an outage.
 
 ### Details that cause real loss
 
-- **Web, last send.** `sendBeacon` is limited to 64 KiB and tells the page only that data was queued, not that it arrived ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/sendBeacon)). Events stay stored and are sent again on the next visit. Their IDs prevent double counting.
+- **Web, last send.** `sendBeacon` cannot send the app key's header, so `fetch` with `keepalive` is used. It is limited to 64 KiB, and the page may be gone before the answer ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/RequestInit)). Events stay stored and are sent again on the next visit. Their IDs prevent double counting.
 - **Web, no background sending.** The Background Synchronization API does not work in some major browsers ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Background_Synchronization_API)). A closed website sends nothing until the next visit.
 - **Web, storage.** Browsers may clear ordinary storage when space is short ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)). The library does not ask for permanent storage, since Firefox shows the user a question for it. The app may.
 - **Desktop, crash while writing.** Each record has a length and checksum. A half-written last record is ignored.

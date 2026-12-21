@@ -34,6 +34,7 @@ Dwell is an open-source admin app that a product company hosts itself. Its team 
 | `development/docs/11-location.md` | Country, region, city, accuracy, privacy |
 | `development/docs/12-team-access.md` | Team sign-in, login services, roles, admin API |
 | `development/docs/13-design-system.md` | Tokens, parts to use again, moving between pages |
+| `development/docs/15-library-design.md` | Exact behaviour of the Rust, web and Android libraries |
 
 When a decision changes, update the document and the "Decided" table in the same change.
 
