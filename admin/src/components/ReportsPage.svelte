@@ -1,116 +1,121 @@
-<!-- Five questions with their answers. The one that is open shows how the answer comes about. -->
+<!-- The dashboard of one app: each card is a question with its answer. “See more” shows how the answer comes about. -->
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Overview, Part, Platform, Usage } from '../lib/api';
+  import type { App, Field, Overview, Part, Platform, Usage } from '../lib/api';
   import { csv, download } from '../lib/csv';
-  import { dayName, duration, newest, number, outOf, PLATFORM, sayEvent } from '../lib/words';
+  import { change, dayName, duration, FIELD_KIND, nameField, newest, number, outOf, PLATFORM, sayEvent } from '../lib/words';
   import type { Context } from './Shell.svelte';
-  import AppTag from './AppTag.svelte';
+  import Actions from './Actions.svelte';
   import Bars from './Bars.svelte';
   import Blank from './Blank.svelte';
+  import Chart, { type Line } from './Chart.svelte';
+  import Delta from './Delta.svelte';
+  import FieldEditor from './FieldEditor.svelte';
+  import FieldsView from './FieldsView.svelte';
   import Funnel from './Funnel.svelte';
+  import Icon from './Icon.svelte';
   import Heat from './Heat.svelte';
   import Load from './Load.svelte';
   import Plat from './Plat.svelte';
   import Stay from './Stay.svelte';
-  let { data, all, apps, app, days, platform, to }: Context & { data: Usage | null; all: Overview | null } = $props();
-  const TABS = [['events', 'What do people do?'], ['retention', 'Do they come back?'], ['funnels', 'Where do they stop?'], ['versions', 'Do they update?'], ['time', 'How long do they stay?']] as const;
-  type Tab = (typeof TABS)[number][0];
+  let { data, all, fields, again, app, days, platform, query, to }: Omit<Context, 'app'> & { app: App; data: Usage | null; all: Overview | null; fields: Field[]; again: () => Promise<void> } = $props();
+  const VIEWS = { events: 'What people do', fields: 'Custom fields', retention: 'Do people come back?', funnels: 'Where do people stop?', versions: 'Do people update?', time: 'How long do people stay?' };
+  type View = keyof typeof VIEWS;
   const BACK = ['After 1 day', '7 days', '30 days'];
-  let tab = $state<Tab>('events'), list = $state<HTMLElement>(), view = $state<HTMLElement>(), names = $state(false), open = $state<Record<string, boolean>>({});
-  onMount(() => { const want = location.hash.slice(6); tab = TABS.find(([id]) => id === want)?.[0] ?? 'events'; });
-  function choose(i: number, focus = false) {
-    tab = TABS[i][0]; history.replaceState(null, '', `${location.pathname}${location.search}#view-${tab}`);
-    if (focus) (list?.children[i] as HTMLElement).focus();
-    // On a phone the answer would open below the screen.
-    else if (view && view.getBoundingClientRect().top > innerHeight * .6) view.scrollIntoView();
-  }
-  function key(e: KeyboardEvent) { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); choose((TABS.findIndex(([id]) => id === tab) + d + TABS.length) % TABS.length, true); } }
-  const find = (id: number) => apps.find(a => a.id === id), nameOf = (id: number) => find(id)?.name ?? 'A deleted app';
-  const inApp = (id: number) => data?.app_people.find(p => p.app === id)?.people ?? 0;
-  const used = $derived((app ? [app] : apps).filter(a => inApp(a.id)).sort((a, b) => inApp(b.id) - inApp(a.id)));
-  const back = $derived(all?.all.sum.back ?? []);
-  const parts = $derived((all ? app ? all.platforms : all.apps : []).filter(p => p.sum.people));
-
-  const actions = (id: number) => data!.actions.filter(a => a.app === id);
-  function noteOf(a: Usage['actions'][number]) {
-    const some = !platform && a.platforms.length < (find(a.app)?.connected.length ?? 0);
-    return [names && a.name, `${number(a.times)} ${a.times === 1 ? 'time' : 'times'}`, some && `only on ${a.platforms.map(p => PLATFORM[p]).join(' and ')}`].filter(Boolean).join(', ');
-  }
-  /** People are counted for each app and device, never together: somebody with two devices would count twice. */
+  let view = $state<View>(), open = $state<Record<string, boolean>>({}), editor = $state<FieldEditor>(), picked = $state<string>();
+  // The address holds what is open, so "back" in the browser works and it can be shared.
+  function read() { const want = location.hash.slice(6); view = want in VIEWS ? want as View : undefined; }
+  function go(e: MouseEvent, next?: View) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); e.stopPropagation(); if (next) location.hash = `view-${next}`; else history.pushState(history.state, '', to('/reports/')); view = next; scrollTo(0, 0); }
+  onMount(() => { picked = new URLSearchParams(location.search).get('field') ?? undefined; read(); });
+  const mayChange = $derived(app.role !== 'viewer');
+  const sum = $derived(all?.all.sum), back = $derived(sum?.back ?? []), parts = $derived((all?.platforms ?? []).filter(p => p.sum.people));
+  const names = $derived(data?.actions.map(a => a.name) ?? []), event = (name: string) => to(`/reports/event/?${new URLSearchParams({ name })}`);
+  const lines = $derived.by((): Line[] => !all ? [] : [{ name: platform ? PLATFORM[platform] : 'Everyone', color: platform ? `var(--${platform})` : 'var(--ink)', icon: platform, values: all.all.days.people },
+    ...(!platform && parts.length > 1 ? parts.map(p => ({ name: PLATFORM[p.platform as Platform], color: `var(--${p.platform})`, icon: p.platform as Platform, values: p.days.people })) : [])]);
+  const steps = $derived(names.slice(0, 3)), funnel = $derived(`/reports/funnel?${new URLSearchParams({ app: String(app.id), days: String(days), hours: '168', steps: JSON.stringify(steps), ...(platform && { platform }) })}`);
+  /** People are counted for each device, never together: somebody with two devices would count twice. */
   const groups = $derived.by(() => {
     const by = new Map<string, Usage['versions']>();
-    for (const v of data?.versions ?? []) { const k = `${v.app} ${v.platform}`; by.set(k, [...by.get(k) ?? [], v]); }
-    return [...by.values()].map(versions => { const last = newest(versions.map(v => v.version)); return { app: versions[0].app, platform: versions[0].platform, last, versions, people: versions.reduce((n, v) => n + v.people, 0), fresh: versions.find(v => v.version === last)?.people ?? 0 }; });
-  });
-
-  /** The short answer to each question, and what it means. */
-  const answers = $derived.by((): Record<Tab, [string, string]> => {
-    // Opening the app says little, everybody does that.
-    const top = data?.actions.reduce<Usage['actions'][number] | undefined>((best, a) => a.people < inApp(a.app) && a.people > (best?.people ?? 0) ? a : best, undefined) ?? data?.actions[0];
-    const big = groups.reduce<(typeof groups)[number] | undefined>((best, g) => g.people > (best?.people ?? 0) ? g : best, undefined);
-    return {
-      events: top ? [sayEvent(top.name), `${outOf(top.people, inApp(top.app))} people did this${app ? '' : ` in ${nameOf(top.app)}`}`] : ['Nothing yet', 'in these days'],
-      retention: typeof back[1] === 'number' ? [`${back[1]} of 100`, 'new people are back after 7 days'] : ['Too early to say', 'nobody has been here for 7 days'],
-      funnels: ['Choose the steps', 'and see how many get through'],
-      versions: big ? [outOf(big.fresh, big.people), `have the newest version${app ? '' : ` of ${nameOf(big.app)}`} on ${PLATFORM[big.platform]}`] : ['Not known', 'no app sent its version'],
-      time: all?.all.sum.people ? [duration(all.all.sum.time), 'is typical for one day'] : ['Nothing yet', 'in these days'],
-    };
+    for (const v of data?.versions ?? []) { const k = v.platform; by.set(k, [...by.get(k) ?? [], v]); }
+    return [...by.values()].map(versions => { const last = newest(versions.map(v => v.version)); return { platform: versions[0].platform, last, versions, people: versions.reduce((n, v) => n + v.people, 0), fresh: versions.find(v => v.version === last)?.people ?? 0 }; });
   });
 
   function save() {
     if (!data) return;
     const sheets = {
-      events: () => [['App', 'What they did', 'Name for developers', 'Used on', 'People', 'Times'], ...data.actions.map(a => [nameOf(a.app), sayEvent(a.name), a.name, a.platforms.map(p => PLATFORM[p]).join(' '), a.people, a.times])],
+      events: () => [['What they did', 'Name for developers', 'Used on', 'People', 'Times'], ...data.actions.map(a => [sayEvent(a.name), a.name, a.platforms.map(p => PLATFORM[p]).join(' '), a.people, a.times])],
       retention: () => [['Week', 'New people', ...BACK.map(b => `${b}, percent`)], ...data.weeks.map(w => [w.week, w.people, ...w.back])],
-      versions: () => [['App', 'Used on', 'Version', 'People'], ...data.versions.map(v => [nameOf(v.app), PLATFORM[v.platform], v.version, v.people])],
+      versions: () => [['Used on', 'Version', 'People'], ...data.versions.map(v => [PLATFORM[v.platform], v.version, v.people])],
     };
-    if (tab in sheets) download(`dwell-${tab}-${data.first}-to-${data.last}.csv`, csv(sheets[tab as keyof typeof sheets]()));
+    if (view && view in sheets) download(`dwell-${view}-${data.first}-to-${data.last}.csv`, csv(sheets[view as keyof typeof sheets]()));
   }
 </script>
 
-{#snippet more(key: string, count: number, few: number)}{#if count > few}<div><button class="button" aria-expanded={!!open[key]} onclick={() => (open[key] = !open[key])}>{open[key] ? `Show only ${few}` : `Show all ${count}`}</button></div>{/if}{/snippet}
+<svelte:window onhashchange={read} onpopstate={read} />
+{#snippet more(id: View, text = 'See more')}<a class="link" href="#view-{id}" onclick={e => { if (id === 'fields') picked = undefined; go(e, id); }}>{text}<span class="sr">: {VIEWS[id]}</span></a>{/snippet}
 
 {#if !data || !data.people && !data.life.quiet}
   <Blank icon="reports" title="Nothing here in these days" text="Once people use a connected app, you see here what they do. Choose more days, or all devices, at the top." />
 {:else}
-  <p class="say">{number(data.people)} {data.people === 1 ? 'person' : 'people'} used {app?.name ?? 'your apps'}{platform ? ` on ${PLATFORM[platform]}` : ''} in the last {days} days. On a normal day it is {number(data.normal_day)}. <span class="soft">Choose a question to see more.</span></p>
-  <div class="asks" role="tablist" aria-label="Questions" bind:this={list}>{#each TABS as [id, name], i (id)}<button role="tab" aria-selected={tab === id} aria-controls="view" tabindex={tab === id ? 0 : -1} onclick={() => choose(i)} onkeydown={key}><span>{name}</span><strong>{answers[id][0]}</strong><small>{answers[id][1]}</small></button>{/each}</div>
-  <div class="stack" id="view" role="tabpanel" aria-label={TABS.find(([id]) => id === tab)![1]} bind:this={view}>
-    <div class="line"><p class="soft small">{tab === 'retention' ? 'New people of the last weeks' : `${dayName(data.first)} to ${dayName(data.last)}`}</p>{#if ['events', 'retention', 'versions'].includes(tab)}<button class="button" onclick={save}>Download as a spreadsheet</button>{/if}</div>
-    {#if tab === 'events'}
-      <div class={app ? 'stack' : 'two'}>{#each used as a (a.id)}{@const did = actions(a.id)}{@const few = app ? 12 : 6}
-        <section class="card"><header><h2>{#if app}What people do most{:else}<AppTag app={a} />{/if}</h2><p class="soft small">How many of the {number(inApp(a.id))} people did it. Choose a line to see more</p></header>
-          <Bars total={inApp(a.id)} rows={did.slice(0, open[a.id] ? undefined : few).map(x => ({ name: sayEvent(x.name), note: noteOf(x), people: x.people, href: to(`/reports/event/?${new URLSearchParams({ name: x.name })}`, a.id) }))} />
-          {@render more(String(a.id), did.length, few)}</section>
-      {:else}<p class="soft">Nobody did anything in these days.</p>{/each}</div>
-      <div class="checks"><label><input type="checkbox" bind:checked={names} />Show the names that developers use</label></div>
-    {:else if tab === 'retention'}
+{#if !view}
+  <div class="dash">
+    <section class="card wide"><header class="line"><h2>People</h2><p class="soft small">{number(data.normal_day)} on a normal day</p></header>
+      <p class="answer"><strong>{number(data.people)}</strong> {data.people === 1 ? 'person' : 'people'} in {days} days {#if sum && sum.before.people >= 5}<Delta value={change(sum.people, sum.before.people)} />{/if}</p>
+      {#if all}<Chart {lines} days={all.days} label="People" />{/if}</section>
+    <section class="card"><header class="line"><h2>What people do</h2>{@render more('events')}</header>
+      <Bars total={data.people} rows={data.actions.slice(0, 8).map(a => ({ name: sayEvent(a.name), people: a.people, href: event(a.name) }))} /></section>
+
+    <section class="card"><header class="line"><h2>Custom fields</h2>{#if fields.length}{@render more('fields')}{/if}</header>
+      {#if fields.length}<ul class="keys one">{#each fields.slice(0, 5) as f (f.key)}<li><a href="#view-fields" onclick={e => { picked = f.key; go(e, 'fields'); }}><strong>{nameField(f)}</strong><small>{f.kind ? FIELD_KIND[f.kind] : 'Nothing has arrived'}</small></a></li>{/each}</ul>
+      {:else}<p class="soft">Extra facts your app sends, such as the plan or the file format.</p>{/if}
+      {#if mayChange}<div class="actions"><button class={['button', !fields.length && 'main']} onclick={() => editor?.write()}><Icon name="plus" />Add custom field</button></div>{/if}</section>
+    <section class="card"><header class="line"><h2>Do people come back?</h2>{@render more('retention')}</header>
+      {#if typeof back[1] === 'number'}<p class="answer"><strong>{back[1]} of 100</strong> new people are back after 7 days</p>{:else}<p class="answer"><strong>Too early</strong> Nobody has been new for 7 days yet</p>{/if}
+      <dl class="defs tight">{#each BACK as b, i (b)}<div><dt>{b}</dt><dd>{typeof back[i] === 'number' ? `${back[i]}%` : 'Not yet'}</dd></div>{/each}</dl></section>
+    <section class="card"><header class="line"><h2>Where do people stop?</h2>{#if steps.length > 1}{@render more('funnels', 'Choose steps')}{/if}</header>
+      {#if steps.length > 1}<Load path={funnel} small>{#snippet children(n: number[])}{#if n[0]}<p class="answer"><strong>{outOf(n[n.length - 1], n[0])}</strong> do all {n.length} steps</p><Bars total={n[0]} rows={n.map((people, i) => ({ name: sayEvent(steps[i] ?? ''), people }))} />{:else}<p class="soft">Nobody did the first step.</p>{/if}{/snippet}</Load>
+      {:else}<p class="soft">Needs at least two different things that people do.</p>{/if}</section>
+
+    <section class="card"><header class="line"><h2>Do people update?</h2>{#if groups.length}{@render more('versions')}{/if}</header>
+      {#if groups.length}<ul class="rows">{#each groups as g (g.platform)}<li class="line"><Plat on={g.platform} /><span><strong>{outOf(g.fresh, g.people)}</strong> <span class="soft">have {g.last || 'an unknown version'}</span></span></li>{/each}</ul>{:else}<p class="soft">This app does not send its version.</p>{/if}</section>
+    <section class="card"><header class="line"><h2>How long do people stay?</h2>{@render more('time')}</header>
+      <p class="answer"><strong>{duration(sum?.time ?? 0)}</strong> on a typical day</p>
+      {#if parts.length > 1}<dl class="defs tight">{#each parts as p (p.platform)}<div><dt>{PLATFORM[p.platform as Platform]}</dt><dd>{duration(p.sum.time)}</dd></div>{/each}</dl>{/if}</section>
+    <section class="card"><header class="line"><h2>One person, several devices</h2><a class="link" href="/settings/app/?id={app.id}#sign-in">{app.signs_in ? 'Settings' : 'Set up'}</a></header>
+      {#if app.signs_in}<p class="answer"><strong>{outOf(sum?.signed_in ?? 0, sum?.people ?? 0)}</strong> are signed in</p><p class="soft small">They count once on all their devices. Everybody else counts once for each device.</p>
+      {:else}<p class="answer"><strong>Off</strong></p><p class="soft small">Somebody who uses two devices counts as two people, so the numbers can be too high.</p>{/if}</section>
+  </div>
+  <FieldEditor bind:this={editor} list={fields} reload={async (_, key) => { await again(); if (key) { picked = key; location.hash = 'view-fields'; view = 'fields'; scrollTo(0, 0); } }} {app} />
+{:else}
+  <div class="stack">
+    <div class="line"><div><a class="back" href={to('/reports/')} onclick={e => go(e)}><Icon name="back" />Dashboard</a><h2 class="big">{VIEWS[view]}</h2></div>{#if ['events', 'retention', 'versions'].includes(view)}<button class="button" onclick={save}>Download as a spreadsheet</button>{/if}</div>
+    {#if view === 'events'}
+      <section class="card" aria-label="What people do"><Actions rows={data.actions} people={data.people} {platform} {to} /></section>
+    {:else if view === 'fields'}
+      <FieldsView list={fields} reload={again} {app} {query} {to} first={picked} />
+    {:else if view === 'retention'}
       <div class="row32">
         <section class="card"><header><h2>Who are the {number(data.people)} people?</h2><p class="soft small">Everyone who used it in the last {days} days</p></header>
           <Bars total={data.people} rows={[{ name: 'Already used it before', people: data.life.known }, { name: 'New', people: data.life.fresh }, { name: 'Came back after a long break', people: data.life.back }]} />
           {#if data.life.quiet}<footer>{number(data.life.quiet)} more {data.life.quiet === 1 ? 'person' : 'people'} used it in the {days} days before, but not since.</footer>{/if}</section>
         <section class="card"><header><h2>Do new people come back?</h2><p class="soft small">24% means: of 100 new people, 24 were there again on that day</p></header>
-          <Heat cols={BACK} rows={parts.map((p: Part) => ({ name: app ? PLATFORM[p.platform as Platform] : nameOf(p.app), values: p.sum.back, part: p }))}>{#snippet name(r)}{#if app}<Plat on={r.part.platform as Platform} />{:else}<AppTag app={find(r.part.app)} />{/if}{/snippet}</Heat></section>
+          <Heat cols={BACK} rows={parts.map((p: Part) => ({ name: PLATFORM[p.platform as Platform], values: p.sum.back, part: p }))}>{#snippet name(r)}<Plat on={r.part.platform as Platform} />{/snippet}</Heat></section>
       </div>
       <section class="card"><details class="more"><summary>Is it getting better? Week by week</summary>
         <p class="soft small">Each row is the people who were new in that week. Higher numbers further down mean that newer people come back more often.</p>
         {#if data.weeks.length}<Heat cols={BACK} rows={data.weeks.map(w => ({ name: `Week of ${dayName(w.week).slice(4)}`, values: w.back, people: w.people }))}>{#snippet name(r)}{r.name}<small class="dev">{number(r.people)} new</small>{/snippet}</Heat>{:else}<p class="soft">Nobody was new in the last 8 weeks.</p>{/if}</details></section>
-    {:else if tab === 'funnels'}
-      {#each used.filter(a => actions(a.id).length > 1) as a (a.id)}<Funnel app={a} names={actions(a.id).map(x => x.name)} {days} {platform} titled={!app} />
-      {:else}<Blank icon="reports" title="Too little to compare" text="This needs an app in which people do at least two different things." />{/each}
-    {:else if tab === 'versions'}
-      <div class={app ? 'stack' : 'two'}>{#each used as a (a.id)}
-        <section class="card"><header><h2>{#if app}Which version do people have?{:else}<AppTag app={a} />{/if}</h2><p class="soft small">The one they used last</p></header>
-          {#each groups.filter(g => g.app === a.id) as g (g.platform)}{@const k = `${g.app} ${g.platform}`}<div class="stack tight"><h3><Plat on={g.platform} /></h3>
-            <Bars total={g.people} rows={g.versions.slice(0, open[k] ? undefined : 4).map(v => ({ name: v.version || 'Not known', note: v.version && v.version === g.last ? 'Newest' : '', people: v.people }))} />
-            {@render more(k, g.versions.length, 4)}</div>{:else}<p class="soft">This app did not send its version.</p>{/each}</section>{/each}</div>
-      <p class="soft small">“Newest” is the newest version that somebody uses. Not everyone updates at once, so a control can hold back something new from old versions.</p>
+    {:else if view === 'funnels'}
+      {#if names.length > 1}<Funnel {app} {names} {days} {platform} />{:else}<Blank icon="reports" title="Too little to compare" text="This needs an app in which people do at least two different things." />{/if}
+    {:else if view === 'versions'}
+      <section class="card"><header><p class="soft small">The version people used last</p></header>
+        {#each groups as g (g.platform)}<div class="stack tight"><h3><Plat on={g.platform} /></h3>
+          <Bars total={g.people} rows={g.versions.slice(0, open[g.platform] ? undefined : 4).map(v => ({ name: v.version || 'Not known', note: v.version && v.version === g.last ? 'Newest' : '', people: v.people }))} />
+          {#if g.versions.length > 4}<div><button class="button" aria-expanded={!!open[g.platform]} onclick={() => (open[g.platform] = !open[g.platform])}>{open[g.platform] ? 'Show only 4' : `Show all ${g.versions.length}`}</button></div>{/if}</div>{:else}<p class="soft">This app did not send its version.</p>{/each}
+        <footer>“Newest” is the newest version that somebody uses. A control can hold back something new from old versions.</footer></section>
     {:else}
-      <div class={app ? 'stack' : 'two'}>{#each used as a (a.id)}
-        <section class="card"><header><h2>{#if app}How long do people stay?{:else}<AppTag app={a} />{/if}</h2><p class="soft small">On a day they use it. The dot is typical: half stay shorter, half longer</p></header>
-          <Load path="/reports?days={days}&app={a.id}{platform ? `&platform=${platform}` : ''}" small>{#snippet children(o: Overview | null)}<Stay parts={o?.platforms ?? []} />{/snippet}</Load></section>{/each}</div>
-      <section class="card"><details class="more"><summary>How is this counted?</summary><p class="soft small">Time is counted between things people do. A break of more than 5 minutes is left out, and so is the time after the last thing, so the real time is rather longer. The bar ends where 9 of 10 people have stopped.</p></details></section>
+      <section class="card"><header><p class="soft small">On a day they use it. The dot is typical: half stay shorter, half longer</p></header><Stay parts={all?.platforms ?? []} />
+        <details class="more"><summary>How is this counted?</summary><p class="soft small">Time is counted between things people do. A break of more than 5 minutes is left out, and so is the time after the last thing, so the real time is rather longer. The bar ends where 9 of 10 people have stopped.</p></details></section>
     {/if}
   </div>
+{/if}
 {/if}

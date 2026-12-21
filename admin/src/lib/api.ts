@@ -3,7 +3,7 @@ export type Platform = 'web' | 'desktop' | 'android';
 export type Provider = { id: number; kind: string; name: string };
 export type Detail = 'off' | 'country' | 'region' | 'city';
 /** `people` is null while ClickHouse is down. `connected` are the platforms that sent something. `tone` is set by Shell: 1 to 3, the colour. */
-export type App = { id: number; name: string; time_zone: string; platforms: Platform[]; role: Role; open_feedback: number; icon: string | null; location_detail: Detail; shares_accounts: boolean; people: number | null; connected: Platform[]; tone: number };
+export type App = { id: number; name: string; time_zone: string; platforms: Platform[]; role: Role; open_feedback: number; icon: string | null; location_detail: Detail; shares_accounts: boolean; /** It can say who signed in. */ signs_in: boolean; people: number | null; connected: Platform[]; tone: number };
 /** `role` counts for all apps, also later ones. `apps` holds roles for single apps. */
 export type Access = { role: Role | null; apps: Record<string, Role> };
 export type Member = Access & { id: number; name: string; email: string; must_change_password: boolean };
@@ -16,13 +16,13 @@ export type Feedback = { app: number; id: string; kind: 'problem' | 'idea' | 'ra
 
 export type Metric = 'people' | 'fresh' | 'visits' | 'time';
 /** `back`: percent of new people who returned after 1, 7 and 30 days. null: too early to know. Times are seconds. */
-export type Sum = Record<Metric, number> & { most_time: number; back: (number | null)[]; before: Record<Metric, number> };
+export type Sum = Record<Metric, number> & { most_time: number; /** So many of the people are recognised on all their devices. */ signed_in: number; back: (number | null)[]; before: Record<Metric, number> };
 /** App 0 and platform '' mean all of them. */
 export type Part = { app: number; platform: Platform | ''; sum: Sum; days: Record<Metric, number[]> };
 export type Overview = { days: string[]; now: number; recent: { app: number; name: string; platform: Platform; at: number }[]; all: Part; apps: Part[]; platforms: Part[] };
 export type Usage = {
   first: string; last: string; people: number; app_people: { app: number; people: number }[]; normal_day: number;
-  actions: { app: number; name: string; platforms: Platform[]; people: number; times: number }[]; versions: { app: number; platform: Platform; version: string; people: number }[];
+  actions: { app: number; name: string; platforms: Platform[]; people: number; times: number; people_before: number; days: number[] }[]; versions: { app: number; platform: Platform; version: string; people: number }[];
   weeks: { week: string; people: number; back: (number | null)[] }[]; life: { fresh: number; known: number; back: number; quiet: number };
 };
 /** A path lists what somebody used, in the order of the first time. */
@@ -31,13 +31,14 @@ export type Devices = { people: { app: number; platform: Platform | ''; people: 
 export type Places = { small: number; unknown: number; places: { place: string; people: number }[] };
 /** Platform '' means all of them. */
 export type EventPart = { platform: Platform | ''; people: number; times: number; before: { people: number; times: number }; days: { people: number[]; times: number[] } };
-export type EventNumbers = { days: string[]; everyone: number; all: EventPart; platforms: EventPart[] };
+export type EventNumbers = { days: string[]; everyone: number; all: EventPart; platforms: EventPart[]; /** The three most common values, when split by a custom field. */ values: { value: unknown; people: number; times: number; days: EventPart['days'] }[] };
 /** `kind` is null while nothing has arrived. `name` is empty until somebody describes the field. */
 export type Field = { key: string; described: boolean; name: string; about: string; unit: string; kind: 'text' | 'number' | 'switch' | 'json' | 'mixed' | null; events: string[]; people: number };
 /** `numbers` is null when a value is not a number. */
 export type FieldNumbers = { people: number; times: number; different: number; numbers: Record<'low' | 'typical' | 'average' | 'high' | 'total', number> | null; values: { value: unknown; people: number; times: number }[] };
-export type Known = { app: number; visitor: string; platform: Platform; version: string; country: string; days: number; visits: number; last: number };
+export type Known = { app: number; visitor: string; /** The company's own ID, when somebody signed in. */ user: string | null; platforms: Platform[]; version: string; country: string; days: number; visits: number; last: number };
 export type Person = {
+  user: string | null; /** All days together. Two devices at the same time count once. */ minutes: number;
   first: number; last: number; from: string; to: string; days: { day: string; platform: Platform; minutes: number }[];
   events: { id: string; name: string; at: number; day: string; platform: Platform; version: string; props: string }[];
   devices: { install: string; platform: Platform; version: string; country: string; region: string; city: string; first: number; last: number }[];
