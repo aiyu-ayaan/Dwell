@@ -98,7 +98,7 @@ pub async fn show(State(admin): State<Arc<Admin>>, member: Member, Path((app, vi
     let gets: Vec<_> = devices.first().map(|d| {
         let platform = match d.platform.as_str() { "web" => Platform::Web, "desktop" => Platform::Desktop, _ => Platform::Android };
         let who = Who::seen(platform, &d.version, &d.country);
-        controls.into_iter().map(|c| json!({ "key": c.key, "name": c.setting.name, "value": c.setting.value_for(&c.key, &who, d.install) })).collect()
+        controls.into_iter().map(|c| { let value = c.setting.value_for(&c.key, &who, d.install); json!({ "key": c.key, "name": c.setting.name, "built_in": value.is_none(), "value": value }) }).collect()
     }).unwrap_or_default();
     let names: Vec<_> = described.into_iter().map(|(key, name, _, unit)| json!({ "key": key, "name": name, "unit": unit })).collect();
     // Platform "" is the whole day: two devices at the same time count once.

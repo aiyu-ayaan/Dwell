@@ -48,6 +48,9 @@ pub struct Rule {
     /// Share of the people for whom the rest fits, with up to 4 decimals.
     pub percent: f64,
     pub value: Value,
+    /// Instead of `value`: nothing is sent, and the app uses the value built into it.
+    #[serde(default)]
+    pub built_in: bool,
 }
 
 pub const SYSTEMS: [&str; 6] = ["windows", "macos", "linux", "android", "ios", "chromeos"];
@@ -84,6 +87,9 @@ pub struct Setting {
     /// Controls with the same word give their shares to the same people. Empty: this control picks its own.
     #[serde(default)]
     pub share_group: String,
+    /// The same as in a rule, for everybody without a rule.
+    #[serde(default)]
+    pub built_in: bool,
 }
 
 #[derive(Serialize, FromRow)]
@@ -109,14 +115,15 @@ impl<'a> Who<'a> {
 }
 
 impl Setting {
-    pub fn value_for(&self, key: &str, who: &Who, install: uuid::Uuid) -> Value { self.value_at(who, place_in(self.picks_by(key), install)) }
+    pub fn value_for(&self, key: &str, who: &Who, install: uuid::Uuid) -> Option<Value> { self.value_at(who, place_in(self.picks_by(key), install)) }
 
     pub fn picks_by<'a>(&'a self, key: &'a str) -> &'a str { if self.share_group.is_empty() { key } else { &self.share_group } }
 
-    /// `place` is where an install stands in the order of place_in().
-    pub fn value_at(&self, who: &Who, place: u32) -> Value {
-        if self.off { return Value::Bool(false) }
-        self.rules.iter().find(|r| r.fits(who, place)).map_or(&self.value, |r| &r.value).clone()
+    /// None: the app uses the value built into it. `place` is where an install stands in the order of place_in().
+    pub fn value_at(&self, who: &Who, place: u32) -> Option<Value> {
+        if self.off { return Some(Value::Bool(false)) }
+        let (value, built_in) = self.rules.iter().find(|r| r.fits(who, place)).map_or((&self.value, self.built_in), |r| (&r.value, r.built_in));
+        (!built_in).then(|| value.clone())
     }
 }
 
@@ -220,14 +227,14 @@ impl Setting {
 /// The controls of these apps, or of all. One that cannot be read, for example after going back to an older Dwell, is left out:
 /// apps then use the value built into them. It must not stop the others.
 pub async fn read(db: impl PgExecutor<'_>, apps: Option<&[i32]>) -> sqlx::Result<Vec<Control>> {
-    let rows = sqlx::query("SELECT app_id, key, kind, version, name, about, unit, value, rules, off, share_group FROM control WHERE $1::int[] IS NULL OR app_id = ANY($1) ORDER BY lower(name), app_id").bind(apps).fetch_all(db).await?;
+    let rows = sqlx::query("SELECT app_id, key, kind, version, name, about, unit, value, rules, off, share_group, built_in FROM control WHERE $1::int[] IS NULL OR app_id = ANY($1) ORDER BY lower(name), app_id").bind(apps).fetch_all(db).await?;
     Ok(rows.iter().filter_map(|r| Control::from_row(r).inspect_err(|e| eprintln!("a control cannot be read: {e}")).ok()).collect())
 }
 
 /// False if the app already has one with this key.
 pub async fn insert(db: &mut PgConnection, app: i32, key: &str, kind: Kind, s: &Setting) -> sqlx::Result<bool> {
-    let made = sqlx::query("INSERT INTO control (app_id, key, kind, name, value, rules, off, about, unit, share_group) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING")
-        .bind(app).bind(key).bind(kind).bind(&s.name).bind(&s.value).bind(Json(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).bind(&s.share_group).execute(db).await?;
+    let made = sqlx::query("INSERT INTO control (app_id, key, kind, name, value, rules, off, about, unit, share_group, built_in) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING")
+        .bind(app).bind(key).bind(kind).bind(&s.name).bind(&s.value).bind(Json(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).bind(&s.share_group).bind(s.built_in).execute(db).await?;
     Ok(made.rows_affected() > 0)
 }
 
@@ -254,11 +261,11 @@ mod tests {
             { "platforms": ["android", "desktop"], "percent": 100, "value": true },
             { "countries": ["DE"], "percent": 100, "value": true }]));
         for (platform, version, country, value) in [(Platform::Android, "2.3.9", "DE", false), (Platform::Android, "2.4", "", true), (Platform::Android, "2.10.0-beta", "", true), (Platform::Web, "9", "FR", false), (Platform::Web, "9", "", false), (Platform::Web, "9", "DE", true)] {
-            assert_eq!(c.value_for("pdf_export", &who(platform, version, country), Uuid::nil()), json!(value), "{platform:?} {version} {country}");
+            assert_eq!(c.value_for("pdf_export", &who(platform, version, country), Uuid::nil()), Some(json!(value)), "{platform:?} {version} {country}");
         }
-        for version in ["", "dev", "2.x", "99999999999999999999"] { assert_eq!(control(json!([{ "below": "9", "percent": 100, "value": true }])).value_for("pdf_export", &who(Platform::Web, version, ""), Uuid::nil()), json!(false), "{version}"); }
+        for version in ["", "dev", "2.x", "99999999999999999999"] { assert_eq!(control(json!([{ "below": "9", "percent": 100, "value": true }])).value_for("pdf_export", &who(Platform::Web, version, ""), Uuid::nil()), Some(json!(false)), "{version}"); }
         c.off = true;
-        assert_eq!(c.value_for("pdf_export", &who(Platform::Desktop, "1", ""), Uuid::nil()), json!(false));
+        assert_eq!(c.value_for("pdf_export", &who(Platform::Desktop, "1", ""), Uuid::nil()), Some(json!(false)));
     }
 
     #[test]
@@ -269,7 +276,7 @@ mod tests {
             let mut rule = rule; rule["percent"] = json!(100); rule["value"] = json!(true);
             let c = control(json!([rule]));
             assert_eq!(c.check(Kind::Switch, &["web".into()]), Ok(()), "{rule}");
-            c.value_at(&Who { language: "pt_BR", system: "Windows", system_version: "10.0.22631", details: details.as_object(), now, ..who(Platform::Web, "1", "") }, 0) == json!(true)
+            c.value_at(&Who { language: "pt_BR", system: "Windows", system_version: "10.0.22631", details: details.as_object(), now, ..who(Platform::Web, "1", "") }, 0) == Some(json!(true))
         };
         let fits = |rule: Value| at(rule, start);
         let detail = |name: &str, how: &str, values: Value| json!({ "details": [{ "name": name, "how": how, "values": values }] });
@@ -285,14 +292,25 @@ mod tests {
         // A device that says nothing about itself: no line about it fits, also not "less than".
         for rule in [json!({ "languages": ["de"] }), json!({ "systems": ["windows"], "system_below": "99" }), detail("seats", "below", json!(["9"]))] {
             let mut rule = rule; rule["percent"] = json!(100); rule["value"] = json!(true);
-            assert_eq!(control(json!([rule])).value_at(&who(Platform::Web, "1", ""), 0), json!(false));
+            assert_eq!(control(json!([rule])).value_at(&who(Platform::Web, "1", ""), 0), Some(json!(false)));
         }
+    }
+
+    #[test]
+    fn a_line_can_leave_the_value_to_the_app() {
+        let mut c = control(json!([{ "platforms": ["web"], "percent": 100, "value": true, "built_in": true }]));
+        let get = |c: &Setting, p| c.value_at(&who(p, "1", ""), 0);
+        assert_eq!((get(&c, Platform::Web), get(&c, Platform::Desktop)), (None, Some(json!(false))));
+        c.built_in = true;
+        assert_eq!(get(&c, Platform::Desktop), None);
+        c.off = true;
+        assert_eq!(get(&c, Platform::Web), Some(json!(false)), "off for everyone wins");
     }
 
     #[test]
     fn a_higher_share_only_adds_people() {
         let people: Vec<Uuid> = (0..10_000).map(|_| Uuid::new_v4()).collect();
-        let on = |percent: f64| people.iter().filter(|p| control(json!([{ "percent": percent, "value": true }])).value_for("pdf_export", &who(Platform::Web, "1", ""), **p) == json!(true)).collect::<Vec<_>>();
+        let on = |percent: f64| people.iter().filter(|p| control(json!([{ "percent": percent, "value": true }])).value_for("pdf_export", &who(Platform::Web, "1", ""), **p) == Some(json!(true))).collect::<Vec<_>>();
         let (none, some, more, every) = (on(0.0), on(20.0), on(50.0), on(100.0));
         assert!(none.is_empty() && every.len() == people.len() && some.iter().all(|p| more.contains(p)));
         assert!((1_700..2_300).contains(&some.len()) && (4_600..5_400).contains(&more.len()), "{} {}", some.len(), more.len());

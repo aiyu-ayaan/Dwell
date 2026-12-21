@@ -97,7 +97,7 @@ async fn config(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInf
     let country = place.country.as_deref().unwrap_or("");
     let who = Who { language: &ask.language, system: &ask.system, system_version: &ask.system_version, details: Some(&ask.details), ..Who::seen(ask.platform, &ask.version, country) };
     let controls = intake.controls.read().unwrap();
-    let values = controls.get(&app.id).into_iter().flatten().map(|c| (c.key.clone(), c.setting.value_for(&c.key, &who, ask.install))).collect();
+    let values = controls.get(&app.id).into_iter().flatten().filter_map(|c| Some((c.key.clone(), c.setting.value_for(&c.key, &who, ask.install)?))).collect();
     Json(Config { values }).into_response()
 }
 

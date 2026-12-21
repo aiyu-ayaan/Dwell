@@ -48,8 +48,8 @@ pub async fn change(State(admin): State<Arc<Admin>>, member: Member, Path((app, 
     let kind: Kind = sqlx::query_scalar("SELECT kind FROM control WHERE app_id = $1 AND key = $2").bind(app).bind(&key).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
     form.setting.check(kind, &platforms(&admin, app).await?).map_err(Error::Bad)?;
     let (s, mut tx) = (&form.setting, admin.pg.begin().await?);
-    let changed = sqlx::query("UPDATE control SET name = $4, value = $5, rules = $6, off = $7, about = $8, unit = $9, share_group = $10, version = version + 1 WHERE app_id = $1 AND key = $2 AND version = $3")
-        .bind(app).bind(&key).bind(form.version).bind(&s.name).bind(&s.value).bind(Column(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).bind(&s.share_group).execute(&mut *tx).await?;
+    let changed = sqlx::query("UPDATE control SET name = $4, value = $5, rules = $6, off = $7, about = $8, unit = $9, share_group = $10, built_in = $11, version = version + 1 WHERE app_id = $1 AND key = $2 AND version = $3")
+        .bind(app).bind(&key).bind(form.version).bind(&s.name).bind(&s.value).bind(Column(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).bind(&s.share_group).bind(s.built_in).execute(&mut *tx).await?;
     if changed.rows_affected() == 0 { return Err(Error::Conflict("Somebody else changed this control. Reload the page to see it")) }
     remember(&mut tx, app, &key, member.id, s).await?;
     audit(&mut *tx, member.id, Some(app), "control.change", json!({ "key": key })).await?;
@@ -79,7 +79,7 @@ pub async fn preview(State(admin): State<Arc<Admin>>, member: Member, Path((app,
     let groups: Vec<Group> = admin.ch.rows_with(&format!("SELECT p AS platform, version, country, toUInt32(arrayMax(arrayFilter(e -> n % 100 * 10000 + intDiv(n, 100) % 10000 >= e, [{edges}]))) AS place, count() AS people
         FROM (SELECT install, reinterpretAsUInt32(reverse(substring(SHA256(concat(unhex(replaceAll(toString(install), '-', '')), {{key:String}})), 1, 4))) AS n,
             argMax(platform, corrected) AS p, argMax(version, corrected) AS version, argMax(country, corrected) AS country FROM events WHERE app = {app} AND day > today() - 30 GROUP BY install) GROUP BY p, version, country, place"), &[("param_key", setting.picks_by(&key))]).await?;
-    let mut sums: Vec<(String, Value, u64)> = vec![];
+    let mut sums: Vec<(String, Option<Value>, u64)> = vec![];
     for g in groups {
         let platform = match g.platform.as_str() { "web" => Platform::Web, "desktop" => Platform::Desktop, _ => Platform::Android };
         let value = setting.value_at(&Who::seen(platform, &g.version, &g.country), g.place);
@@ -88,7 +88,7 @@ pub async fn preview(State(admin): State<Arc<Admin>>, member: Member, Path((app,
     sums.sort_by_key(|s| std::cmp::Reverse(s.2));
     // A line about a country would otherwise tell how many people a small place has.
     let named = setting.rules.iter().any(|r| !r.countries.is_empty());
-    Ok(Json(sums.into_iter().map(|(platform, value, people)| json!({ "platform": platform, "value": value, "people": (!named || people >= SMALL).then_some(people) })).collect()))
+    Ok(Json(sums.into_iter().map(|(platform, value, people)| json!({ "platform": platform, "built_in": value.is_none(), "value": value, "people": (!named || people >= SMALL).then_some(people) })).collect()))
 }
 
 pub async fn history(State(admin): State<Arc<Admin>>, member: Member, Path((app, key)): Path<(i32, String)>) -> Result<Json<Value>, Error> {
