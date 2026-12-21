@@ -2,9 +2,8 @@
 use super::folder;
 use crate::core::{Core, Job, Next};
 use crate::world::{Answer, At, Real, Request, World};
-use crate::{Config, ControlSettings, Status};
+use crate::{Config, ControlSettings, Dwell, FeedbackKind, Status};
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
-use dwell_contract::{Feedback, FeedbackKind};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::{Arc, Mutex, mpsc::Receiver};
@@ -20,7 +19,7 @@ impl World for Fake {
 }
 
 /// One start of an app, driven by hand.
-pub struct App { pub core: Core, pub world: Arc<Fake>, jobs: Receiver<Job> }
+pub struct App { pub core: Core, pub world: Arc<Fake>, jobs: Receiver<Job>, dwell: Dwell }
 
 impl App {
     pub fn new(name: &str) -> Self { Self::start(Config::new("http://localhost:1", "app_x", "1.0", folder(name)).controls(ControlSettings { refresh_seconds: 86_400, ..Default::default() }), START) }
@@ -32,7 +31,8 @@ impl App {
         core.load();
         // Tests that are not about controls start with an answer.
         (core.asking.missing, core.asking.asked) = (false, Some(5));
-        Self { core, world, jobs }
+        let dwell = Dwell::of(&core, world.clone());
+        Self { core, world, jobs, dwell }
     }
 
     /// Ends this process, without a word, and starts the next one.
@@ -51,10 +51,8 @@ impl App {
 
     pub fn track(&mut self, name: &str) { self.track_with(name, crate::Props::new()) }
     pub fn track_with(&mut self, name: &str, props: crate::Props) {
-        let at = self.at();
-        let good = crate::check::event(name, &props, &self.core.config.version, at.ts);
-        self.core.track(at, uuid::Uuid::now_v7(), name, good.then_some(props));
-        self.core.settle();
+        self.dwell.track(name, props);
+        self.work();
     }
     pub fn consent(&mut self, yes: bool) { self.core.consent(self.at(), yes); self.core.settle() }
     pub fn in_use(&mut self, yes: bool) { self.core.use_changed(self.at(), yes); self.core.settle() }
@@ -63,9 +61,8 @@ impl App {
     pub fn reset(&mut self) { self.core.new_visitor(); self.core.settle() }
 
     pub fn feedback(&mut self, kind: FeedbackKind, score: Option<i16>, message: &str) -> bool {
-        let f = Feedback { id: uuid::Uuid::now_v7(), install: self.core.state.install, platform: self.core.config.platform, version: self.core.config.version.clone(), kind, score, message: message.into() };
-        let good = crate::check::feedback(&f);
-        if good { self.core.feedback(f); self.core.settle() }
+        let good = self.dwell.feedback(kind, score, message);
+        self.work();
         good
     }
 
@@ -84,7 +81,7 @@ impl App {
     pub fn status(&self) -> Status { self.core.shared.status.lock().unwrap().clone() }
 
     /// Does what was handed to the thread that a real app has.
-    pub fn work(&mut self) { while let Ok(job) = self.jobs.try_recv() { job(&mut self.core) } }
+    pub fn work(&mut self) { while let Ok(job) = self.jobs.try_recv() { job(&mut self.core) } self.core.settle() }
     pub fn config(&self) -> &crate::Controls { &self.core.shared.controls }
 
     /// The names that wait, oldest first.

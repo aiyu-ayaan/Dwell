@@ -96,12 +96,16 @@ impl Dwell {
     fn start_in(config: Config, world: Arc<dyn World>) -> Self {
         let (jobs, work) = channel();
         let core = Core::new(config, world.clone(), jobs);
-        let inner = Inner { shared: core.shared.clone(), world, install: core.state.install, platform: core.config.platform, version: core.config.version.clone() };
+        let dwell = Self::of(&core, world);
         if let Err(e) = std::thread::Builder::new().name("dwell".into()).spawn(move || run::run(core, work)) {
-            let mut status = lock(&inner.shared.status);
+            let mut status = lock(&dwell.0.shared.status);
             (status.saved, status.problem) = (false, Some(format!("nothing is recorded: {e}")));
         }
-        Self(Arc::new(inner))
+        dwell
+    }
+
+    fn of(core: &Core, world: Arc<dyn World>) -> Self {
+        Self(Arc::new(Inner { shared: core.shared.clone(), world, install: core.state.install, platform: core.config.platform, version: core.config.version.clone() }))
     }
 
     /// Remembered. Before the first `true` no event is kept or sent. `false` deletes what waits.

@@ -1,4 +1,5 @@
 use super::fake::{App, START, receipt, says};
+use crate::world::Answer;
 use dwell_contract::FeedbackKind;
 use serde_json::json;
 
@@ -103,6 +104,29 @@ fn a_sign_of_life_only_while_in_use_and_quiet() {
     app.pass(8.0 * 3600.0);
     app.in_use(false);
     assert_eq!(app.names().len(), 2, "closing after hours is no visit");
+}
+
+#[test]
+fn only_the_end_of_a_wait_the_server_asked_for_ends_it() {
+    for (after, seconds) in [("60", 60.0), ("0", 1.0)] {
+        let mut app = App::new("wait");
+        app.consent(true);
+        app.track("a");
+        app.core.flush();
+        app.asks().unwrap();
+        app.gets(Answer { retry_after: Some(after.into()), ..says(503, "") });
+        assert_eq!(app.waits(), Some(seconds));
+        app.core.flush();
+        app.in_use(true);
+        assert_eq!(app.waits(), Some(seconds), "neither flush nor coming back ends it");
+        app.pass(seconds);
+        assert!(app.asks().is_some());
+        // A wait of the library's own does end early.
+        app.gets(says(500, ""));
+        assert_eq!(app.waits(), Some(5.0));
+        app.core.flush();
+        assert!(app.asks().is_some());
+    }
 }
 
 #[test]
