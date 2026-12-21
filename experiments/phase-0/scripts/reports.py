@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Times each report. usage: reports.py clickhouse|postgres|postgres-tuned [runs] [only names containing this text]"""
-import re, subprocess, sys, time, urllib.request
+import os, re, subprocess, sys, time, urllib.request
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+SQL = {'clickhouse': 'sql/clickhouse/reports.sql', 'postgres': 'sql/postgres/reports.sql', 'postgres-tuned': 'sql/postgres/reports-tuned.sql'}
 kind, runs, only = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 3, sys.argv[3] if len(sys.argv) > 3 else ''
 def ch(q):
     r = urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18123/?database=dwell', q.encode()), timeout=120)
@@ -9,7 +11,7 @@ def pg(q):
     r = subprocess.run(['docker', 'compose', 'exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', 'dwell', '-qAt', '-F\t'],
                        input=f"SET statement_timeout='100s';\n\\timing on\n{q};", capture_output=True, text=True)
     return r.stdout if not r.stderr.strip() else r.stdout + 'ERROR ' + r.stderr.strip()
-for name, sql in re.findall(r'-- name: ([^\n]+)\n(.+?)(?=\n-- name|\Z)', open(f'sql/reports-{kind}.sql').read(), re.S):
+for name, sql in re.findall(r'-- name: ([^\n]+)\n(.+?)(?=\n-- name|\Z)', open(SQL[kind]).read(), re.S):
     if only not in name: continue
     times = []
     for _ in range(runs):

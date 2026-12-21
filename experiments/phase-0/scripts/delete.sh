@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deletes one person from ClickHouse and checks the files, not only what queries show.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 CH() { docker compose exec -T clickhouse clickhouse-client -d dwell "$@"; }
 who=${1:-4243}
 w="visitor IN (SELECT visitor FROM links WHERE user_id=$who)"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 100,000 devices come back after an outage, each with 20 waiting events. usage: herd.sh <spread seconds>
-cd "$(dirname "$0")"; ulimit -n "$(ulimit -Hn)"
+cd "$(dirname "$0")/.."; ulimit -n "$(ulimit -Hn)"
 BIN=${CARGO_TARGET_DIR:-/var/tmp/dwell-phase0-target}/release
 "$BIN/server" >>/tmp/dwell-server.log 2>&1 & S=$!; trap 'kill $S $D 2>/dev/null' EXIT TERM; sleep 1
 run="herd$1-$(date +%s)"

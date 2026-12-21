@@ -2,7 +2,7 @@
 # Breaks one part while 200 devices create 1,000 events a second, then compares created and stored events.
 # usage: outages.sh <scenario>...      Every scenario takes about 25 seconds.
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 BIN=${CARGO_TARGET_DIR:-/var/tmp/dwell-phase0-target}/release
 CH() { curl -sf --data-binary "$1" 'http://127.0.0.1:18123/?database=dwell'; }
 start_server() { "$BIN/server" >>/tmp/dwell-server.log 2>&1 & SERVER=$!; }
