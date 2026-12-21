@@ -147,7 +147,7 @@ impl Dwell {
         self.0.tell(move |core| core.use_changed(at, in_use));
     }
 
-    /// For a debug screen. A call from this moment may not show yet.
+    /// For a debug screen. A call from this moment may not show yet, and events of the last run show a moment after the start.
     pub fn status(&self) -> Status { lock(&self.0.shared.status).clone() }
 
     /// Sends now, unless the server asked to wait. Does not wait for it.
