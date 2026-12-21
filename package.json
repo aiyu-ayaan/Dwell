@@ -1,0 +1,15 @@
+{
+  "name": "dwell",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dwell.ts dev",
+    "start": "node scripts/dwell.ts start",
+    "stop": "node scripts/dwell.ts stop",
+    "demo": "node scripts/dwell.ts demo",
+    "test": "node scripts/dwell.ts test"
+  },
+  "packageManager": "pnpm@12.4.2"
+}
