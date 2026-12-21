@@ -1,0 +1,5 @@
+# Added to docker-compose.yml by docker-compose.local.yml. One build, used by all three services.
+services:
+  migrate: { image: "dwell-server:local", build: { context: ., dockerfile: server/Dockerfile } }
+  intake: { image: "dwell-server:local", pull_policy: never }
+  writer: { image: "dwell-server:local", pull_policy: never }
