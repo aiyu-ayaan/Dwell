@@ -49,17 +49,18 @@ pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Jso
 }
 
 #[derive(Deserialize)]
-pub struct NewInvite { email: String, #[serde(flatten)] access: Access }
+pub struct NewInvite { email: String, role: Option<Role>, #[serde(default)] apps: Apps }
 
 pub async fn invite(State(admin): State<Arc<Admin>>, member: Member, Json(form): Json<NewInvite>) -> Result<impl IntoResponse, Error> {
     member.require(Permission::ManageTeam)?;
     let email = form.email.trim();
     if email.len() > 254 || email.split_once('@').is_none_or(|(a, b)| a.is_empty() || b.is_empty() || email.contains(char::is_whitespace)) { return Err(Error::Bad("This is not an email address")) }
-    form.access.check(&admin.pg).await?;
+    let access = Access { role: form.role, apps: form.apps };
+    access.check(&admin.pg).await?;
     let mut tx = admin.pg.begin().await?;
     if member_with(&mut tx, email).await?.is_some() { return Err(Error::Conflict("This person is already in the team")) }
-    let (id, link) = create_invite(&mut tx, &admin.public_url, email, &form.access, None).await?;
-    audit(&mut *tx, member.id, None, "invite.create", json!({ "invite": id, "access": form.access })).await?;
+    let (id, link) = create_invite(&mut tx, &admin.public_url, email, &access, None).await?;
+    audit(&mut *tx, member.id, None, "invite.create", json!({ "invite": id, "access": access })).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(json!({ "id": id, "link": link }))))
 }

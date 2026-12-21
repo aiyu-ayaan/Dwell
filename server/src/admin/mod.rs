@@ -1,7 +1,9 @@
 //! The API behind the admin app, for the company's team.
 #![allow(clippy::type_complexity)] // rows are read as tuples, right beside their SQL
 pub mod access;
+mod apps;
 mod error;
+mod providers;
 mod session;
 mod sign_in;
 mod team;
@@ -18,6 +20,7 @@ pub struct Admin {
     pg: PgPool,
     valkey: ConnectionManager,
     key: secret::Key,
+    http: reqwest::Client,
     /// Scheme, host and port that people type, without a slash at the end.
     public_url: String,
     /// Each password check needs 19 MB, so only a few run at once.
@@ -26,7 +29,7 @@ pub struct Admin {
 
 impl Admin {
     pub fn new(pg: PgPool, key: secret::Key, public_url: &str) -> anyhow::Result<Self> {
-        Ok(Self { pg, valkey: queue::manager()?, key, public_url: public_url.trim_end_matches('/').into(), checking: Semaphore::new(4) })
+        Ok(Self { pg, valkey: queue::manager()?, key, http: providers::client()?, public_url: public_url.trim_end_matches('/').into(), checking: Semaphore::new(4) })
     }
 }
 
@@ -45,11 +48,19 @@ pub fn router(admin: Admin) -> Router {
     let admin = Arc::new(admin);
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
-        .route("/api/sign-in", post(sign_in::with_password))
+        .route("/api/sign-in", get(providers::list).post(sign_in::with_password))
+        .route("/api/sign-in/{id}/start", post(providers::start))
+        .route("/api/sign-in/{id}/callback", get(providers::callback))
         .route("/api/sign-out", post(session::sign_out))
         .route("/api/invites/accept", post(team::accept_with_password))
         .route("/api/me", get(team::me))
         .route("/api/me/password", put(sign_in::change_password))
+        .route("/api/me/providers/{id}", post(providers::connect).delete(providers::disconnect))
+        .route("/api/providers", post(providers::add))
+        .route("/api/providers/{id}", put(providers::change_secret).delete(providers::remove))
+        .route("/api/apps", get(apps::list).post(apps::create))
+        .route("/api/apps/{id}/keys", get(apps::keys).post(apps::add_key))
+        .route("/api/apps/{id}/keys/{key}", delete(apps::revoke_key))
         .route("/api/team", get(team::list))
         .route("/api/team/invites", post(team::invite))
         .route("/api/team/invites/{id}", delete(team::cancel_invite))

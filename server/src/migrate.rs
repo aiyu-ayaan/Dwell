@@ -6,7 +6,7 @@ use sqlx::PgPool;
 const CLICKHOUSE: [(&str, &str); 1] = [("0001_events", include_str!("../migrations/clickhouse/0001_events.sql"))];
 
 pub async fn run(pg: &PgPool, ch: &ClickHouse) -> anyhow::Result<()> {
-    sqlx::migrate!("migrations/postgres").run(pg).await?;
+    postgres(pg).await?;
     ch.query("CREATE TABLE IF NOT EXISTS migrations (name String, at DateTime DEFAULT now()) ENGINE = MergeTree ORDER BY name").await?;
     let done = ch.query("SELECT name FROM migrations").await?;
     for (name, sql) in CLICKHOUSE {
@@ -17,3 +17,5 @@ pub async fn run(pg: &PgPool, ch: &ClickHouse) -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+pub async fn postgres(pg: &PgPool) -> Result<(), sqlx::migrate::MigrateError> { sqlx::migrate!("migrations/postgres").run(pg).await }

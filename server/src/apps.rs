@@ -10,13 +10,18 @@ pub struct AppInfo { pub id: i32, pub time_zone: chrono_tz::Tz, pub detail: Deta
 /// Returns the app's ID and its public key.
 pub async fn create(pg: &PgPool, name: &str, platforms: &[String], time_zone: &str) -> anyhow::Result<(i32, String)> {
     time_zone.parse::<chrono_tz::Tz>().map_err(|_| anyhow::anyhow!("unknown time zone: {time_zone}"))?;
-    let key = format!("app_{}", uuid::Uuid::new_v4().simple());
     let mut tx = pg.begin().await?;
     let id: i32 = sqlx::query_scalar("INSERT INTO app (name, time_zone) VALUES ($1, $2) RETURNING id").bind(name).bind(time_zone).fetch_one(&mut *tx).await?;
     sqlx::query("INSERT INTO app_platform (app_id, platform) SELECT $1, unnest($2::text[])").bind(id).bind(platforms).execute(&mut *tx).await?;
-    sqlx::query("INSERT INTO app_key (key, app_id) VALUES ($1, $2)").bind(&key).bind(id).execute(&mut *tx).await?;
+    let key = add_key(&mut *tx, id).await?.expect("the app was made in this transaction");
     tx.commit().await?;
     Ok((id, key))
+}
+
+/// None: there is no such app.
+pub async fn add_key(db: impl sqlx::PgExecutor<'_>, app: i32) -> sqlx::Result<Option<String>> {
+    let key = format!("app_{}", uuid::Uuid::new_v4().simple());
+    sqlx::query_scalar("INSERT INTO app_key (key, app_id) SELECT $1, id FROM app WHERE id = $2 RETURNING key").bind(key).bind(app).fetch_optional(db).await
 }
 
 /// Every key that is not revoked. The intake keeps them in memory, so it works while PostgreSQL is down.
