@@ -23,8 +23,8 @@ pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Path(app): Pa
             // Most events of an app have the same fields. People are counted once for each such set and then put together, not for each field of each event.
             admin.ch.rows::<Found>(&format!("SELECT field.1 AS key, arraySort(groupUniqArrayArray(100)(names)) AS events, uniqExactMerge(who) AS people, groupUniqArray(field.2) AS kinds
                 FROM (SELECT fields, groupUniqArray(100)(name) AS names, uniqExactState(visitor) AS who FROM (SELECT name, visitor, arrayMap(kv -> (kv.1, transform(substring(kv.2, 1, 1), ['\"', 't', 'f', '{{', '['], ['text', 'switch', 'switch', 'json', 'json'], 'number')),
-                    arrayFilter(kv -> kv.2 != 'null' AND lengthUTF8(kv.1) BETWEEN 1 AND {LONGEST}, JSONExtractKeysAndValuesRaw(props))) AS fields FROM person_events WHERE app = {app} AND day > today() - 90 AND props != '{{}}') GROUP BY fields)
-                ARRAY JOIN fields AS field GROUP BY key ORDER BY people DESC, key LIMIT 200")).await.map_err(Error::from)
+                    arrayFilter(kv -> kv.2 != 'null' AND lengthUTF8(kv.1) BETWEEN 1 AND {LONGEST}, JSONExtractKeysAndValuesRaw(props))) AS fields FROM person_events WHERE app = {app} AND day > today() - 90 AND props != '{{}}' AND {}) GROUP BY fields)
+                ARRAY JOIN fields AS field GROUP BY key ORDER BY people DESC, key LIMIT 200", reports::by_people())).await.map_err(Error::from)
         },
     )?;
     let mut slots: Vec<Option<(String, String, String, String)>> = names.into_iter().map(Some).collect();

@@ -83,7 +83,7 @@ pub async fn show(State(admin): State<Arc<Admin>>, member: Member, Path((app, vi
     let (span, days, events, devices) = tokio::try_join!(
         async { ch.rows::<Span>(&format!("SELECT toUnixTimestamp64Milli(min(corrected)) AS first, toUnixTimestamp64Milli(max(corrected)) AS last FROM events WHERE {who} HAVING count() > 0")).await },
         async { ch.rows::<Day>(&format!("SELECT day, {}, ms / 60000 AS minutes FROM {} ORDER BY day", reports::PART, reports::time(&of_person, false))).await },
-        async { ch.rows::<Event>(&format!("SELECT event_id AS id, name, toUnixTimestamp64Milli(corrected) AS at, day, platform, version, props FROM events WHERE {these} ORDER BY corrected DESC LIMIT 1 BY event_id LIMIT 500")).await },
+        async { ch.rows::<Event>(&format!("SELECT event_id AS id, name, toUnixTimestamp64Milli(corrected) AS at, day, platform, version, props FROM events WHERE {these} AND {} ORDER BY corrected DESC LIMIT 1 BY event_id LIMIT 500", reports::by_people())).await },
         devices(&admin, &who),
     )?;
     let Some(span) = span.first() else { return Err(Error::NotFound) };

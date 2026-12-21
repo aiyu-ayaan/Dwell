@@ -180,6 +180,35 @@ async fn numbers_match_a_hand_count() {
     s.stop().await;
 }
 
+/// A visit as a library sends it. What it sends by itself fills the time, and is nothing that somebody did.
+#[tokio::test]
+async fn what_a_library_sends_by_itself_counts_as_time_only() {
+    let s = Server::start().await;
+    let mut owner = s.owner().await;
+    let id = 1_000_000 + (Uuid::new_v4().as_u128() % 1_000_000_000) as i32;
+    sqlx::query(sqlx::AssertSqlSafe(format!("ALTER TABLE app ALTER id RESTART WITH {id}"))).execute(&s.pg).await.unwrap();
+    owner.json(Method::POST, "/api/apps", json!({ "name": "A", "platforms": ["desktop"] })).await;
+    let (ch, who, visit, end) = (ClickHouse::from_env(), Uuid::new_v4(), Uuid::new_v4(), chrono::Utc::now());
+    let event = |second: i64, name: &str, props: Value| { let at = (end - chrono::TimeDelta::seconds(620 - second)).format("%F %T%.3f").to_string();
+        json!({ "app": id, "name": name, "ts": at, "corrected": at, "day": end.date_naive(), "event_id": Uuid::new_v4(), "install": who, "visitor": who, "session": visit, "platform": "desktop", "version": "1", "country": "", "region": "", "city": "", "props": props.to_string() }).to_string() };
+    let mut rows = vec![event(0, "app_opened", json!({})), event(240, "app_active", json!({})), event(480, "app_active", json!({})), event(600, "save", json!({ "format": "pdf" })), event(620, "app_closed", json!({})),
+        event(620, "events_dropped", json!({ "full": 3, "refused": 1, "invalid": 0 }))];
+    rows.push(rows[5].clone()); // sent twice
+    ch.insert_events(rows.join("\n")).await.unwrap();
+
+    let sum = owner.get("/api/reports?days=7").await;
+    assert_eq!((&sum["all"]["sum"]["people"], &sum["all"]["sum"]["visits"], &sum["all"]["sum"]["time"]), (&json!(1.0), &json!(1.0), &json!(620.0)));
+    let names = |list: &Value| { let mut n: Vec<_> = list.as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap().to_owned()).collect(); n.sort(); n };
+    let usage = owner.get("/api/reports/usage?days=7").await;
+    assert_eq!((names(&usage["actions"]), &usage["lost"]), (vec!["app_opened".into(), "save".into()], &json!(4)));
+    let person = owner.get(&format!("/api/apps/{id}/people/{who}?days=7")).await;
+    for list in [&sum["recent"], &owner.get("/api/reports/devices?days=7").await["actions"], &person["events"]] { assert_eq!(names(list), ["app_opened", "save"]); }
+    let fields = owner.get(&format!("/api/apps/{id}/fields")).await;
+    assert_eq!(fields.as_array().unwrap().iter().map(|f| f["key"].as_str().unwrap()).collect::<Vec<_>>(), ["format"]);
+    assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{id}"), json!({ "confirm": "A" })).await, 204);
+    s.stop().await;
+}
+
 /// The table of visits puts rows together later. Until then a visit can be in two rows, and its time must be the same.
 #[tokio::test]
 async fn time_counts_a_visit_in_halves_once_and_two_devices_at_once_once() {

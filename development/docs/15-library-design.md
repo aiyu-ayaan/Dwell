@@ -155,7 +155,8 @@ What the app can choose:
 | Versions | `version`, as it was when the event happened |
 | Platforms | `platform` of the batch |
 | Signed-in share, one person on several devices | `identify` |
-| What people do | `track`. The library's own events are not something people did, so reports leave them out of this list |
+| What people do | `track`, and `app_opened`. `app_active`, `app_closed` and `events_dropped` are not something people did, so lists of what people do leave them out |
+| Lost events | `events_dropped`. Reports say how many events devices had to throw away |
 
 - `app_opened` is recorded before the first `track` of a session, also when the app calls `track` straight after the start.
 - Time in the background is not usage: no event is sent by the library itself after `app_closed` until the app returns. An app that calls `track` in the background is still recorded.
