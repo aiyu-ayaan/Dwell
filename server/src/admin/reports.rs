@@ -146,6 +146,33 @@ pub async fn usage(State(admin): State<Arc<Admin>>, member: Member, Query(range)
         "normal_day": daily.first().map_or(0, |d| d.people) as f64 / *days as f64, "actions": actions, "versions": versions, "weeks": weeks, "life": life.first() })))
 }
 
+#[derive(Deserialize)]
+pub struct One { name: String }
+#[derive(Deserialize)] struct Done { platform: String, people: u64, times: u64, people_before: u64, times_before: u64 }
+#[derive(Deserialize)] struct DoneOn { platform: String, day: NaiveDate, people: u64, times: u64 }
+
+/// One thing people do in one app: how many people, how often, on which devices, and day by day.
+pub async fn event(State(admin): State<Arc<Admin>>, member: Member, Query(range): Query<Range>, Query(One { name }): Query<One>) -> Result<Json<Value>, Error> {
+    if range.app.is_none() || name.is_empty() || name.chars().count() > 100 { return Err(Error::Bad("Choose an app and what people did")) }
+    let s = scope(&admin, &member, &range).await?.ok_or(Error::NotFound)?;
+    let (this, Scope { first, before, today, all, .. }, ch, values) = (s.this(), &s, &admin.ch, [("param_name", name.as_str())]);
+    let (sums, daily, everyone) = tokio::try_join!(
+        async { ch.rows_with::<Done>(&format!("SELECT platform, uniqExactIf(visitor, day >= '{first}') AS people, uniqExactIf(event_id, day >= '{first}') AS times, uniqExactIf(visitor, day < '{first}') AS people_before, uniqExactIf(event_id, day < '{first}') AS times_before
+            FROM events WHERE {all} AND day BETWEEN '{before}' AND '{today}' AND name = {{name:String}} GROUP BY GROUPING SETS ((), (platform))"), &values).await },
+        async { ch.rows_with::<DoneOn>(&format!("SELECT platform, day, uniqExact(visitor) AS people, uniqExact(event_id) AS times FROM events WHERE {this} AND name = {{name:String}} GROUP BY GROUPING SETS ((day), (day, platform))"), &values).await },
+        async { ch.rows::<People>(&format!("SELECT uniqExact(visitor) AS people FROM activity WHERE {this}")).await },
+    )?;
+    let days: Vec<NaiveDate> = first.iter_days().take_while(|d| d <= today).collect();
+    let part = |platform: &str| {
+        let sum = sums.iter().find(|x| x.platform == platform);
+        let line = |of: fn(&DoneOn) -> u64| days.iter().map(|d| daily.iter().find(|x| x.platform == platform && x.day == *d).map_or(0, of)).collect::<Vec<_>>();
+        json!({ "platform": platform, "people": sum.map_or(0, |x| x.people), "times": sum.map_or(0, |x| x.times), "before": { "people": sum.map_or(0, |x| x.people_before), "times": sum.map_or(0, |x| x.times_before) },
+            "days": { "people": line(|x| x.people), "times": line(|x| x.times) } })
+    };
+    let on: Vec<_> = ["web", "desktop", "android"].into_iter().filter(|p| sums.iter().any(|x| x.platform == *p && x.people > 0)).map(part).collect();
+    Ok(Json(json!({ "days": days, "everyone": everyone.first().map_or(0, |p| p.people), "all": part(""), "platforms": on })))
+}
+
 /// In percent. None: nobody could have come back yet.
 fn shares(could: &[u64; 3], did: &[u64; 3]) -> [Option<f64>; 3] { [0, 1, 2].map(|i| (could[i] > 0).then(|| (100.0 * did[i] as f64 / could[i] as f64).round())) }
 

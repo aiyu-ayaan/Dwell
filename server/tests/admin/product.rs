@@ -69,14 +69,15 @@ async fn numbers_match_a_hand_count() {
         json!({ "app": id, "name": name, "ts": at, "corrected": at, "day": day(ago).date_naive(), "event_id": Uuid::new_v4(),
         "install": who, "visitor": who, "session": Uuid::from_u128(visit), "platform": platform, "version": version, "country": country, "region": "", "city": "", "props": "{}" }).to_string() };
     let event = |who, ago, visit, name, platform, version, country| early(who, ago, 0, visit, name, platform, version, country);
+    // Yesterday's are a minute younger than a day. On the exact edge they would be recent or not by chance.
     let mut rows = vec![
         event(anna, 0, 1, "open", "web", "2", "DE"), event(anna, 0, 1, "save", "web", "2", "DE"), event(anna, 3, 2, "open", "web", "1", "DE"), event(anna, 4, 3, "open", "web", "1", "FR"), event(anna, 9, 4, "open", "web", "1", "DE"),
         event(ben, 2, 5, "open", "android", "7", ""), early(ben, 2, 90, 5, "save", "android", "7", ""), early(ben, 2, 1200, 5, "save", "android", "7", ""), // 90 seconds, and a break that does not count
-        event(cleo, 8, 6, "open", "web", "1", "FR"), event(cleo, 1, 7, "open", "web", "2", "FR")]; // back after exactly 7 days
+        event(cleo, 8, 6, "open", "web", "1", "FR"), early(cleo, 1, -60, 7, "open", "web", "2", "FR")]; // back after exactly 7 days
     rows.push(rows[0].clone()); // sent twice
     ch.insert_events(rows.join("\n")).await.unwrap();
     // Nine more people from one country: with nobody else there, too few to name it.
-    ch.insert_events((0..9).map(|i| event(Uuid::new_v4(), 1, 100 + i, "open", "web", "2", "PT")).collect::<Vec<_>>().join("\n")).await.unwrap();
+    ch.insert_events((0..9).map(|i| early(Uuid::new_v4(), 1, -60, 100 + i, "open", "web", "2", "PT")).collect::<Vec<_>>().join("\n")).await.unwrap();
 
     let o = owner.get("/api/reports?days=7").await;
     assert_eq!(o["all"]["sum"], json!({ "people": 12.0, "fresh": 10.0, "visits": 14.0, "time": 0.0, "most_time": 0.0, "back": [0.0, 50.0, null], "before": { "people": 2.0, "fresh": 2.0, "visits": 2.0, "time": 0.0 } }));
@@ -202,6 +203,15 @@ async fn fields_are_found_described_and_counted() {
     assert_eq!(owner.get(&field("format&event=import")).await["times"], 1);
     assert_eq!(owner.get(&field("pages&platform=android")).await["numbers"]["average"], 12.5);
     for nobody in ["missing", "x%27)%20OR%201=1%20--", "format&event=%27%20OR%201"] { assert_eq!(owner.get(&field(nobody)).await, json!({ "people": 0, "times": 0, "different": 0, "numbers": null, "values": [] }), "{nobody}"); }
+
+    // The same rows as one event: the copy counts once, and the days end today.
+    let export = owner.get(&format!("/api/reports/event?app={id}&days=7&name=export")).await;
+    assert_eq!((&export["everyone"], &export["all"]["people"], &export["all"]["times"], &export["all"]["before"]), (&json!(2), &json!(2), &json!(3), &json!({ "people": 0, "times": 0 })));
+    assert_eq!((&export["days"][6], &export["all"]["days"]["times"]), (&json!(today), &json!([0, 0, 0, 0, 0, 0, 3])));
+    let on: Vec<_> = export["platforms"].as_array().unwrap().iter().map(|p| (p["platform"].as_str().unwrap(), p["people"].as_u64().unwrap(), p["times"].as_u64().unwrap())).collect();
+    assert_eq!(on, [("web", 1, 2), ("android", 1, 1)]);
+    assert_eq!(owner.get(&format!("/api/reports/event?app={id}&days=7&name=x%27%20OR%201=1")).await["all"]["times"], 0);
+    assert_eq!(owner.status(Method::GET, "/api/reports/event?name=export", Value::Null).await, 400, "one app at a time");
 
     for bad in [json!({ "name": " " }), json!({ "name": "a".repeat(101) }), json!({ "name": "A", "unit": "u".repeat(21) }), json!({ "name": "a\0" })] { assert_eq!(owner.status(Method::PUT, &format!("{all}/pages"), bad.clone()).await, 400, "{bad}"); }
     assert_eq!(owner.status(Method::PUT, &format!("{all}/pages"), json!({ "name": "Pages", "unit": "pages" })).await, 204);

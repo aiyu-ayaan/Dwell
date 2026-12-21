@@ -48,6 +48,7 @@ async fn every_route_with_every_role() {
         (get.clone(), format!("/api/reports?app={two}"), none.clone(), [401, 404, 200, 200, 200]),
         (get.clone(), "/api/reports/usage".into(), none.clone(), [401, 200, 200, 200, 200]),
         (get.clone(), format!("/api/reports/usage?app={two}"), none.clone(), [401, 404, 200, 200, 200]),
+        (get.clone(), format!("/api/reports/event?app={two}&name=open"), none.clone(), [401, 404, 200, 200, 200]),
         (get.clone(), format!("/api/reports/funnel?app={two}&hours=1&steps=%5B%22a%22,%22b%22%5D"), none.clone(), [401, 404, 200, 200, 200]),
         (get.clone(), format!("/api/reports/devices?app={two}"), none.clone(), [401, 404, 200, 200, 200]),
         (get.clone(), format!("/api/reports/places?app={two}"), none.clone(), [401, 404, 200, 200, 200]),

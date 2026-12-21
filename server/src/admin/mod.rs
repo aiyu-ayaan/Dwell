@@ -83,6 +83,7 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/apps/{id}/feedback/{item}", put(feedback::mark).delete(feedback::remove))
         .route("/api/reports", get(reports::overview))
         .route("/api/reports/usage", get(reports::usage))
+        .route("/api/reports/event", get(reports::event))
         .route("/api/reports/funnel", get(reports::funnel))
         .route("/api/reports/devices", get(reports::devices))
         .route("/api/reports/places", get(reports::places))
