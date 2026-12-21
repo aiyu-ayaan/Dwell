@@ -6,3 +6,4 @@ pub mod location;
 pub mod migrate;
 pub mod queue;
 pub mod settings;
+pub mod writer;
