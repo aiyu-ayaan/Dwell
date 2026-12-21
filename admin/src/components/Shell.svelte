@@ -12,7 +12,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import { api, Failed, message, type App, type Me, type Platform } from '../lib/api';
   import { live } from '../lib/live.svelte';
   import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
@@ -24,6 +24,7 @@
   /** `filters`: this page is about days and devices. `crumbs` stand before the title. */
   let { page, title, lead = '', filters = false, crumbs = [], children, actions }: { page: string; title: string; lead?: string; filters?: boolean; crumbs?: { name: string; href: string }[]; children: Snippet<[Context]>; actions?: Snippet<[Context]> } = $props();
 
+  type PopoverId = 'range' | 'theme';
   const GROUPS: { name: string; links: { id: IconName; name: string; href: string; /** What developers and other products call it. */ dev?: string }[] }[] = [
     { name: 'Understand', links: [{ id: 'overview', name: 'Overview', href: '/' }, { id: 'reports', name: 'Reports', href: '/reports/' }, { id: 'devices', name: 'Devices', href: '/devices/' }, { id: 'places', name: 'Places', href: '/places/' }, { id: 'people', name: 'People', href: '/people/' }] },
     { name: 'Act', links: [{ id: 'controls', name: 'Controls', href: '/controls/', dev: 'Remote config' }, { id: 'feedback', name: 'Feedback', href: '/feedback/' }] },
@@ -31,24 +32,32 @@
   ];
   // What belongs to one app keeps the chosen app in its address, so it can be shared.
   const SCOPED = GROUPS[0].links.concat(GROUPS[1].links).map(l => l.id as string);
+  const RANGES: { days: number; label: string; short: string }[] = [
+    { days: 7, label: 'Last 7 days', short: '7d' },
+    { days: 30, label: 'Last 30 days', short: '30d' },
+    { days: 90, label: 'Last 90 days', short: '90d' },
+  ];
   const THEMES: { value: ThemeChoice; icon: IconName; label: string }[] = [
-    { value: 'system', icon: 'monitor', label: 'Auto' },
+    { value: 'system', icon: 'auto', label: 'Auto' },
     { value: 'light', icon: 'sun', label: 'Light' },
     { value: 'dark', icon: 'moon', label: 'Dark' },
   ];
   let me = $state(kept?.me), apps = $state<App[]>(kept?.apps ?? []), error = $state(''), menu = $state(false), chosen = $state<number>(), days = $state(30), device = $state<Platform>();
+  let openMenu = $state<PopoverId | null>(null);
   let switcher = $state<HTMLDetailsElement>(), account = $state<HTMLDetailsElement>(), opener = $state<HTMLButtonElement>(), closer = $state<HTMLButtonElement>();
+  let rangeWrap = $state<HTMLDivElement>(), rangeBtn = $state<HTMLButtonElement>(), rangeMenu = $state<HTMLDivElement>();
+  let themeWrap = $state<HTMLDivElement>(), themeBtn = $state<HTMLButtonElement>(), themeMenu = $state<HTMLDivElement>();
   const app = $derived(apps.find(a => a.id === chosen)), owner = $derived(me?.member.role === 'owner');
   const news = $derived((app ? [app] : apps).reduce((n, a) => n + a.open_feedback, 0));
   const platforms = $derived(PLATFORMS.filter(p => (app ? [app] : apps).some(a => a.platforms.includes(p))));
   const platform = $derived(device && platforms.includes(device) ? device : undefined);
   const query = $derived(`days=${days}${app ? `&app=${app.id}` : ''}${platform ? `&platform=${platform}` : ''}`);
   const here = $derived(SCOPED.includes(page) ? GROUPS.flatMap(g => g.links).find(l => l.id === page)!.href : '/');
-  const themeOptions = $derived(THEMES.map(t => ({
-    ...t,
-    hint: t.value === 'system' ? `Auto (${theme.resolved === 'dark' ? 'Dark' : 'Light'})` : t.label,
-    ariaLabel: t.value === 'system' ? `Auto (${theme.resolved === 'dark' ? 'Dark' : 'Light'})` : `${t.label} theme`,
-  })));
+  const activeRange = $derived(RANGES.find(r => r.days === days) ?? RANGES[1]);
+  const activeTheme = $derived(THEMES.find(t => t.value === theme.choice) ?? THEMES[0]);
+  const systemLabel = $derived(theme.system === 'dark' ? 'Dark' : 'Light');
+  const activeThemeHint = $derived(theme.choice === 'system' ? `Theme: Auto (${systemLabel})` : `Theme: ${activeTheme.label}`);
+
   function stepGroup(e: KeyboardEvent) {
     const k = e.key;
     if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
@@ -61,16 +70,59 @@
       : k === 'Home' ? 0 : buttons.length - 1;
     buttons[next]?.focus();
   }
-  function stepTheme(e: KeyboardEvent, i: number) {
+  function triggerFor(id: PopoverId) { return id === 'range' ? rangeBtn : themeBtn; }
+  function menuFor(id: PopoverId) { return id === 'range' ? rangeMenu : themeMenu; }
+  function closePopover(restoreFocus = false) {
+    const prev = openMenu;
+    openMenu = null;
+    if (restoreFocus && prev) triggerFor(prev)?.focus();
+  }
+  async function openPopover(id: PopoverId, focusAt?: 'checked' | 'first' | 'last') {
+    openMenu = id;
+    if (!focusAt) return;
+    await tick();
+    const items = Array.from(menuFor(id)?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []);
+    if (!items.length) return;
+    const target = focusAt === 'first' ? items[0]
+      : focusAt === 'last' ? items[items.length - 1]
+      : items.find(el => el.getAttribute('aria-checked') === 'true') ?? items[0];
+    target?.focus();
+  }
+  function togglePopover(id: PopoverId) {
+    if (openMenu === id) closePopover(false);
+    else openPopover(id);
+  }
+  function onTriggerKey(e: KeyboardEvent, id: PopoverId) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); openPopover(id, 'first'); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); openPopover(id, 'last'); }
+    else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (openMenu === id) closePopover(true);
+      else openPopover(id, 'checked');
+    } else if (e.key === 'Escape' && openMenu === id) {
+      e.preventDefault();
+      closePopover(true);
+    }
+  }
+  function onMenuKey(e: KeyboardEvent, i: number, count: number, id: PopoverId) {
     const k = e.key;
-    const next = k === 'ArrowRight' || k === 'ArrowDown' ? (i + 1) % THEMES.length
-      : k === 'ArrowLeft' || k === 'ArrowUp' ? (i - 1 + THEMES.length) % THEMES.length
-      : k === 'Home' ? 0 : k === 'End' ? THEMES.length - 1 : -1;
+    if (k === 'Escape') { e.preventDefault(); closePopover(true); return; }
+    if (k === 'Tab') { closePopover(false); return; }
+    const next = k === 'ArrowDown' ? (i + 1) % count
+      : k === 'ArrowUp' ? (i - 1 + count) % count
+      : k === 'Home' ? 0 : k === 'End' ? count - 1 : -1;
     if (next < 0) return;
     e.preventDefault();
-    setTheme(THEMES[next].value);
-    const radios = (e.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
-    radios?.[next]?.focus();
+    const items = menuFor(id)?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]');
+    items?.[next]?.focus();
+  }
+  function pickRange(d: number) {
+    choose(d, device);
+    closePopover(true);
+  }
+  function pickTheme(choice: ThemeChoice) {
+    setTheme(choice);
+    closePopover(true);
   }
   function to(path: string, id = chosen): string {
     const q = new URLSearchParams();
@@ -105,8 +157,18 @@
 
 <!-- A page kept by the browser would still show everything after signing out. -->
 <svelte:window onpageshow={e => { if (e.persisted) location.reload(); }}
-  onclick={e => { for (const d of [switcher, account]) if (d && !d.contains(e.target as Node)) d.open = false; }}
-  onkeydown={e => { if (e.key !== 'Escape') return; for (const d of [switcher, account]) if (d?.open) { d.open = false; d.querySelector('summary')?.focus(); return; } if (menu) show(false); }} />
+  onclick={e => {
+    const target = e.target as Node;
+    for (const d of [switcher, account]) if (d && !d.contains(target)) d.open = false;
+    if (openMenu === 'range' && rangeWrap && !rangeWrap.contains(target)) closePopover(false);
+    if (openMenu === 'theme' && themeWrap && !themeWrap.contains(target)) closePopover(false);
+  }}
+  onkeydown={e => {
+    if (e.key !== 'Escape') return;
+    if (openMenu) { closePopover(true); return; }
+    for (const d of [switcher, account]) if (d?.open) { d.open = false; d.querySelector('summary')?.focus(); return; }
+    if (menu) show(false);
+  }} />
 
 <a class="skip" href="#main">Skip to content</a>
 <div class="app">
@@ -144,7 +206,7 @@
   <div>
     <header class="bar">
       <div class="bar-context">
-        <button class="button menu" type="button" bind:this={opener} aria-label="Open menu" aria-expanded={menu} aria-controls="side" onclick={() => show(true)}><Icon name="menu" /></button>
+        <button class="bar-icon-btn bar-menu-btn" type="button" bind:this={opener} aria-label="Open menu" aria-expanded={menu} aria-controls="side" onclick={() => show(true)}><Icon name="menu" /></button>
         <nav class="crumb" aria-label="Breadcrumb">
           {#if me}
             <ol>
@@ -155,7 +217,6 @@
           {/if}
         </nav>
         {#if me && live.at}
-          <span class="bar-sep bar-sep-live" aria-hidden="true"></span>
           <span class={['live', live.off && 'off']} role="status" aria-atomic="true">
             {#if live.off}
               <Icon name="warn" /><span>Not live, numbers from <time>{live.at}</time></span>
@@ -167,40 +228,85 @@
       </div>
       <div class="bar-end">
         {#if me && filters}
-          <div class="bar-filters">
-            {#if platforms.length > 1}
-              <div class="pick" role="group" aria-label="Filter by platform">
-                <button type="button" aria-pressed={!platform} onclick={() => choose(days, undefined)} onkeydown={stepGroup}>All</button>
-                {#each platforms as p (p)}
-                  <button type="button" aria-pressed={platform === p} onclick={() => choose(days, p)} onkeydown={stepGroup}><Icon name={p} /><span>{PLATFORM[p]}</span></button>
+          {#if platforms.length > 1}
+            <div class="bar-tabs" role="group" aria-label="Filter by platform">
+              <button type="button" class="bar-tab" data-platform="all" aria-pressed={!platform} onclick={() => choose(days, undefined)} onkeydown={stepGroup}><Icon name="all" /><span>All</span></button>
+              {#each platforms as p (p)}
+                <button type="button" class="bar-tab" data-platform={p} aria-pressed={platform === p} onclick={() => choose(days, p)} onkeydown={stepGroup}><Icon name={p} /><span>{PLATFORM[p]}</span></button>
+              {/each}
+            </div>
+            <span class="bar-sep bar-sep-tabs" aria-hidden="true"></span>
+          {/if}
+          <div class="bar-pop bar-range" bind:this={rangeWrap}>
+            <button
+              type="button"
+              class="bar-trigger"
+              bind:this={rangeBtn}
+              aria-haspopup="menu"
+              aria-expanded={openMenu === 'range'}
+              aria-controls="bar-range-menu"
+              aria-label="Date range: {activeRange.label}"
+              onclick={() => togglePopover('range')}
+              onkeydown={e => onTriggerKey(e, 'range')}
+            >
+              <Icon name="calendar" />
+              <span class="bar-trigger-label">{activeRange.label}</span>
+              <Icon name="down" />
+            </button>
+            {#if openMenu === 'range'}
+              <div class="bar-popover" id="bar-range-menu" role="menu" aria-label="Date range" bind:this={rangeMenu}>
+                {#each RANGES as r, i (r.days)}
+                  <button
+                    type="button"
+                    class="bar-option"
+                    role="menuitemradio"
+                    aria-checked={days === r.days}
+                    onclick={() => pickRange(r.days)}
+                    onkeydown={e => onMenuKey(e, i, RANGES.length, 'range')}
+                  >
+                    <span class="bar-option-main"><span class="bar-option-label">{r.label}</span></span>
+                    <span class="bar-option-tag">{r.short}</span>
+                    <span class="bar-option-check" aria-hidden="true">{#if days === r.days}<Icon name="check" />{/if}</span>
+                  </button>
                 {/each}
               </div>
             {/if}
-            <div class="bar-select">
-              <Icon name="calendar" />
-              <select aria-label="Date range" value={days} onchange={e => choose(Number(e.currentTarget.value), device)}>
-                <option value={7}>Last 7 days</option>
-                <option value={30}>Last 30 days</option>
-                <option value={90}>Last 90 days</option>
-              </select>
-              <Icon name="down" />
-            </div>
           </div>
-          <span class="bar-sep bar-sep-chrome" aria-hidden="true"></span>
         {/if}
-        <div class="theme-pick" role="radiogroup" aria-label="Theme">
-          {#each themeOptions as t, i (t.value)}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={theme.choice === t.value}
-              aria-label={t.ariaLabel}
-              title={t.hint}
-              tabindex={theme.choice === t.value ? 0 : -1}
-              onclick={() => setTheme(t.value)}
-              onkeydown={e => stepTheme(e, i)}
-            ><Icon name={t.icon} /></button>
-          {/each}
+        <div class="bar-pop bar-theme" bind:this={themeWrap}>
+          <button
+            type="button"
+            class="bar-icon-btn"
+            bind:this={themeBtn}
+            aria-haspopup="menu"
+            aria-expanded={openMenu === 'theme'}
+            aria-controls="bar-theme-menu"
+            aria-label={activeThemeHint}
+            title={activeThemeHint}
+            onclick={() => togglePopover('theme')}
+            onkeydown={e => onTriggerKey(e, 'theme')}
+          ><Icon name={activeTheme.icon} /></button>
+          {#if openMenu === 'theme'}
+            <div class="bar-popover bar-popover-theme" id="bar-theme-menu" role="menu" aria-label="Theme" bind:this={themeMenu}>
+              {#each THEMES as t, i (t.value)}
+                <button
+                  type="button"
+                  class="bar-option"
+                  role="menuitemradio"
+                  aria-checked={theme.choice === t.value}
+                  onclick={() => pickTheme(t.value)}
+                  onkeydown={e => onMenuKey(e, i, THEMES.length, 'theme')}
+                >
+                  <Icon name={t.icon} />
+                  <span class="bar-option-main">
+                    <span class="bar-option-label">{t.label}</span>
+                    {#if t.value === 'system'}<span class="bar-option-sub">System · {systemLabel}</span>{/if}
+                  </span>
+                  <span class="bar-option-check" aria-hidden="true">{#if theme.choice === t.value}<Icon name="check" />{/if}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
         </div>
       </div>
     </header>

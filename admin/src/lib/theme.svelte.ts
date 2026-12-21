@@ -15,17 +15,21 @@ function readChoice(): ThemeChoice {
 }
 
 const initialChoice = readChoice();
+const initialSystem: ResolvedTheme = media?.matches ? 'light' : 'dark';
 
-export const theme = $state<{ choice: ThemeChoice; resolved: ResolvedTheme }>({
+export const theme = $state<{ choice: ThemeChoice; resolved: ResolvedTheme; system: ResolvedTheme }>({
   choice: initialChoice,
   resolved: resolveTheme(initialChoice, media?.matches ?? false),
+  system: initialSystem,
 });
 
 /** Applies the chosen (or current) theme to the document root and reactive state. */
 export function applyTheme(choice: ThemeChoice = theme.choice): ResolvedTheme {
-  const resolved = resolveTheme(choice, media?.matches ?? false);
+  const prefersLight = media?.matches ?? false;
+  const resolved = resolveTheme(choice, prefersLight);
   theme.choice = choice;
   theme.resolved = resolved;
+  theme.system = prefersLight ? 'light' : 'dark';
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.theme = resolved;
     document.documentElement.style.colorScheme = resolved;
@@ -54,6 +58,7 @@ export function toggleTheme() {
 if (typeof window !== 'undefined') {
   applyTheme(initialChoice);
   media?.addEventListener('change', () => {
+    theme.system = media.matches ? 'light' : 'dark';
     if (theme.choice === 'system') applyTheme('system');
   });
 }
