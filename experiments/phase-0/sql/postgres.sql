@@ -1,0 +1,8 @@
+CREATE TABLE events (project int NOT NULL, name text NOT NULL, ts timestamptz NOT NULL, event_id uuid NOT NULL, visitor uuid NOT NULL,
+  platform text NOT NULL, version text NOT NULL, country text NOT NULL, session bigint NOT NULL, foreground_ms int NOT NULL, props jsonb NOT NULL
+) PARTITION BY RANGE (ts);
+CREATE UNLOGGED TABLE events_202609 PARTITION OF events FOR VALUES FROM ('2026-09-01+00') TO ('2026-10-01+00');
+CREATE UNLOGGED TABLE events_202610 PARTITION OF events FOR VALUES FROM ('2026-10-01+00') TO ('2026-11-01+00');
+CREATE UNLOGGED TABLE events_202611 PARTITION OF events FOR VALUES FROM ('2026-11-01+00') TO ('2026-12-01+00');
+CREATE UNLOGGED TABLE events_202612 PARTITION OF events FOR VALUES FROM ('2026-12-01+00') TO ('2027-01-01+00');
+CREATE TABLE links (visitor uuid PRIMARY KEY, user_id bigint NOT NULL);

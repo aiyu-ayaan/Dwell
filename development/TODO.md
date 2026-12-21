@@ -1,13 +1,13 @@
 # TODO
 
-Status on 2026-12-21: research and planning. No code is written. Documents: [docs/README.md](docs/README.md).
+Status on 2026-12-21: phase 0. Only experiments are written, no product code. Documents: [docs/README.md](docs/README.md).
 
 This file tracks all work on Dwell. Tick a task when it is done and checked, add new tasks to their phase, and update the status line and "Now" with every change.
 
 ## Now
 
-- **Doing:** nothing. Planning is finished.
-- **Next:** the decisions below, then phase 0.
+- **Doing:** phase 0. Storage and outage tests are done, see [results](docs/09-phase-0-results.md).
+- **Next:** usage time in a Tauri app, one person on three platforms, mockups.
 - **Blocked:** comparing the admin screens waits for "Plan deck".
 
 ## Decisions needed from you
@@ -20,7 +20,7 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 - [x] **Open source.** Yes
 - [x] **Stack.** Rust backend, frontend as in Learn
 - [x] **Portal.** Admin app for the company's team
-- [x] **Databases.** PostgreSQL, ClickHouse and Valkey, to be confirmed in phase 0
+- [x] **Databases.** PostgreSQL, ClickHouse and Valkey, confirmed in phase 0
 - [x] **Offline.** Apps keep data while Dwell is down
 - [x] **Notifications.** FCM on Android, a queue on web and desktop, with tracking
 - [x] **Notification limits.** Set in the admin app. They start as 3 promotions a week, quiet from 21:00 to 9:00, and agreement needed
@@ -55,13 +55,14 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 
 Small throwaway experiments.
 
-- [ ] Storage test from [06-storage.md](docs/06-storage.md): ClickHouse against PostgreSQL alone, 100 million events, writes and reports together
-- [ ] Storage failures: stop each store, count lost and repeated events
+- [x] Storage test from [06-storage.md](docs/06-storage.md): ClickHouse against PostgreSQL alone, 100 million events, writes and reports together
+- [x] Storage failures: stop each store, count lost and repeated events
 - [ ] One person on web, Tauri and Android: link by sign-in, then check the totals by hand
 - [ ] Usage time in a Tauri app: focus, idle, sleep, and closing by force
-- [ ] Offline test: stop the server for a day, compare sent and stored totals
+- [x] Offline test with shortened times: break each part, compare sent and stored totals
+- [ ] Offline test in a real browser with Claude in Chrome, and one full-day outage
 - [ ] Import one week from Search Console and Google Analytics with a service account
-- [ ] Mock up Overview, a user page and Config in Learn's style
+- [ ] Mock up Overview, a user page and Config in Learn's style, with `/ui-ux-pro-max` and `/frontend-design:frontend-design`
 - [ ] Choose chart colours, checked for contrast and colour blindness
 
 **Done when:** the databases are confirmed or changed, and you have approved the mockups.
@@ -81,7 +82,9 @@ Small throwaway experiments.
 - [ ] Active users, usage time, retention, versions, in total and per platform
 - [ ] Shared event list with warnings
 - [ ] User export and delete in the API
-- [ ] Admin app: sign-in, Overview, Analytics
+- [ ] Admin app: sign-in, Overview, Analytics, with the two UI skills
+- [ ] Nightly merge of changed months, daily removal of deleted people, also from the daily table
+- [ ] Limit on active requests
 - [ ] Backup and restore
 - [ ] CI
 

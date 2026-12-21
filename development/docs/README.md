@@ -2,7 +2,7 @@
 
 Dwell is an open-source admin app that a product company hosts itself. It shows how people use the company's web, desktop and Android apps, changes those apps remotely, asks users for feedback, sends them notifications, and imports data from services such as Google Analytics and Search Console.
 
-No code is written yet. Research was done on 2026-12-21.
+No product code is written yet, only phase 0 experiments. Research was done on 2026-12-21.
 
 | Document | Answers |
 | --- | --- |
@@ -14,6 +14,7 @@ No code is written yet. Research was done on 2026-12-21.
 | [06-storage.md](06-storage.md) | Which databases, why, load estimates, path of an event |
 | [07-client-libraries.md](07-client-libraries.md) | How apps use the libraries, and how no data is lost while Dwell is down |
 | [08-notifications.md](08-notifications.md) | Push on Android through FCM, inbox on web and desktop, tracking |
+| [09-phase-0-results.md](09-phase-0-results.md) | What the storage and outage tests proved, with numbers |
 | [../TODO.md](../TODO.md) | Open decisions, phases and tasks |
 
 ## The plan in short
@@ -37,7 +38,7 @@ No code is written yet. Research was done on 2026-12-21.
 | 2026-12-21 | Rust backend; frontend as in Learn |
 | 2026-12-21 | The portal is an admin app for the company, not a page for end users |
 | 2026-12-21 | Integrations with Google Analytics, Search Console and other services with APIs |
-| 2026-12-21 | PostgreSQL, ClickHouse and Valkey. Owner left the choice open; phase 0 must confirm it |
+| 2026-12-21 | PostgreSQL, ClickHouse and Valkey. Owner left the choice open; the phase 0 test confirmed it |
 | 2026-12-21 | Apps keep data while Dwell is down and send it later |
 | 2026-12-21 | Notifications: FCM on Android, a simple queue on web and desktop, with tracking |
 | 2026-12-21 | Notification limits are set in the admin app, for the installation and for each project |

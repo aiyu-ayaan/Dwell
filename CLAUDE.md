@@ -2,7 +2,7 @@
 
 Dwell is an open-source admin app that a product company hosts itself. Its team sees how people use the company's web, desktop and Android apps, changes those apps remotely, collects feedback, sends notifications, and imports data from Google Analytics, Search Console and other services with APIs.
 
-**Status:** planning. No code is written. Do not start development until the owner asks for it.
+**Status:** phase 0, experiments only. Do not start phase 1 until the owner asks for it. `experiments/` is throwaway code, not a base for the product.
 
 ## Track work in TODO.md
 
@@ -27,6 +27,7 @@ Dwell is an open-source admin app that a product company hosts itself. Its team 
 | `development/docs/06-storage.md` | Databases, load, path of an event, deletion |
 | `development/docs/07-client-libraries.md` | Library use, offline queue, retries, outages |
 | `development/docs/08-notifications.md` | FCM, inbox, campaigns, tracking |
+| `development/docs/09-phase-0-results.md` | Measured numbers and corrections to the plan |
 
 When a decision changes, update the document and the "Decided" table in the same change.
 
@@ -34,7 +35,7 @@ When a decision changes, update the document and the "Decided" table in the same
 
 Proposed unless marked as decided.
 
-- **Backend:** Rust (decided). Axum. PostgreSQL with SQLx for settings and people, ClickHouse for events and imported metrics, Valkey for the queue and cache. Phase 0 must confirm the databases.
+- **Backend:** Rust (decided). Axum. PostgreSQL with SQLx for settings and people, ClickHouse for events and imported metrics, Valkey for the queue and cache. Confirmed by the phase 0 test.
 - **Admin app:** the same as `../learn` (decided): Astro, Svelte 5, TypeScript, plain CSS variables, pnpm. The Rust server serves the built files.
 - **SDKs:** Rust, TypeScript and Kotlin, with REST for other platforms (decided).
 - **Planned folders:** `server/`, `sdk/`, `admin/`, `contract/`, `development/`.
@@ -49,6 +50,7 @@ Proposed unless marked as decided.
 - Unique people are counted from people. Never add up daily or platform totals.
 - Apps must start and work when Dwell cannot be reached.
 - A library deletes an event from the device only after a receipt that names its batch. Dropped events are counted and reported.
+- Valkey runs with `appendfsync always`. Numbers of events never come from the daily table, because repeats count twice there.
 - An event's ID and original time never change on a retry.
 - Use Firebase Installation IDs, never FCM registration tokens.
 - Notification limits, quiet hours and the need for agreement are settings in the admin app, never fixed in code or in an SDK. A refusal by the person always wins.
@@ -61,5 +63,7 @@ Proposed unless marked as decided.
 - A survey never leads into a Google Play review.
 - Use the metric definitions in `03-features-and-design.md`. Do not invent others.
 - `sdk/` and `contract/` are MIT, everything else is AGPL-3.0-only. Never copy code from the server or admin app into them. Their dependencies must allow use in closed-source apps.
+- For any UI work, mockups included, load the skills `/ui-ux-pro-max` and `/frontend-design:frontend-design` first. The visual direction in `03-features-and-design.md` wins where they disagree.
+- Debug the admin app, mockups and web library in a real browser with Claude in Chrome (skill `/claude-in-chrome`): console, network requests, and the page at 390 and 1440 pixels.
 - Use pnpm, never npm.
 - State what was not checked. Never invent numbers, sources or test results.

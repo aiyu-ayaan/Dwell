@@ -32,7 +32,7 @@ Dwell is the internal admin app of a product company. One place holds all its pr
 | Retention | Share of a first-open group that returns on day 1, 7 and 30 |
 | Lifecycle | New, returning, back after a break, gone quiet |
 | Adoption | Users per feature and per app version |
-| Funnel | Share of users who complete ordered steps |
+| Funnel | Share of users who complete ordered steps. The time limit counts from the first step to the last |
 
 - A few long sessions distort an average, so the median always stands beside it.
 - A person counts once across platforms only after signing in. Otherwise each install counts. Reports show the signed-in share.
@@ -90,6 +90,13 @@ The look is Learn's, so the two apps read as one family.
 - **Not copied:** course colours and the memory-drawing colours. They have a meaning in Learn that does not exist here.
 - **Different:** tighter spacing and smaller headings, because an admin app shows more at once. Numbers use equal-width digits.
 - **Charts:** need their own small set of colours, checked for contrast and colour blindness. Not chosen yet.
+
+**Skills for UI work.** Every mockup and screen is made with two skills, loaded before the work starts:
+
+- `/ui-ux-pro-max` for layout, accessibility, charts and checks of states and contrast
+- `/frontend-design:frontend-design` for the overall look, so that it does not feel like a template
+
+Both give advice in general terms. This document decides: Learn's colours and type stay, whatever a skill suggests.
 
 Rules kept from Learn: no gradients or glow, no grids of identical cards, no labels in capitals, no motion that nobody started, and never colour as the only signal. Every chart has a table form. WCAG 2.2 AA contrast.
 

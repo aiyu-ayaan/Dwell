@@ -132,7 +132,7 @@ How one person is followed across platforms is in [05-cross-platform.md](05-cros
 - Apps work without Dwell, and keep their events until Dwell confirms them. The rules are in [07-client-libraries.md](07-client-libraries.md).
 - Every event has a unique ID, so sending it twice counts once.
 - Device clocks are often wrong, so events keep the device time and a corrected time.
-- The server accepts events once they are in the queue. A power failure can lose about one second of them. Answers, consent and deletions are saved in PostgreSQL first.
+- The server accepts events once they are in the queue. The queue is saved to disk before Dwell confirms. Answers, consent and deletions are saved in PostgreSQL first.
 - Backups cover PostgreSQL and ClickHouse, and are tested by restoring them.
 
 ## Tests
@@ -145,3 +145,4 @@ How one person is followed across platforms is in [05-cross-platform.md](05-cros
 - **Deletion:** after deleting a user, no table or file holds their data. Backups follow their own expiry.
 - **Imports:** recorded responses, including expired access, quota errors and late corrections.
 - **Admin app:** checked at 390 and 1440 pixels, by keyboard, as in Learn.
+- **In a real browser:** the admin app and web library are debugged with Claude in Chrome: console errors, network requests, stored queue, going offline and back.

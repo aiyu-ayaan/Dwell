@@ -2,7 +2,7 @@
 
 An admin app that a product company hosts itself, to run its web, desktop and Android apps after they are installed.
 
-**Status: planning.** There is no code to run yet.
+**Status: planning.** There is no product code yet, only [experiments](experiments/phase-0).
 
 ## What it will do
 

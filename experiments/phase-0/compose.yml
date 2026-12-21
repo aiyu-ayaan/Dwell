@@ -1,0 +1,28 @@
+# Throwaway databases for phase 0. Local ports only, no passwords that matter.
+name: dwell-phase0
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.12.2-alpine
+    environment: { CLICKHOUSE_SKIP_USER_SETUP: "1", CLICKHOUSE_DB: dwell }
+    ports: ["127.0.0.1:18123:8123"]
+    volumes: ["ch:/var/lib/clickhouse"]
+    ulimits: { nofile: 262144 }
+    mem_limit: ${CH_MEM:-8g}
+  postgres:
+    image: postgres:18-alpine
+    environment: { POSTGRES_PASSWORD: phase0, POSTGRES_DB: dwell }
+    ports: ["127.0.0.1:15432:5432"]
+    volumes: ["pg:/var/lib/postgresql"]
+    shm_size: 2g
+    mem_limit: 8g
+    command: >
+      postgres -c shared_buffers=2GB -c effective_cache_size=6GB -c work_mem=128MB
+      -c maintenance_work_mem=1GB -c max_wal_size=8GB -c wal_compression=on
+      -c max_parallel_workers_per_gather=6 -c max_parallel_workers=8
+      -c random_page_cost=1.1 -c effective_io_concurrency=200 -c jit=off
+  valkey:
+    image: valkey/valkey:9.2.2-alpine
+    ports: ["127.0.0.1:16379:6379"]
+    volumes: ["vk:/data"]
+    command: valkey-server --appendonly yes --appendfsync ${VK_FSYNC:-always}
+volumes: { ch: {}, pg: {}, vk: {} }

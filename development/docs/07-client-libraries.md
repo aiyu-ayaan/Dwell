@@ -79,7 +79,7 @@ track() ─► give it an ID and time ─► save on the device ─► send a ba
 
 **Waiting time** starts at 10 seconds and doubles up to 1 hour, with a random part. It starts again from 10 seconds when the network returns or the app is opened.
 
-**When Dwell comes back,** every device wants to send at once. The random part spreads them out, and the server answers 503 with a waiting time when its queue fills. New events and old events use the same path, so there is no special recovery mode to go wrong.
+**When Dwell comes back,** every device wants to send at once. The random part spreads them out, and the server answers 503 with a waiting time when its queue fills or too many requests are open. In the [phase 0 test](09-phase-0-results.md), 100,000 devices returning within one second were served in 17 s with this limit in the fast saving mode. In the safe mode it took longer than 60 s. New events and old events use the same path, so there is no special recovery mode to go wrong.
 
 ## What is kept, and for how long
 
