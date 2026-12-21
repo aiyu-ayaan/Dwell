@@ -1,6 +1,6 @@
 # TODO
 
-Status on 2026-12-21: phase 1 has started. Some phase 0 checks are still open. Documents: [docs/README.md](docs/README.md).
+Status on 2026-12-22: phase 1 has started. Some phase 0 checks are still open. Documents: [docs/README.md](docs/README.md).
 
 This file tracks all work on Dwell. Tick a task when it is done and checked, add new tasks to their phase, and update the status line and "Now" with every change.
 
@@ -90,6 +90,7 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [x] Team: sign-in, invites, login services, roles, audit log (server)
 - [ ] Try a real client at Google, Microsoft, Slack and GitHub. So far they were tested against a copy
 - [x] Screens for sign-in, invite, team and login services
+- [x] Admin app without purple or template parts, each screen audited in the browser ([13](docs/13-design-system.md#audit-on-2026-12-22))
 - [ ] Second factor for passwords
 - [ ] Publish the server image, which `docker-compose.yml` needs
 - [x] One person on several devices counts once: `POST /v1/identify`, a key for each app, all reports, the page of a person, its export and deletion (server and admin app)

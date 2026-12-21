@@ -115,7 +115,7 @@ The look uses Learn's colours and type, laid out as a dense product dashboard. M
 - **Not copied:** course colours and the memory-drawing colours. They have a meaning in Learn that does not exist here.
 - **Different:** tighter spacing and smaller headings, because an admin app shows more at once. Equal-width digits only in long tables.
 - **Main idea:** three platform lanes, always in the order web, desktop, Android. They show the overlap on Overview, the devices on a person's page, and who gets a value in Config.
-- **Charts, proposed:** web `#338ced`, desktop `#e76624`, Android `#00a888`, everyone in ink. Apps use violet `#9887ef`, amber `#d28e05` and pink `#e24d8b`, always with their first letter. Both sets pass the contrast and red-green checks on the card colour. Blue and green are close for the rare blue-yellow colour blindness, so a platform always has its icon and name too.
+- **Charts, proposed:** web `#338ced`, desktop `#e76624`, Android `#00a888`, everyone in ink. Apps use pale blue `#7cc4d4`, amber `#d28e05` and pink `#e24d8b`, always with their first letter. Both sets pass the contrast and red-green checks on the card colour. Blue and green are close for the rare blue-yellow colour blindness, so a platform always has its icon and name too.
 - **Shares and heat tables** use greys, because each colour already means a platform.
 
 **Skills for UI work.** Every mockup and screen is made with two skills, loaded before the work starts:
@@ -124,6 +124,8 @@ The look uses Learn's colours and type, laid out as a dense product dashboard. M
 - `/frontend-design:frontend-design` for the overall look, so that it does not feel like a template
 
 Both give advice in general terms. This document decides: Learn's colours and type stay, whatever a skill suggests.
+
+**No purple** anywhere, decided by the owner on 2026-12-22. Ink is the accent: the main button, the chosen tab and the chosen menu item.
 
 Rules kept from Learn: no gradients or glow, no grids of identical cards, no labels in capitals, no motion that nobody started, and never colour as the only signal. Every chart has a table form. WCAG 2.2 AA contrast.
 
