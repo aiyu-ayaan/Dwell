@@ -238,7 +238,7 @@ impl Core {
         let new = match answer::config(&a) {
             Do::Done(mut config) => {
                 // Such a value could be read here, but not from the state file, which would then lose everything else in it.
-                config.values.retain(|_, v| !check::deeper(std::iter::once(v), LEVELS));
+                config.values.retain(|_, v| !check::deeper(std::iter::once(&*v), LEVELS));
                 Ok(Saved { values: config.values, etag: a.etag.clone(), at: Some(at.ts) })
             }
             Do::Keep if old.etag.is_some() => Ok(Saved { at: Some(at.ts), ..old.clone() }),
