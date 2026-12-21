@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { change, dayName, keyFor, say, sayRule } from './words.ts';
+import { change, dayName, duration, keyFor, newest, percent, rulesFor, say, sayEvent, sayRule } from './words.ts';
+import { csv } from './csv.ts';
+import { moves, sets } from './paths.ts';
 
 test('a rule in words', () => {
   const all = { platforms: [], from: null, below: null, countries: [], percent: 100, value: true };
@@ -8,10 +10,27 @@ test('a rule in words', () => {
   assert.equal(sayRule({ ...all, platforms: ['web', 'android'], percent: 50 }), 'Web or Android, 50% of people');
   assert.equal(sayRule({ ...all, platforms: ['web'], from: '2.4', below: '3', countries: ['DE'] }), 'Web, versions from 2.4 to before 3, Germany');
 });
+test('copying rules to an app with other devices', () => {
+  const rule = { platforms: [], from: null, below: null, countries: [], percent: 100, value: true }, on = (...platforms: ('web' | 'desktop' | 'android')[]) => ({ ...rule, platforms });
+  assert.deepEqual(rulesFor([rule, on('web'), on('web', 'android')], ['android']), [rule, on('android')]);
+});
 test('names for developers fit the server', () => {
   for (const [name, key] of [['Export to PDF!', 'export_to_pdf'], ['3 Größe', 'gro_e'], ['日本', ''], ['a'.repeat(80), 'a'.repeat(60)]]) assert.equal(keyFor(name), key);
 });
 test('numbers and days', () => {
   assert.equal(change(12, 10), 20); assert.equal(change(5, 0), null);
   assert.equal(dayName('2026-12-21'), 'Mon 21 Dec'); assert.equal(say(false), 'Off'); assert.equal(say(0), '0');
+});
+test('times, names and shares', () => {
+  assert.deepEqual([0, 59, 90, 3600, 4800].map(duration), ['0 sec', '59 sec', '2 min', '1 h', '1 h 20 min']);
+  assert.deepEqual(['document_exported', 'openFile', '日本', '__'].map(sayEvent), ['Document exported', 'Open file', '日本', '__']);
+  assert.equal(newest(['2.9.1', '2.10.0', '2.9']), '2.10.0'); assert.equal(percent(1, 500), 'under 1%'); assert.equal(percent(0, 0), '0%'); assert.equal(say(50, 'MB'), '50 MB');
+});
+test('a sheet never runs a name', () => {
+  assert.equal(csv([['Name', 'People'], ['=HYPERLINK("x")', 3], ['a,b', -2]]), `Name,People\r\n"'=HYPERLINK(""x"")",3\r\n"a,b",-2`);
+});
+test('people who use several', () => {
+  const paths = [{ path: ['web', 'desktop'], people: 3 }, { path: ['desktop', 'web'], people: 2 }, { path: ['web'], people: 9 }, { path: ['web', 'desktop', 'android'], people: 1 }];
+  assert.deepEqual(sets(paths, ['web', 'desktop', 'android']), [{ path: ['web'], people: 9 }, { path: ['web', 'desktop'], people: 5 }, { path: ['web', 'desktop', 'android'], people: 1 }]);
+  assert.deepEqual(moves(paths), [{ path: ['web', 'desktop'], people: 4 }, { path: ['desktop', 'web'], people: 2 }, { path: ['desktop', 'android'], people: 1 }]);
 });

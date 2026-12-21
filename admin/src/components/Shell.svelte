@@ -1,87 +1,127 @@
-<!-- The frame of every page after sign-in: menu, app switcher, account. Pages get what everybody needs through `children`. -->
+<!-- The frame of every page after sign-in: menu, app switcher, account, and the bar with the choices. Pages get what everybody needs through `children`. -->
 <script lang="ts" module>
-  export type Context = { me: Me; apps: App[]; app: App | undefined; owner: boolean; reload: () => Promise<void> };
+  export type Context = {
+    me: Me; apps: App[]; app: App | undefined; owner: boolean; reload: () => Promise<void>;
+    /** What is chosen at the top. `query` is the same for a request, for example "days=30&app=4". */
+    days: number; platform: Platform | undefined; platforms: Platform[]; query: string;
+    /** An address in this app that keeps the choices. */
+    to: (path: string, app?: number) => string;
+  };
 </script>
 
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
-  import { api, Failed, message, type App, type Me } from '../lib/api';
+  import { api, Failed, message, type App, type Me, type Platform } from '../lib/api';
+  import { live } from '../lib/live.svelte';
   import { toast } from '../lib/toast.svelte';
+  import { number, PLATFORM, PLATFORMS } from '../lib/words';
+  import Blank from './Blank.svelte';
   import Icon, { type IconName } from './Icon.svelte';
-  let { page, title, lead = '', children, actions }: { page: string; title: string; lead?: string; children: Snippet<[Context]>; actions?: Snippet<[Context]> } = $props();
+  import Mark from './Mark.svelte';
+  /** `filters`: this page is about days and devices. `crumbs` stand before the title. */
+  let { page, title, lead = '', filters = false, crumbs = [], children, actions }: { page: string; title: string; lead?: string; filters?: boolean; crumbs?: { name: string; href: string }[]; children: Snippet<[Context]>; actions?: Snippet<[Context]> } = $props();
 
-  const GROUPS: { name: string; owner?: boolean; links: { id: IconName; name: string; href: string; owner?: boolean }[] }[] = [
-    { name: 'Understand', links: [{ id: 'overview', name: 'Overview', href: '/' }, { id: 'reports', name: 'Reports', href: '/reports/' }] },
+  const GROUPS: { name: string; links: { id: IconName; name: string; href: string }[] }[] = [
+    { name: 'Understand', links: [{ id: 'overview', name: 'Overview', href: '/' }, { id: 'reports', name: 'Reports', href: '/reports/' }, { id: 'devices', name: 'Devices', href: '/devices/' }, { id: 'places', name: 'Places', href: '/places/' }, { id: 'people', name: 'People', href: '/people/' }] },
     { name: 'Act', links: [{ id: 'controls', name: 'Controls', href: '/controls/' }, { id: 'feedback', name: 'Feedback', href: '/feedback/' }] },
-    { name: 'Set up', links: [{ id: 'apps', name: 'Apps', href: '/apps/' }, { id: 'team', name: 'Team', href: '/team/', owner: true }, { id: 'logins', name: 'Login services', href: '/logins/', owner: true }, { id: 'changes', name: 'Changes', href: '/changes/', owner: true }] },
+    { name: 'Set up', links: [{ id: 'settings', name: 'Settings', href: '/settings/' }] },
   ];
   // What belongs to one app keeps the chosen app in its address, so it can be shared.
-  const SCOPED = ['overview', 'reports', 'controls', 'feedback'];
-  let me = $state<Me>(), apps = $state<App[]>([]), error = $state(''), menu = $state(false), chosen = $state<number>();
-  let switcher = $state<HTMLDetailsElement>(), account = $state<HTMLDetailsElement>();
+  const SCOPED = GROUPS[0].links.concat(GROUPS[1].links).map(l => l.id as string);
+  let me = $state<Me>(), apps = $state<App[]>([]), error = $state(''), menu = $state(false), chosen = $state<number>(), days = $state(30), device = $state<Platform>();
+  let switcher = $state<HTMLDetailsElement>(), account = $state<HTMLDetailsElement>(), opener = $state<HTMLButtonElement>(), closer = $state<HTMLButtonElement>();
   const app = $derived(apps.find(a => a.id === chosen)), owner = $derived(me?.member.role === 'owner');
   const news = $derived((app ? [app] : apps).reduce((n, a) => n + a.open_feedback, 0));
-  const scoped = $derived(SCOPED.includes(page));
-  const to = (href: string, id = chosen) => id === undefined ? href : `${href}?app=${id}`;
+  const platforms = $derived(PLATFORMS.filter(p => (app ? [app] : apps).some(a => a.platforms.includes(p))));
+  const platform = $derived(device && platforms.includes(device) ? device : undefined);
+  const query = $derived(`days=${days}${app ? `&app=${app.id}` : ''}${platform ? `&platform=${platform}` : ''}`);
+  const here = $derived(SCOPED.includes(page) ? GROUPS.flatMap(g => g.links).find(l => l.id === page)!.href : '/');
+  function to(path: string, id = chosen): string {
+    const q = new URLSearchParams();
+    if (id) q.set('app', String(id)); if (days !== 30) q.set('days', String(days)); if (platform) q.set('platform', platform);
+    return q.size ? `${path}${path.includes('?') ? '&' : '?'}${q}` : path;
+  }
+  function choose(d: number, p: Platform | undefined) { days = d; device = p; history.replaceState(null, '', to(location.pathname) + location.hash); }
+  const said = (a: App) => a.people === null ? a.platforms.map(p => PLATFORM[p]).join(', ') : a.connected.length ? `${number(a.people)} ${a.people === 1 ? 'person' : 'people'}` : 'Not connected yet';
 
   async function reload() {
-    try { [me, apps] = await Promise.all([api<Me>('GET', '/me'), api<App[]>('GET', '/apps')]); error = ''; }
-    catch (e) { if (e instanceof Failed && e.status === 401) location.replace('/sign-in/'); else error = message(e); }
+    try {
+      const [who, list] = await Promise.all([api<Me>('GET', '/me'), api<App[]>('GET', '/apps')]);
+      // The apps with the most people get the three colours of the charts.
+      [...list].sort((a, b) => (b.people ?? 0) - (a.people ?? 0) || a.id - b.id).forEach((a, i) => (a.tone = i % 3 + 1));
+      me = who; apps = list; error = '';
+    } catch (e) { if (e instanceof Failed && e.status === 401) location.replace('/sign-in/'); else error = message(e); }
   }
-  async function leave() {
-    try { await api('POST', '/sign-out'); location.replace('/sign-in/'); } catch (e) { error = message(e); }
-  }
-  onMount(() => { const id = new URLSearchParams(location.search).get('app'); if (id) chosen = Number(id); reload(); });
+  async function leave() { try { await api('POST', '/sign-out'); location.replace('/sign-in/'); } catch (e) { error = message(e); } }
+  function show(open: boolean) { menu = open; requestAnimationFrame(() => (open ? closer : opener)?.focus()); }
+  onMount(() => {
+    const q = new URLSearchParams(location.search), d = Number(q.get('days')), p = q.get('platform') as Platform;
+    if (q.get('app')) chosen = Number(q.get('app')); if ([7, 90].includes(d)) days = d; if (PLATFORMS.includes(p)) device = p;
+    reload();
+  });
 </script>
 
 <!-- A page kept by the browser would still show everything after signing out. -->
 <svelte:window onpageshow={e => { if (e.persisted) location.reload(); }}
   onclick={e => { for (const d of [switcher, account]) if (d && !d.contains(e.target as Node)) d.open = false; }}
-  onkeydown={e => { if (e.key !== 'Escape') return; menu = false; for (const d of [switcher, account]) if (d?.open) { d.open = false; d.querySelector('summary')?.focus(); } }} />
+  onkeydown={e => { if (e.key !== 'Escape') return; for (const d of [switcher, account]) if (d?.open) { d.open = false; d.querySelector('summary')?.focus(); return; } if (menu) show(false); }} />
 
 <a class="skip" href="#main">Skip to content</a>
 <div class="app">
-  <aside class="side" class:shown={menu}>
-    <button class="button menu" aria-label="Close menu" onclick={() => (menu = false)}><Icon name="close" /></button>
+  <aside class={['side', menu && 'shown']} id="side">
+    <button class="button menu" bind:this={closer} aria-label="Close menu" onclick={() => show(false)}><Icon name="close" /></button>
     {#if me}
       <details class="switch" bind:this={switcher}>
         <summary aria-label="App: {app?.name ?? 'All apps'}. Change app">
-          <span class="mark" class:all={!app} aria-hidden="true">{#if app}{app.name[0]}{:else}<Icon name="apps" />{/if}</span>
-          <span><strong>{app?.name ?? 'All apps'}</strong><small>{app ? app.platforms.map(p => ({ web: 'Web', desktop: 'Desktop', android: 'Android' })[p]).join(', ') : `${apps.length} ${apps.length === 1 ? 'app' : 'apps'}`}</small></span>
+          {#if app}<Mark {app} />{:else}<span class="mark all" aria-hidden="true"><Icon name="apps" /></span>{/if}
+          <span><strong>{app?.name ?? 'All apps'}</strong><small>{app ? said(app) : `${apps.length} ${apps.length === 1 ? 'app' : 'apps together'}`}</small></span>
           <Icon name="updown" />
         </summary>
         <div class="drop">
-          <ul>
-            <li><a href={scoped ? location.pathname : '/'} aria-current={app ? undefined : 'true'}><span class="mark all" aria-hidden="true"><Icon name="apps" /></span>All apps</a></li>
-            {#each apps as a (a.id)}<li><a href={to(scoped ? location.pathname : '/', a.id)} aria-current={a === app ? 'true' : undefined}><span class="mark" aria-hidden="true">{a.name[0]}</span>{a.name}</a></li>{/each}
-          </ul>
-          {#if owner}<a class="add" href="/apps/#new"><Icon name="plus" />Add app</a>{/if}
+          <ul><li><a href={here} aria-current={app ? undefined : 'true'}><span class="mark all" aria-hidden="true"><Icon name="apps" /></span><span><strong>All apps</strong><small>Next to each other, and together</small></span>{#if !app}<Icon name="check" />{/if}</a></li></ul>
+          <ul>{#each apps as a (a.id)}<li><a href={to(here, a.id)} aria-current={a === app ? 'true' : undefined}><Mark app={a} /><span><strong>{a.name}</strong><small>{said(a)}</small></span>{#if a === app}<Icon name="check" />{/if}</a></li>{/each}</ul>
+          {#if owner}<a class="add" href="/add/"><Icon name="plus" />Add app</a>{/if}
         </div>
       </details>
       <nav aria-label="Main">
         {#each GROUPS as group (group.name)}
           <h2 id="nav-{group.name}">{group.name}</h2>
           <ul aria-labelledby="nav-{group.name}">
-            {#each group.links.filter(l => owner || !l.owner) as l (l.id)}
-              <li><a href={to(l.href)} aria-current={l.id === page ? 'page' : undefined}><Icon name={l.id} />{l.name}{#if l.id === 'feedback' && news}<span class="count">{news}<span class="sr"> new</span></span>{/if}</a></li>
+            {#each group.links as l (l.id)}
+              <li><a href={SCOPED.includes(l.id) ? to(l.href) : l.href} aria-current={l.id === page ? 'page' : undefined}><Icon name={l.id} />{l.name}{#if l.id === 'feedback' && news}<span class="count">{news}<span class="sr"> new</span></span>{/if}</a></li>
             {/each}
           </ul>
         {/each}
       </nav>
       <details class="me" bind:this={account}>
         <summary aria-label="Your account: {me.member.name}"><span class="face" aria-hidden="true">{me.member.name.slice(0, 1).toUpperCase()}</span><span><strong>{me.member.name}</strong><small>{me.member.email}</small></span><Icon name="updown" /></summary>
-        <div class="drop"><a class="add" href="/account/">Your account</a><button class="add" onclick={leave}>Sign out</button></div>
+        <div class="drop"><a class="add" href="/settings/account/">Your account</a><button class="add" onclick={leave}>Sign out</button></div>
       </details>
     {/if}
   </aside>
-  <main id="main" tabindex="-1">
-    <button class="button menu" aria-label="Open menu" aria-expanded={menu} onclick={() => (menu = true)}><Icon name="menu" />Menu</button>
-    {#if error}<div class="notice bad" role="alert"><p>{error}</p><button class="button" onclick={reload}>Try again</button></div>{/if}
-    {#if me}
-      {@const context = { me, apps, app, owner, reload }}
-      <div class="head"><div><h1>{title}</h1>{#if lead}<p class="soft">{lead}</p>{/if}</div>{@render actions?.(context)}</div>
-      {#key chosen}{@render children(context)}{/key}
-    {:else if !error}<p class="soft" role="status">Loading</p>{/if}
-  </main>
+  <div>
+    <header class="bar">
+      <button class="button menu" bind:this={opener} aria-label="Open menu" aria-expanded={menu} aria-controls="side" onclick={() => show(true)}><Icon name="menu" /></button>
+      <div class="crumb">{#if me}{#if SCOPED.includes(page)}<span>{app?.name ?? 'All apps'}</span><Icon name="next" />{/if}{#each crumbs as c, i (i)}<a href={c.href}>{c.name}</a><Icon name="next" />{/each}<strong>{title}</strong>{/if}</div>
+      <span class="gap"></span>
+      {#if me && live.at}<span class={['live', live.off && 'off']} role="status">{#if live.off}<Icon name="warn" />Not live, numbers from {live.at}{:else}<i></i>Updated {live.at}{/if}</span>{/if}
+      {#if me && filters}
+        {#if platforms.length > 1}<div class="pick" role="group" aria-label="Show only">
+          <button aria-pressed={!platform} onclick={() => choose(days, undefined)}>All</button>
+          {#each platforms as p (p)}<button aria-pressed={platform === p} onclick={() => choose(days, p)}><Icon name={p} />{PLATFORM[p]}</button>{/each}
+        </div>{/if}
+        <select aria-label="Dates" value={days} onchange={e => choose(Number(e.currentTarget.value), device)}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select>
+      {/if}
+    </header>
+    <main id="main" tabindex="-1">
+      {#if error}<div class="notice bad" role="alert"><Icon name="warn" /><p>{error}</p><button class="button" onclick={reload}>Try again</button></div>{/if}
+      {#if me}
+        {@const context = { me, apps, app, owner, reload, days, platform, platforms, query, to }}
+        {#if chosen && !app}<div class="notice"><Icon name="warn" /><p>This app is gone, or you may not see it. These are all your apps.</p></div>{/if}
+        <div class="head"><div><h1>{title}</h1>{#if lead}<p class="soft">{lead}</p>{/if}</div>{@render actions?.(context)}</div>
+        <svelte:boundary>{@render children(context)}{#snippet failed()}<Blank icon="warn" title="This page has a fault" text="Your data is safe. Load the page again, and tell whoever looks after Dwell if it stays like this."><button class="button main" onclick={() => location.reload()}>Load again</button></Blank>{/snippet}</svelte:boundary>
+      {:else if !error}<div class="skeleton" role="status"><span class="sr">Loading</span><i></i><i></i><i></i></div>{/if}
+    </main>
+  </div>
 </div>
 <div class="toast" role="status">{toast.text}</div>

@@ -1,21 +1,40 @@
 export type Role = 'viewer' | 'editor' | 'owner';
 export type Platform = 'web' | 'desktop' | 'android';
 export type Provider = { id: number; kind: string; name: string };
-export type App = { id: number; name: string; platforms: Platform[]; role: Role; open_feedback: number };
+export type Detail = 'off' | 'country' | 'region' | 'city';
+/** `people` is null while ClickHouse is down. `connected` are the platforms that sent something. `tone` is set by Shell: 1 to 3, the colour. */
+export type App = { id: number; name: string; time_zone: string; platforms: Platform[]; role: Role; open_feedback: number; icon: string | null; location_detail: Detail; shares_accounts: boolean; people: number | null; connected: Platform[]; tone: number };
 /** `role` counts for all apps, also later ones. `apps` holds roles for single apps. */
 export type Access = { role: Role | null; apps: Record<string, Role> };
 export type Member = Access & { id: number; name: string; email: string; must_change_password: boolean };
 export type Me = { member: Member; has_password: boolean; providers: number[] };
 export type Rule = { platforms: Platform[]; from: string | null; below: string | null; countries: string[]; percent: number; value: unknown };
-export type Setting = { name: string; value: unknown; rules: Rule[]; off: boolean };
+export type Setting = { name: string; about: string; unit: string; value: unknown; rules: Rule[]; off: boolean };
 export type Kind = 'switch' | 'number' | 'text' | 'json';
 export type Control = Setting & { app: number; key: string; kind: Kind; version: number };
 export type Feedback = { app: number; id: string; kind: 'problem' | 'idea' | 'rating' | 'other'; score: number | null; message: string; platform: Platform; version: string; country: string; at: string };
-export type Report = {
-  people: number; before: number; fresh: number; visits: number; now: number;
-  days: { day: string; people: number; visits: number }[]; platforms: { platform: Platform; people: number }[];
-  actions: { name: string; people: number; times: number }[]; versions: { platform: Platform; version: string; people: number }[];
-  countries: { country: string; people: number }[]; small_countries: number; unknown_countries: number;
+
+export type Metric = 'people' | 'fresh' | 'visits' | 'time';
+/** `back`: percent of new people who returned after 1, 7 and 30 days. null: too early to know. Times are seconds. */
+export type Sum = Record<Metric, number> & { most_time: number; back: (number | null)[]; before: Record<Metric, number> };
+/** App 0 and platform '' mean all of them. */
+export type Part = { app: number; platform: Platform | ''; sum: Sum; days: Record<Metric, number[]> };
+export type Overview = { days: string[]; now: number; recent: { app: number; name: string; platform: Platform; at: number }[]; all: Part; apps: Part[]; platforms: Part[] };
+export type Usage = {
+  first: string; last: string; people: number; app_people: { app: number; people: number }[]; normal_day: number;
+  actions: { app: number; name: string; platforms: Platform[]; people: number; times: number }[]; versions: { app: number; platform: Platform; version: string; people: number }[];
+  weeks: { week: string; people: number; back: (number | null)[] }[]; life: { fresh: number; known: number; back: number; quiet: number };
+};
+/** A path lists what somebody used, in the order of the first time. */
+export type Path = { path: string[]; people: number };
+export type Devices = { people: { app: number; platform: Platform | ''; people: number }[]; platforms: Path[]; apps: Path[]; actions: { app: number; platform: Platform; name: string; people: number }[] };
+export type Places = { small: number; unknown: number; places: { place: string; people: number }[] };
+export type Known = { app: number; visitor: string; platform: Platform; version: string; country: string; days: number; visits: number; last: number };
+export type Person = {
+  first: number; last: number; from: string; to: string; days: { day: string; platform: Platform; minutes: number }[];
+  events: { id: string; name: string; at: number; day: string; platform: Platform; version: string; props: string }[];
+  devices: { install: string; platform: Platform; version: string; country: string; region: string; city: string; first: number; last: number }[];
+  controls: { key: string; name: string; value: unknown }[]; feedback: { id: string; kind: string; score: number | null; message: string; platform: Platform; version: string; at: string }[]; consent: { purpose: string; agreed: boolean; at: string }[];
 };
 
 /** Its message is written for the person and can be shown as it is. */
