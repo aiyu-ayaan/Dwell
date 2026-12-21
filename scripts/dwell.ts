@@ -32,7 +32,7 @@ function read(program: string, args: string[]): string {
 function stop(why: string): never { console.error(`\n${why}`); process.exit(1); }
 const packages = () => { if (!existsSync(`${root}/admin/node_modules`)) run('pnpm', ['install', '--frozen-lockfile'], `${root}/admin`); };
 
-function dev() {
+async function dev() {
   packages();
   run('docker', [...DB, 'up', '-d', '--wait']);
   run('cargo', ['build', '-p', 'dwell-server']);
@@ -48,8 +48,10 @@ function dev() {
   };
   for (const name of ['intake', 'writer', 'admin']) start(name, server, [name]);
   start('admin app', 'pnpm', ['exec', 'astro', 'dev', '--port', '4321'], `${root}/admin`);
-  console.log('\nOpen http://localhost:4321/sign-up/ the first time, and http://localhost:4321 after that. Ctrl+C stops the services.\nAfter a change in Rust, start this again.\n');
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => end(0));
+  // Said last, when it works, so it does not disappear above the messages of the services.
+  while (!await fetch('http://localhost:4321/sign-in/').then(r => r.ok, () => false)) await new Promise(r => setTimeout(r, 300));
+  console.log('\nOpen http://localhost:4321\nCtrl+C stops the services. After a change in Rust, start this again.\n');
 }
 
 function start() {
@@ -84,6 +86,6 @@ function test() {
   run('pnpm', ['build'], `${root}/admin`);
 }
 
-const jobs: Record<string, (arg?: string) => void> = { dev, start, demo, test, stop: () => { run('docker', [...LOCAL, 'down']); run('docker', [...DB, 'down']); } };
+const jobs: Record<string, (arg?: string) => unknown> = { dev, start, demo, test, stop: () => { run('docker', [...LOCAL, 'down']); run('docker', [...DB, 'down']); } };
 const [job, arg] = process.argv.slice(2);
 (jobs[job] ?? (() => stop('Use: pnpm dev, start, stop, demo or test')))(arg);

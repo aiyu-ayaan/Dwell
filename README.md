@@ -100,7 +100,7 @@ pnpm stop
 Starts only PostgreSQL, ClickHouse, and Valkey in Docker (`docker-compose.local.db.yml`), builds and migrates `dwell-server`, runs `intake`, `writer`, and `admin` locally with Cargo, and starts the Astro dev server with hot reload on `http://localhost:4321`:
 
 ```bash
-pnpm dev       # open http://localhost:4321/sign-up/ on first run
+pnpm dev       # open http://localhost:4321, the first person signs up there
 pnpm demo dev  # optional: seed Fieldnote, Scan, and Boards into the local dev databases
 pnpm test      # runs cargo clippy, cargo test --workspace, admin tests, astro check, and admin build
 ```
