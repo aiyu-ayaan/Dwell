@@ -48,8 +48,8 @@ pub async fn change(State(admin): State<Arc<Admin>>, member: Member, Path((app, 
     let kind: Kind = sqlx::query_scalar("SELECT kind FROM control WHERE app_id = $1 AND key = $2").bind(app).bind(&key).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
     form.setting.check(kind, &platforms(&admin, app).await?).map_err(Error::Bad)?;
     let (s, mut tx) = (&form.setting, admin.pg.begin().await?);
-    let changed = sqlx::query("UPDATE control SET name = $4, value = $5, rules = $6, off = $7, about = $8, unit = $9, version = version + 1 WHERE app_id = $1 AND key = $2 AND version = $3")
-        .bind(app).bind(&key).bind(form.version).bind(&s.name).bind(&s.value).bind(Column(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).execute(&mut *tx).await?;
+    let changed = sqlx::query("UPDATE control SET name = $4, value = $5, rules = $6, off = $7, about = $8, unit = $9, share_group = $10, version = version + 1 WHERE app_id = $1 AND key = $2 AND version = $3")
+        .bind(app).bind(&key).bind(form.version).bind(&s.name).bind(&s.value).bind(Column(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).bind(&s.share_group).execute(&mut *tx).await?;
     if changed.rows_affected() == 0 { return Err(Error::Conflict("Somebody else changed this control. Reload the page to see it")) }
     remember(&mut tx, app, &key, member.id, s).await?;
     audit(&mut *tx, member.id, Some(app), "control.change", json!({ "key": key })).await?;
@@ -67,16 +67,18 @@ pub async fn remove(State(admin): State<Arc<Admin>>, member: Member, Path((app, 
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)] struct Group { platform: String, version: String, country: String, place: u8, people: u64 }
+#[derive(Deserialize)] struct Group { platform: String, version: String, country: String, place: u32, people: u64 }
 
 /// How many devices of the last 30 days would get which value from this setting. Nothing is saved.
 pub async fn preview(State(admin): State<Arc<Admin>>, member: Member, Path((app, key)): Path<(i32, String)>, Json(setting): Json<Setting>) -> Result<Json<Value>, Error> {
     member.require_in(Permission::ReadApp, app)?;
     let kind: Kind = sqlx::query_scalar("SELECT kind FROM control WHERE app_id = $1 AND key = $2").bind(app).bind(&key).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
     setting.check(kind, &platforms(&admin, app).await?).map_err(Error::Bad)?;
-    // The same order as place_in() in controls.rs, a test compares them.
-    let groups: Vec<Group> = admin.ch.rows_with(&format!("SELECT p AS platform, version, country, toUInt8(reinterpretAsUInt32(reverse(substring(SHA256(concat(unhex(replaceAll(toString(install), '-', '')), {{key:String}})), 1, 4))) % 100) AS place, count() AS people
-        FROM (SELECT install, argMax(platform, corrected) AS p, argMax(version, corrected) AS version, argMax(country, corrected) AS country FROM events WHERE app = {app} AND day > today() - 30 GROUP BY install) GROUP BY p, version, country, place"), &[("param_key", &key)]).await?;
+    // The same order as place_in() in controls.rs, a test compares them. Everybody between two shares gets the same, so they are counted together.
+    let edges = std::iter::once(0).chain(setting.rules.iter().map(|r| r.places())).map(|n| n.to_string()).collect::<Vec<_>>().join(",");
+    let groups: Vec<Group> = admin.ch.rows_with(&format!("SELECT p AS platform, version, country, toUInt32(arrayMax(arrayFilter(e -> n % 100 * 10000 + intDiv(n, 100) % 10000 >= e, [{edges}]))) AS place, count() AS people
+        FROM (SELECT install, reinterpretAsUInt32(reverse(substring(SHA256(concat(unhex(replaceAll(toString(install), '-', '')), {{key:String}})), 1, 4))) AS n,
+            argMax(platform, corrected) AS p, argMax(version, corrected) AS version, argMax(country, corrected) AS country FROM events WHERE app = {app} AND day > today() - 30 GROUP BY install) GROUP BY p, version, country, place"), &[("param_key", setting.picks_by(&key))]).await?;
     let mut sums: Vec<(String, Value, u64)> = vec![];
     for g in groups {
         let platform = match g.platform.as_str() { "web" => Platform::Web, "desktop" => Platform::Desktop, _ => Platform::Android };

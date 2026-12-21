@@ -45,8 +45,8 @@ pub struct Rule {
     pub ends: Option<DateTime<Utc>>,
     #[serde(default)]
     pub details: Vec<Detail>,
-    /// Share of the people for whom the rest fits.
-    pub percent: u8,
+    /// Share of the people for whom the rest fits, with up to 4 decimals.
+    pub percent: f64,
     pub value: Value,
 }
 
@@ -81,6 +81,9 @@ pub struct Setting {
     pub rules: Vec<Rule>,
     #[serde(default)]
     pub off: bool,
+    /// Controls with the same word give their shares to the same people. Empty: this control picks its own.
+    #[serde(default)]
+    pub share_group: String,
 }
 
 #[derive(Serialize, FromRow)]
@@ -106,17 +109,19 @@ impl<'a> Who<'a> {
 }
 
 impl Setting {
-    pub fn value_for(&self, key: &str, who: &Who, install: uuid::Uuid) -> Value { self.value_at(who, place_in(key, install)) }
+    pub fn value_for(&self, key: &str, who: &Who, install: uuid::Uuid) -> Value { self.value_at(who, place_in(self.picks_by(key), install)) }
+
+    pub fn picks_by<'a>(&'a self, key: &'a str) -> &'a str { if self.share_group.is_empty() { key } else { &self.share_group } }
 
     /// `place` is where an install stands in the order of place_in().
-    pub fn value_at(&self, who: &Who, place: u8) -> Value {
+    pub fn value_at(&self, who: &Who, place: u32) -> Value {
         if self.off { return Value::Bool(false) }
         self.rules.iter().find(|r| r.fits(who, place)).map_or(&self.value, |r| &r.value).clone()
     }
 }
 
 impl Rule {
-    fn fits(&self, who: &Who, place: u8) -> bool {
+    fn fits(&self, who: &Who, place: u32) -> bool {
         let between = |version: &str, from: &Option<String>, below: &Option<String>| {
             from.as_deref().is_none_or(|v| compare(version, v).is_some_and(Ordering::is_ge)) && below.as_deref().is_none_or(|v| compare(version, v).is_some_and(Ordering::is_lt))
         };
@@ -129,8 +134,13 @@ impl Rule {
             && self.starts.is_none_or(|t| who.now >= t)
             && self.ends.is_none_or(|t| who.now < t)
             && self.details.iter().all(|d| who.details.and_then(|all| all.get(&d.name)).is_some_and(|v| d.fits(v)))
-            && place < self.percent
+            && place < self.places()
     }
+}
+
+impl Rule {
+    /// How many of the 1,000,000 places the share has.
+    pub fn places(&self) -> u32 { (self.percent * 10_000.0).round() as u32 }
 }
 
 impl Detail {
@@ -152,10 +162,12 @@ fn speaks(device: &str, wanted: &str) -> bool {
     device.strip_prefix(&wanted).is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
 }
 
-/// 0 to 99, always the same for an install and a control. So a higher percentage only adds people and takes nobody out.
-fn place_in(key: &str, install: uuid::Uuid) -> u8 {
+/// 0 to 999,999, always the same for an install and a control. So a higher percentage only adds people and takes nobody out.
+/// The last two digits of the number are the whole percent, as they were before shares had decimals. So nobody moved.
+fn place_in(key: &str, install: uuid::Uuid) -> u32 {
     let hash = Sha256::new().chain_update(install.as_bytes()).chain_update(key).finalize();
-    (u32::from_be_bytes([hash[0], hash[1], hash[2], hash[3]]) % 100) as u8
+    let n = u32::from_be_bytes([hash[0], hash[1], hash[2], hash[3]]);
+    n % 100 * 10_000 + n / 100 % 10_000
 }
 
 /// By numbers: 2.10 is newer than 2.9, and 2.0 is the same as 2. What follows "-" or "+" does not count.
@@ -175,12 +187,14 @@ impl Setting {
         let language = |l: &String| l.len() <= 35 && l.split('-').enumerate().all(|(i, p)| (if i == 0 { 2..=3 } else { 1..=8 }).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()));
         if self.name.trim().is_empty() || self.name.chars().count() > 100 { return Err("The control needs a name of up to 100 characters") }
         if self.about.chars().count() > 300 || self.unit.chars().count() > 20 { return Err("The description can have 300 characters and the unit 20") }
+        if self.share_group.chars().count() > 60 { return Err("The word for the same people can have 60 characters") }
         if self.off && kind != Kind::Switch { return Err("Only an on or off control can be switched off for everyone") }
         if self.rules.len() > 50 { return Err("A control can have up to 50 rules") }
         if serde_json::to_string(self).map_or(true, |s| s.len() > 64 * 1024 || s.contains("\\u0000")) { return Err("This is too long, or it has characters that cannot be saved") }
         if !fits(&self.value) || !self.rules.iter().all(|r| fits(&r.value)) { return Err("A value does not fit this kind of control") }
         for r in &self.rules {
-            if r.percent > 100 { return Err("A share is between 0 and 100 percent") }
+            if !(0.0..=100.0).contains(&r.percent) { return Err("A share is between 0 and 100 percent") }
+            if (r.percent * 10_000.0 - f64::from(r.places())).abs() > 1e-6 { return Err("A share can have up to 4 decimals") }
             if !r.platforms.iter().all(|p| platforms.iter().any(|q| q == p.name())) { return Err("The app does not run on one of these devices") }
             if !version(&r.from) || !version(&r.below) { return Err("Write a version with numbers and dots, for example 2.4.0") }
             // Web 5.1 and Android 2.3 have nothing to do with each other.
@@ -206,14 +220,14 @@ impl Setting {
 /// The controls of these apps, or of all. One that cannot be read, for example after going back to an older Dwell, is left out:
 /// apps then use the value built into them. It must not stop the others.
 pub async fn read(db: impl PgExecutor<'_>, apps: Option<&[i32]>) -> sqlx::Result<Vec<Control>> {
-    let rows = sqlx::query("SELECT app_id, key, kind, version, name, about, unit, value, rules, off FROM control WHERE $1::int[] IS NULL OR app_id = ANY($1) ORDER BY lower(name), app_id").bind(apps).fetch_all(db).await?;
+    let rows = sqlx::query("SELECT app_id, key, kind, version, name, about, unit, value, rules, off, share_group FROM control WHERE $1::int[] IS NULL OR app_id = ANY($1) ORDER BY lower(name), app_id").bind(apps).fetch_all(db).await?;
     Ok(rows.iter().filter_map(|r| Control::from_row(r).inspect_err(|e| eprintln!("a control cannot be read: {e}")).ok()).collect())
 }
 
 /// False if the app already has one with this key.
 pub async fn insert(db: &mut PgConnection, app: i32, key: &str, kind: Kind, s: &Setting) -> sqlx::Result<bool> {
-    let made = sqlx::query("INSERT INTO control (app_id, key, kind, name, value, rules, off, about, unit) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING")
-        .bind(app).bind(key).bind(kind).bind(&s.name).bind(&s.value).bind(Json(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).execute(db).await?;
+    let made = sqlx::query("INSERT INTO control (app_id, key, kind, name, value, rules, off, about, unit, share_group) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING")
+        .bind(app).bind(key).bind(kind).bind(&s.name).bind(&s.value).bind(Json(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).bind(&s.share_group).execute(db).await?;
     Ok(made.rows_affected() > 0)
 }
 
@@ -278,10 +292,24 @@ mod tests {
     #[test]
     fn a_higher_share_only_adds_people() {
         let people: Vec<Uuid> = (0..10_000).map(|_| Uuid::new_v4()).collect();
-        let on = |percent: u8| people.iter().filter(|p| control(json!([{ "percent": percent, "value": true }])).value_for("pdf_export", &who(Platform::Web, "1", ""), **p) == json!(true)).collect::<Vec<_>>();
-        let (none, some, more, every) = (on(0), on(20), on(50), on(100));
+        let on = |percent: f64| people.iter().filter(|p| control(json!([{ "percent": percent, "value": true }])).value_for("pdf_export", &who(Platform::Web, "1", ""), **p) == json!(true)).collect::<Vec<_>>();
+        let (none, some, more, every) = (on(0.0), on(20.0), on(50.0), on(100.0));
         assert!(none.is_empty() && every.len() == people.len() && some.iter().all(|p| more.contains(p)));
         assert!((1_700..2_300).contains(&some.len()) && (4_600..5_400).contains(&more.len()), "{} {}", some.len(), more.len());
+        let (tiny, half) = (on(0.5), on(20.5));
+        assert!((20..90).contains(&tiny.len()) && some.iter().all(|p| half.contains(p)) && half.len() > some.len(), "{} {}", tiny.len(), half.len());
+        // Whole percents pick the same people as before decimals were possible.
+        assert!(people.iter().all(|p| { let h = Sha256::new().chain_update(p.as_bytes()).chain_update("a").finalize(); place_in("a", *p) / 10_000 == u32::from_be_bytes([h[0], h[1], h[2], h[3]]) % 100 }));
+    }
+
+    #[test]
+    fn controls_with_the_same_word_pick_the_same_people() {
+        let (own, shared) = (control(json!([{ "percent": 30, "value": true }])), Setting { share_group: "new_look".into(), ..control(json!([{ "percent": 30, "value": true }])) });
+        let people: Vec<Uuid> = (0..1000).map(|_| Uuid::new_v4()).collect();
+        let who = who(Platform::Web, "1", "");
+        let get = |s: &Setting, key: &str| people.iter().map(|p| s.value_for(key, &who, *p)).collect::<Vec<_>>();
+        assert_eq!(get(&shared, "a"), get(&shared, "b"));
+        assert_ne!(get(&own, "a"), get(&own, "b"));
     }
 
     #[test]
@@ -291,7 +319,7 @@ mod tests {
         assert!(check(Kind::Switch, json!(true), json!({ "platforms": ["web"], "from": "2.0", "percent": 5, "value": false })).is_ok());
         for (kind, value, rule) in [
             (Kind::Switch, json!("yes"), Value::Null), (Kind::Number, json!("5"), Value::Null), (Kind::Text, json!("a\0"), Value::Null), (Kind::Number, json!(5), json!({ "percent": 5, "value": "6" })),
-            (Kind::Switch, json!(true), json!({ "percent": 101, "value": true })), (Kind::Switch, json!(true), json!({ "platforms": ["desktop"], "percent": 1, "value": true })),
+            (Kind::Switch, json!(true), json!({ "percent": 101, "value": true })), (Kind::Switch, json!(true), json!({ "percent": -1, "value": true })), (Kind::Switch, json!(true), json!({ "percent": 0.00001, "value": true })), (Kind::Switch, json!(true), json!({ "platforms": ["desktop"], "percent": 1, "value": true })),
             (Kind::Switch, json!(true), json!({ "from": "2.0", "percent": 1, "value": true })), (Kind::Switch, json!(true), json!({ "platforms": ["web"], "from": "two", "percent": 1, "value": true })),
             (Kind::Switch, json!(true), json!({ "countries": ["de"], "percent": 1, "value": true })),
             (Kind::Switch, json!(true), json!({ "languages": ["german"], "percent": 1, "value": true })), (Kind::Switch, json!(true), json!({ "systems": ["beos"], "percent": 1, "value": true })),

@@ -21,12 +21,12 @@ async fn a_control_keeps_its_history_and_nobody_overwrites_somebody_else() {
     assert_eq!(owner.status(Method::PUT, &one, half).await, 409, "an old version");
     assert_eq!(owner.status(Method::PUT, &one, json!({ "version": 2, "name": "PDF", "value": 5 })).await, 400);
     let seen = &owner.get("/api/controls").await[0];
-    assert_eq!((&seen["version"], &seen["rules"][0]["percent"]), (&json!(2), &json!(50)));
+    assert_eq!((&seen["version"], &seen["rules"][0]["percent"]), (&json!(2), &json!(50.0)));
     let history = owner.get(&format!("{one}/history")).await;
     assert_eq!((history.as_array().unwrap().len(), &history[1]["setting"]["rules"]), (2, &json!([])));
 
     let loaded = dwell_server::controls::load(&s.pg).await.unwrap();
-    assert_eq!(loaded[&(app.as_i64().unwrap() as i32)][0].setting.rules[0].percent, 50, "what apps get");
+    assert_eq!(loaded[&(app.as_i64().unwrap() as i32)][0].setting.rules[0].percent, 50.0, "what apps get");
     // A line from a newer Dwell, seen by an older one.
     assert_eq!(owner.status(Method::POST, &all, new("other")).await, 201);
     sqlx::query("UPDATE control SET rules = '[{\"percent\": 5, \"value\": true, \"moon\": \"full\"}]' WHERE key = 'pdf_export'").execute(&s.pg).await.unwrap();
@@ -133,7 +133,7 @@ async fn numbers_match_a_hand_count() {
 
     // Who gets what: counted in ClickHouse, and compared with what each device is told.
     assert_eq!(owner.status(Method::POST, &format!("/api/apps/{id}/controls"), json!({ "key": "beta", "kind": "switch", "name": "Beta", "value": false })).await, 201);
-    let half = json!({ "name": "Beta", "value": false, "rules": [{ "platforms": ["web"], "percent": 50, "value": true }] });
+    let half = json!({ "name": "Beta", "value": false, "share_group": "new_look", "rules": [{ "platforms": ["web"], "percent": 12.5, "value": true }, { "platforms": ["web"], "percent": 50, "value": true }] });
     let preview = owner.json(Method::POST, &format!("/api/apps/{id}/controls/beta/preview"), half.clone()).await;
     let control: dwell_server::controls::Setting = serde_json::from_value(half).unwrap();
     let installs: Vec<Uuid> = ch.query(&format!("SELECT DISTINCT install FROM events WHERE app = {id} AND platform = 'web' FORMAT TSV")).await.unwrap().lines().map(|l| l.parse().unwrap()).collect();
