@@ -48,7 +48,7 @@ Reports count time between events that are at most 5 minutes apart. Without a si
 
 "In use" is: web, the page is visible and there was input in the last 5 minutes; Android, an activity is started; Rust, what the app says with `set_in_use(bool)`, because a library cannot see windows. A page or activity change within an app is not a new `app_opened`.
 
-- A new page of the same website within 10 seconds adds no `app_opened`.
+- Somebody who was in front less than 10 seconds ago in the same session, for example in another tab or on the page before, adds no `app_opened`.
 - If `track` already started the session, the app coming to the front right after it adds no second `app_opened`.
 - `app_closed` is left out when the session has already ended.
 - `events_dropped` waits until the app is in use again, so that it never makes a visit that did not happen.
