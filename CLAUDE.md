@@ -6,11 +6,12 @@ Dwell is an open-source admin app that a product company hosts itself. Its team 
 
 ## Track work in TODO.md
 
-`development/TODO.md` is the only task list. Read it before starting work.
+`development/TODO.md` is the main task list. Read it before starting work.
 
 - Tick a task only when it is done and checked.
 - Add new tasks to the phase they belong to.
 - Update the status line and the "Now" section with every change.
+- Each phase is also a GitHub issue under the tracking issue #9. When a task is ticked here, tick it there too.
 - Decisions belong to the owner. Do not tick or assume one that is still open.
 
 ## Documents
