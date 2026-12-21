@@ -23,9 +23,9 @@
   /** `filters`: this page is about days and devices. `crumbs` stand before the title. */
   let { page, title, lead = '', filters = false, crumbs = [], children, actions }: { page: string; title: string; lead?: string; filters?: boolean; crumbs?: { name: string; href: string }[]; children: Snippet<[Context]>; actions?: Snippet<[Context]> } = $props();
 
-  const GROUPS: { name: string; links: { id: IconName; name: string; href: string }[] }[] = [
+  const GROUPS: { name: string; links: { id: IconName; name: string; href: string; /** What developers and other products call it. */ dev?: string }[] }[] = [
     { name: 'Understand', links: [{ id: 'overview', name: 'Overview', href: '/' }, { id: 'reports', name: 'Reports', href: '/reports/' }, { id: 'fields', name: 'Custom fields', href: '/fields/' }, { id: 'devices', name: 'Devices', href: '/devices/' }, { id: 'places', name: 'Places', href: '/places/' }, { id: 'people', name: 'People', href: '/people/' }] },
-    { name: 'Act', links: [{ id: 'controls', name: 'Controls', href: '/controls/' }, { id: 'feedback', name: 'Feedback', href: '/feedback/' }] },
+    { name: 'Act', links: [{ id: 'controls', name: 'Controls', href: '/controls/', dev: 'Remote config' }, { id: 'feedback', name: 'Feedback', href: '/feedback/' }] },
     { name: 'Set up', links: [{ id: 'settings', name: 'Settings', href: '/settings/' }] },
   ];
   // What belongs to one app keeps the chosen app in its address, so it can be shared.
@@ -91,7 +91,7 @@
           <h2 id="nav-{group.name}">{group.name}</h2>
           <ul aria-labelledby="nav-{group.name}">
             {#each group.links as l (l.id)}
-              <li><a href={SCOPED.includes(l.id) ? to(l.href) : l.href} aria-current={l.id === page ? 'page' : undefined}><Icon name={l.id} />{l.name}{#if l.id === 'feedback' && news}<span class="count">{news}<span class="sr"> new</span></span>{/if}</a></li>
+              <li><a href={SCOPED.includes(l.id) ? to(l.href) : l.href} aria-current={l.id === page ? 'page' : undefined}><Icon name={l.id} />{l.name}{#if l.dev}<small>{l.dev}</small>{/if}{#if l.id === 'feedback' && news}<span class="count">{news}<span class="sr"> new</span></span>{/if}</a></li>
             {/each}
           </ul>
         {/each}

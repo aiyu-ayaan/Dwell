@@ -13,6 +13,12 @@
   let list = $state<Control[]>(), key = $state(''), error = $state(''), dirty = $state(false);
   let find = $state(''), about = $state(''), unit = $state('');
   let dialog = $state<HTMLDialogElement>(), name = $state(''), kind = $state<Kind>('switch'), value = $state<unknown>(false), problem = $state(''), busy = $state(false);
+  // The uses that most apps have, so nobody starts from an empty form.
+  const READY: { title: string; text: string; kind: Kind; value: unknown; about: string }[] = [
+    { title: 'Maintenance notice', text: 'Tell everyone that you are working on it', kind: 'switch', value: false, about: 'Shows a page that says we are working on it' },
+    { title: 'Announcement', text: 'A line of text inside the app', kind: 'text', value: '', about: 'Shown at the top of the app. Empty hides it' },
+    { title: 'Lowest allowed version', text: 'Ask people with an old one to update', kind: 'text', value: '', about: 'Apps older than this ask for an update, for example 2.4.0. Empty allows all' },
+  ];
   const own = $derived(list?.filter(c => c.app === app?.id) ?? []), open = $derived(own.find(c => c.key === key) ?? own[0]);
   $effect(() => { unsaved.text = dirty ? 'Publish or discard your change first' : ''; return () => { unsaved.text = ''; }; });
   const fits = (key: string, name: string) => `${key} ${name}`.toLowerCase().includes(find.trim().toLowerCase());
@@ -27,7 +33,7 @@
     if (dirty) return note('Publish or discard your change first');
     key = next; history.replaceState(null, '', `?app=${app!.id}&key=${next}`);
   }
-  function start() { name = about = unit = ''; kind = 'switch'; value = false; problem = ''; dialog?.showModal(); }
+  function start(from?: (typeof READY)[number]) { name = from?.title ?? ''; about = from?.about ?? ''; unit = ''; kind = from?.kind ?? 'switch'; value = from ? from.value : false; problem = ''; if (!dialog?.open) dialog?.showModal(); }
   async function create(e: SubmitEvent) {
     e.preventDefault(); busy = true; problem = '';
     const next = keyFor(name);
@@ -46,22 +52,25 @@
   {:else}<section class="blank"><h2>No controls yet</h2><p class="soft">Choose an app at the top left to make its first control.</p></section>{/if}
 {:else if list && app}
   {#if !own.length}
-    <section class="blank"><h2>No controls yet</h2><p class="soft">A control changes something in {app.name} without an update. For example, it can show or hide a button.</p>{#if app.role !== 'viewer'}<button class="button main" onclick={start}>Make the first control</button>{/if}</section>
+    <section class="blank"><h2>No controls yet</h2><p class="soft">A control changes something in {app.name} without an update. For example, it can show or hide a button.</p>{#if app.role !== 'viewer'}<button class="button main" onclick={() => start()}>Make the first control</button>{/if}</section>
+    {#if app.role !== 'viewer'}<section class="card"><header><h2>Or start with one of these</h2></header>{@render ready()}</section>{/if}
   {:else}
     <div class="split">
       <section class="card" aria-label="Controls of {app.name}">
         <label class="sr" for="find">Find a control</label><input type="search" id="find" placeholder="Find a control" bind:value={find} />
         {#if hidden.length === own.length}<p class="soft small">Nothing matches.</p>{/if}
         <ul class="keys">{#each own.filter(c => !hidden.includes(c)) as c (c.key)}<li><button aria-current={c === open ? 'true' : undefined} onclick={() => pick(c.key)}><span>{c.name}</span><small>{brief(c)}</small></button></li>{/each}</ul>
-        {#if app.role !== 'viewer'}<button class="button" onclick={start}><Icon name="plus" />New control</button>{/if}
+        {#if app.role !== 'viewer'}<button class="button" onclick={() => start()}><Icon name="plus" />New control</button>{/if}
       </section>
       {#key open.key + open.version}<ControlEditor control={open} {app} {apps} all={list} bind:dirty saved={load} />{/key}
     </div>
   {/if}
 {/if}
+{#snippet ready()}<div class="choices">{#each READY.filter(r => !own.some(c => c.key === keyFor(r.title))) as r (r.title)}<button type="button" class="choice" onclick={() => start(r)}><span><strong>{r.title}</strong><small>{r.text}</small></span></button>{/each}</div>{/snippet}
 {#if app}
   <dialog bind:this={dialog} aria-labelledby="new-title"><form method="post" onsubmit={create}>
     <h2 id="new-title">New control for {app.name}</h2>
+    {#if own.length && READY.some(r => !own.some(c => c.key === keyFor(r.title)))}<details class="more"><summary>Start with a ready-made one</summary>{@render ready()}</details>{/if}
     <div class="field"><label for="new-name">What does it change?</label><input id="new-name" bind:value={name} required maxlength="100" placeholder="For example: Export to PDF" aria-describedby="new-help" /><small id="new-help">{#if keyFor(name)}Developers call it <code>{keyFor(name)}</code>. {/if}A developer connects it to the app once. After that you change it here.</small></div>
     <div class="field"><label for="new-kind">What do you want to choose?</label><select id="new-kind" bind:value={kind} onchange={() => (value = START[kind])}>{#each Object.entries(KIND) as [id, text] (id)}<option value={id}>{text}</option>{/each}</select></div>
     {#if kind === 'number'}<div class="field"><label for="new-unit">Unit, if there is one</label><input id="new-unit" bind:value={unit} maxlength="20" placeholder="For example: MB" autocomplete="off" /></div>{/if}

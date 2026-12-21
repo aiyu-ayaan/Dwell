@@ -2,7 +2,7 @@
   import { api, message, type App, type Control, type Platform, type Rule, type Setting } from '../lib/api';
   import type { Context } from './Shell.svelte';
   import { number, PLATFORM, rulesFor, say, sayRule, when } from '../lib/words';
-  import { note } from '../lib/toast.svelte';
+  import { copy as clip, note } from '../lib/toast.svelte';
   import ValueInput from './ValueInput.svelte';
   import Confirm from './Confirm.svelte';
   import Icon from './Icon.svelte';
@@ -55,6 +55,13 @@
     try { if (there) await api('PUT', `/apps/${target}/controls/${control.key}`, { version: there.version, ...next }); else await api('POST', `/apps/${target}/controls`, { key: control.key, kind: control.kind, ...next }); copying?.close(); note(`Copied to ${goal!.name}`); await saved(); } catch (e) { problem = message(e); }
     busy = false;
   }
+  // See contract/README.md. The value behind ?? is the one that is built into the app.
+  const code = $derived(`const answer = await fetch('${location.origin}/v1/config', {
+  method: 'POST', headers: { 'x-app-key': KEY, 'content-type': 'application/json' },
+  body: JSON.stringify({ install: INSTALL_ID, platform: '${app.platforms[0]}', version: APP_VERSION }),
+});
+const { values } = await answer.json();
+const ${control.key.replace(/_+(\w?)/g, (_, c: string) => c.toUpperCase())} = values.${control.key} ?? ${JSON.stringify(control.value)};`);
   const remove = () => confirm.show({ title: `Delete “${control.name}”`, type: control.key, text: `This deletes the control from ${app.name}:`, lost: [`${app.name} then uses the value that is built into it, for everyone`, 'The value, the lines for some people and the history are gone', 'Other apps keep their own'], yes: 'Delete this control', act: async () => { await api('DELETE', path); note('Control deleted'); await saved(); } });
 </script>
 
@@ -90,6 +97,7 @@
       <div class="gets">{#each app.platforms as p (p)}<div style:--c="var(--{p})"><Plat on={p} />
         {#if on(p).length}<ul>{#each on(p).slice(0, 5) as g, i (i)}<li><span class="share" aria-hidden="true"><i style:width="{share(g)}%"></i></span><strong>{say(g.value, draft.unit).slice(0, 40)}</strong><span class="soft">{g.people === null ? 'Fewer than 10' : number(g.people)}</span><span class="soft">{g.people === null ? '' : `${Math.round(share(g))}%`}</span></li>{/each}</ul>{:else}<span class="soft">Nobody yet</span>{/if}</div>{/each}</div>
     {:else}<p class="soft">Counting</p>{/if}</section>
+  <section class="card"><details class="more"><summary>For your developer: read this control in the app</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre tabindex="0">{code}</pre><p class="soft small">Keep the last answer on the device, and start without waiting for a new one. A change arrives within about 10 seconds after the app asks. The key is in <a href="/settings/app/?id={app.id}">the settings of {app.name}</a>.</p><button class="button" onclick={() => clip(code)}>Copy the code</button></details></section>
   <section class="card"><header><h2>History</h2></header>
     {#await api<Past[]>('GET', `${path}/history`)}<p class="soft">Loading</p>{:then past}
       <ul class="rows">{#each past as h, i (h.id)}<li class="line"><div><p>{h.setting.off ? 'Off for everyone' : [...h.setting.rules.map(r => `${sayRule(r)}: ${say(r.value, h.setting.unit)}`), `${h.setting.rules.length ? 'everyone else' : 'Everyone'}: ${say(h.setting.value, h.setting.unit)}`].join('. ')}</p><span class="soft small">{h.by ?? 'Somebody who left'}, {when(h.at)}{i ? '' : ', now'}</span></div>{#if i && canChange}<button class="button" disabled={busy || dirty} onclick={() => save(setting(h.setting), 'Back to the older setting')}>Use this again</button>{/if}</li>{/each}</ul>
