@@ -5,14 +5,19 @@
   import { note } from '../lib/toast.svelte';
   import ControlEditor from './ControlEditor.svelte';
   import ValueInput from './ValueInput.svelte';
+  import AppTag from './AppTag.svelte';
   import Icon from './Icon.svelte';
   let { apps, app }: { apps: App[]; app: App | undefined } = $props();
   const START: Record<Kind, unknown> = { switch: false, number: 0, text: '', json: {} };
   let list = $state<Control[]>(), key = $state(''), error = $state(''), dirty = $state(false);
+  let find = $state(''), about = $state(''), unit = $state('');
   let dialog = $state<HTMLDialogElement>(), name = $state(''), kind = $state<Kind>('switch'), value = $state<unknown>(false), problem = $state(''), busy = $state(false);
   const own = $derived(list?.filter(c => c.app === app?.id) ?? []), open = $derived(own.find(c => c.key === key) ?? own[0]);
-  const keys = $derived([...new Map((list ?? []).map(c => [c.key, c.name]))]);
-  const brief = (c: Control) => c.off ? 'Off for everyone' : c.rules.length ? 'Different for some people' : `${say(c.value).slice(0, 40)} for everyone`;
+  const fits = (key: string, name: string) => `${key} ${name}`.toLowerCase().includes(find.trim().toLowerCase());
+  const hidden = $derived(own.filter(c => !fits(c.key, c.name)));
+  // Controls that most apps have come first.
+  const keys = $derived([...new Map((list ?? []).map(c => [c.key, c.name]))].sort((a, b) => (list ?? []).filter(c => c.key === b[0]).length - (list ?? []).filter(c => c.key === a[0]).length));
+  const brief = (c: Control) => c.off ? 'Off for everyone' : c.rules.length ? 'Different for some people' : `${say(c.value, c.unit).slice(0, 40)} for everyone`;
 
   async function load() { try { list = await api<Control[]>('GET', '/controls'); error = ''; } catch (e) { error = message(e); } }
   onMount(() => { key = new URLSearchParams(location.search).get('key') ?? ''; load(); });
@@ -20,11 +25,11 @@
     if (dirty) return note('Publish or discard your change first');
     key = next; history.replaceState(null, '', `?app=${app!.id}&key=${next}`);
   }
-  function start() { name = ''; kind = 'switch'; value = false; problem = ''; dialog?.showModal(); }
+  function start() { name = about = unit = ''; kind = 'switch'; value = false; problem = ''; dialog?.showModal(); }
   async function create(e: SubmitEvent) {
     e.preventDefault(); busy = true; problem = '';
     const next = keyFor(name);
-    try { await api('POST', `/apps/${app!.id}/controls`, { key: next, kind, name, value }); await load(); dialog?.close(); pick(next); note('Control made'); } catch (e) { problem = message(e); }
+    try { await api('POST', `/apps/${app!.id}/controls`, { key: next, kind, name, about, unit: kind === 'number' ? unit : '', value }); await load(); dialog?.close(); pick(next); note('Control made'); } catch (e) { problem = message(e); }
     busy = false;
   }
 </script>
@@ -32,9 +37,10 @@
 {#if error}<div class="notice bad" role="alert"><p>{error} Your apps are fine, they keep what they last received.</p><button class="button" onclick={load}>Try again</button></div>{/if}
 {#if list && !app}
   {#if keys.length}
+    <div class="tools"><label class="sr" for="find">Find a control</label><input type="search" id="find" placeholder="Find a control" bind:value={find} /></div>
     <section class="card"><header><h2>Side by side</h2><p class="soft">Each app has its own controls, so a change in one never reaches another. Select a value to change it.</p></header>
-      <div class="scroll"><table><thead><tr><th>Control</th>{#each apps as a (a.id)}<th>{a.name}</th>{/each}</tr></thead>
-        <tbody>{#each keys as [k, n] (k)}<tr><td>{n}<code class="dev">{k}</code></td>{#each apps as a (a.id)}{@const c = list.find(c => c.app === a.id && c.key === k)}<td>{#if c}<a href="?app={a.id}&key={k}">{brief(c)}</a>{:else}<span class="soft">Not in this app</span>{/if}</td>{/each}</tr>{/each}</tbody></table></div></section>
+      <div class="scroll"><table><thead><tr><th>Control</th>{#each apps as a (a.id)}<th><AppTag app={a} /></th>{/each}</tr></thead>
+        <tbody>{#each keys.filter(([k, n]) => fits(k, n)) as [k, n] (k)}<tr><td>{n}<code class="dev">{k}</code></td>{#each apps as a (a.id)}{@const c = list.find(c => c.app === a.id && c.key === k)}<td>{#if c}<a href="?app={a.id}&key={k}">{brief(c)}</a>{:else}<span class="soft">Not in this app</span>{/if}</td>{/each}</tr>{:else}<tr><td colspan={apps.length + 1} class="soft">Nothing matches.</td></tr>{/each}</tbody></table></div></section>
   {:else}<section class="blank"><h2>No controls yet</h2><p class="soft">Choose an app at the top left to make its first control.</p></section>{/if}
 {:else if list && app}
   {#if !own.length}
@@ -42,10 +48,12 @@
   {:else}
     <div class="split">
       <section class="card" aria-label="Controls of {app.name}">
-        <ul class="keys">{#each own as c (c.key)}<li><button aria-current={c === open ? 'true' : undefined} onclick={() => pick(c.key)}><span>{c.name}</span><small>{brief(c)}</small></button></li>{/each}</ul>
+        <label class="sr" for="find">Find a control</label><input type="search" id="find" placeholder="Find a control" bind:value={find} />
+        {#if hidden.length === own.length}<p class="soft small">Nothing matches.</p>{/if}
+        <ul class="keys">{#each own.filter(c => !hidden.includes(c)) as c (c.key)}<li><button aria-current={c === open ? 'true' : undefined} onclick={() => pick(c.key)}><span>{c.name}</span><small>{brief(c)}</small></button></li>{/each}</ul>
         {#if app.role !== 'viewer'}<button class="button" onclick={start}><Icon name="plus" />New control</button>{/if}
       </section>
-      {#key open.key + open.version}<ControlEditor control={open} {app} bind:dirty saved={load} />{/key}
+      {#key open.key + open.version}<ControlEditor control={open} {app} {apps} all={list} bind:dirty saved={load} />{/key}
     </div>
   {/if}
 {/if}
@@ -54,7 +62,9 @@
     <h2 id="new-title">New control for {app.name}</h2>
     <div class="field"><label for="new-name">What does it change?</label><input id="new-name" bind:value={name} required maxlength="100" placeholder="For example: Export to PDF" aria-describedby="new-help" /><small id="new-help">{#if keyFor(name)}Developers call it <code>{keyFor(name)}</code>. {/if}A developer connects it to the app once. After that you change it here.</small></div>
     <div class="field"><label for="new-kind">What do you want to choose?</label><select id="new-kind" bind:value={kind} onchange={() => (value = START[kind])}>{#each Object.entries(KIND) as [id, text] (id)}<option value={id}>{text}</option>{/each}</select></div>
+    {#if kind === 'number'}<div class="field"><label for="new-unit">Unit, if there is one</label><input id="new-unit" bind:value={unit} maxlength="20" placeholder="For example: MB" autocomplete="off" /></div>{/if}
     <div class="field"><span class="label">What should everyone get at first?</span>{#key kind}<ValueInput {kind} bind:value label="What should everyone get at first?" />{/key}</div>
+    <div class="field"><label for="new-about">A note for your team</label><input id="new-about" bind:value={about} maxlength="300" placeholder="What changes for people?" autocomplete="off" /></div>
     <p class="bad" role="alert" hidden={!problem}>{problem}</p>
     <div class="actions"><button type="button" class="button" onclick={() => dialog?.close()}>Cancel</button><button class="button main" disabled={busy || value === undefined || value === null}>Make control</button></div>
   </form></dialog>

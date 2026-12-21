@@ -3,12 +3,12 @@
   import { country, PLATFORM, when } from '../lib/words';
   import { note } from '../lib/toast.svelte';
   import Confirm from './Confirm.svelte';
+  import AppTag from './AppTag.svelte';
   import Icon from './Icon.svelte';
   let { apps, app, reload }: { apps: App[]; app: App | undefined; reload: () => Promise<void> } = $props();
   const KINDS = { problem: 'Problem', idea: 'Idea', rating: 'Rating', other: 'Other' };
   let done = $state(false), kind = $state(''), list = $state<Feedback[]>(), error = $state(''), confirm: Confirm;
   const shown = $derived(list?.filter(f => !kind || f.kind === kind) ?? []);
-  const nameOf = (id: number) => apps.find(a => a.id === id)?.name ?? '';
   const mayChange = (id: number) => apps.find(a => a.id === id)?.role !== 'viewer';
   const path = (f: Feedback) => `/apps/${f.app}/feedback/${f.id}`;
 
@@ -32,7 +32,7 @@
 {:else if shown.length}
   <ul class="letters">{#each shown as f (f.app + f.id)}
     <li class="card">
-      <div class="meta"><span class="chip">{KINDS[f.kind]}</span>{#if f.score}<strong>{f.score} of 5</strong>{/if}{#if !app}<span>{nameOf(f.app)}</span>{/if}<span class="with"><Icon name={f.platform} />{PLATFORM[f.platform]} {f.version}</span>{#if f.country}<span>{country(f.country)}</span>{/if}<time datetime={f.at}>{when(f.at)}</time></div>
+      <div class="meta"><span class="chip">{KINDS[f.kind]}</span>{#if f.score}<strong>{f.score} of 5</strong>{/if}{#if !app}<AppTag app={apps.find(a => a.id === f.app)} />{/if}<span class="with"><Icon name={f.platform} />{PLATFORM[f.platform]} {f.version}</span>{#if f.country}<span>{country(f.country)}</span>{/if}<time datetime={f.at}>{when(f.at)}</time></div>
       {#if f.message}<p class="letter">{f.message}</p>{/if}
       {#if mayChange(f.app)}<div class="actions"><button class="button" onclick={() => mark(f)}>{done ? 'Move back to new' : 'Mark as done'}</button><button class="button danger" onclick={() => remove(f)}>Delete</button></div>{/if}
     </li>{/each}</ul>
