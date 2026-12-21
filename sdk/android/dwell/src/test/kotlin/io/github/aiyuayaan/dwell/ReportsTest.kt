@@ -1,6 +1,7 @@
 package io.github.aiyuayaan.dwell
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -58,12 +59,60 @@ class ReportsTest {
         assertEquals(0, client.status.waiting)
     }
 
+    /** Milliseconds since the start. */
+    private fun times() = phone.server.batches().flatMap { it.events }.map { "${it.getLong("ts") - START}:${it.getString("name")}" }
+
+    @Test fun every_event_of_a_visit_has_a_time_of_its_own() {
+        val client = phone.client()
+        client.setConsent(true)
+        client.track("a")
+        client.track("b")
+        client.toFront()
+        client.track("c")
+        phone.pass(40 * MINUTE)
+        client.toBack()
+        client.toFront()
+        client.track("d")
+        client.flush()
+        val active = (1..10).map { "${it * 4 * MINUTE + 2}:app_active" }
+        val end = 40 * MINUTE
+        assertEquals(listOf("-1:app_opened", "0:a", "1:b", "2:c") + active.dropLast(1) + listOf("$end:app_closed", "${end + 1}:d"), times())
+        for (batch in phone.server.batches()) for (event in batch.events) assertTrue(batch.json.getLong("sent_at") - event.getLong("ts") >= -3)
+    }
+
+    @Test fun a_clock_that_was_set_back_is_left_as_it_is() {
+        val client = phone.client()
+        client.setConsent(true)
+        client.track("a")
+        phone.pass(5)
+        phone.wall -= 60 * MINUTE
+        client.track("b")
+        client.flush()
+        assertEquals(listOf("-1:app_opened", "0:a", "${5 - 60 * MINUTE}:b"), times())
+    }
+
+    @Test fun back_within_10_seconds_is_not_opening_it_again() {
+        val client = phone.client()
+        client.setConsent(true)
+        client.toFront()
+        phone.pass(1000)
+        client.toBack()
+        phone.pass(9_999)
+        client.toFront()
+        phone.pass(1)
+        client.toBack()
+        phone.pass(10_000)
+        client.toFront()
+        client.flush()
+        assertEquals(listOf("0:app_opened", "1000:app_closed", "11000:app_closed", "21000:app_opened"), times())
+    }
+
     @Test fun a_visit_goes_on_after_a_restart_within_half_an_hour() {
-        phone.client().run { setConsent(true); toFront(); toBack() }
+        phone.client().run { setConsent(true); toFront(); phone.pass(MINUTE); toBack() }
         phone.pass(30 * MINUTE - 1)
-        phone.client().run { toFront(); toBack() }
+        phone.client().run { toFront(); phone.pass(MINUTE); toBack() }
         phone.pass(30 * MINUTE)
-        phone.client().run { toFront(); toBack() }
+        phone.client().run { toFront(); phone.pass(MINUTE); toBack() }
         phone.pass(MINUTE)
         assertEquals(listOf(4, 2), visits().map { it.size })
     }

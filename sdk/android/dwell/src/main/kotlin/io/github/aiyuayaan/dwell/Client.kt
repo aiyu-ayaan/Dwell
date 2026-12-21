@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.io.File
 
 private const val SESSION_ENDS = 30 * 60_000L
+private const val SAME_LOOK = 10_000L
 private const val ACTIVE_EVERY = 4 * 60_000L
 private const val SEND_AFTER = 30_000L
 private const val SEND_AT = 20
@@ -153,6 +154,8 @@ internal class Client(private val env: Env, private val controls: DwellControls)
             asker?.front = true
             pause.endEarly()
             asker?.pause?.endEarly()
+            // Somebody who only looked at a message did not open the app again.
+            if (consent && alive(at) && store["last_run"] == env.run && at.clock - (store["closed"].toLongOrNull() ?: Long.MIN_VALUE / 2) < SAME_LOOK) opened = true
             if (consent && !(opened && alive(at))) record("app_opened", "{}", at)
         }
     }
@@ -160,7 +163,10 @@ internal class Client(private val env: Env, private val controls: DwellControls)
     fun toBack() {
         val at = env.now()
         act {
-            if (consent && alive(at)) record("app_closed", "{}", at)
+            if (consent && alive(at)) {
+                record("app_closed", "{}", at)
+                store.change { store["closed"] = "${at.clock}" }
+            }
             front = false
             asker?.front = false
             left = true
@@ -240,15 +246,16 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         opened = false
     }
 
-    private fun record(name: String, props: String, at: Moment) {
+    private fun record(name: String, props: String, on: Moment) {
         if (!consent) return
-        val fresh = !alive(at)
+        val fresh = !alive(on)
+        val at = if (fresh) on else afterTheLast(on)
         // shortcut: a process that the system starts in the background cannot be told from an opening app before its first activity,
         // so a track there begins its session with app_opened. When reports must tell them apart, wait for the first activity.
         val open = name == OPENED || fresh && (front || !left)
         store.change {
             if (fresh) store["session"] = uuid4()
-            if (open && name != OPENED) insert(OPENED, "{}", at)
+            if (open && name != OPENED) insert(OPENED, "{}", Moment(at.wall - 1, at.clock - 1))
             insert(name, props, at)
             store["last_run"] = env.run
             store["last_clock"] = "${at.clock}"
@@ -258,6 +265,16 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         val now = env.now().clock
         if (sendAt == null && !front) env.work(ExistingWorkPolicy.KEEP, maxOf(SEND_AFTER, pause.left()))
         sendAt = if (store.events >= SEND_AT) now else minOf(sendAt ?: Long.MAX_VALUE, now + SEND_AFTER)
+    }
+
+    /** Reports see no order between two events of the same time. Both clocks move together, so the time of sending stays right. */
+    private fun afterTheLast(at: Moment): Moment {
+        if (store["last_run"] != env.run) return at
+        val clock = store.number("last_clock") + 1 - at.clock
+        // More than a second is a clock that was set back.
+        val wall = (store.number("last_wall") + 1 - at.wall).takeIf { it <= 1000 } ?: 0
+        val more = maxOf(clock, wall, 0)
+        return Moment(at.wall + more, at.clock + more)
     }
 
     private fun insert(name: String, props: String, at: Moment) {
