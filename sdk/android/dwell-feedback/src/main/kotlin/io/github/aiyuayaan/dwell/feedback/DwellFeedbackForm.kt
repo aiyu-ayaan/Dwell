@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -175,7 +176,8 @@ private fun Message(draft: FeedbackDraft, kind: FeedbackKind, missing: Missing?,
         else -> null
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(texts.ask(kind), style = MaterialTheme.typography.titleSmall)
+        // The field has the same name, and a screen reader would say it twice.
+        Text(texts.ask(kind), Modifier.semantics { hideFromAccessibility() }, style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
             value = draft.message,
             onValueChange = onChange,
