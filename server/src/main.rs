@@ -1,9 +1,11 @@
-use dwell_server::{apps, clickhouse::ClickHouse, intake, migrate, settings, writer};
+use dwell_server::{admin, apps, clickhouse::ClickHouse, intake, migrate, settings, writer};
 use sqlx::PgPool;
 
 const HELP: &str = "usage: dwell-server <command>
   migrate                                        create or update the tables
   create-app <name> <web,desktop,android> [zone]  add an app and print its key
+  invite-owner <email>                           print a link for the first owner, or for one who cannot sign in
+  admin                                          service: the API of the admin app
   intake                                         service: take events from apps
   writer                                         service: move events from the queue to ClickHouse";
 
@@ -18,6 +20,8 @@ async fn main() -> anyhow::Result<()> {
             let (id, key) = apps::create(&postgres().await?, name, &platforms, zone.first().unwrap_or(&"UTC")).await?;
             println!("app {id}, key {key}");
         }
+        ["invite-owner", email] => println!("{}", admin::invite_owner(&postgres().await?, &admin::public_url(), email).await?),
+        ["admin"] => admin::run(PgPool::connect_lazy(&settings::database_url())?).await?,
         // Lazy: the intake starts while PostgreSQL is down.
         ["intake"] => intake::run(PgPool::connect_lazy(&settings::database_url())?).await?,
         ["writer"] => writer::run(ClickHouse::from_env()).await?,

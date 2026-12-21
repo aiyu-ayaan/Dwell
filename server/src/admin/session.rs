@@ -1,0 +1,46 @@
+//! Who sends a request. The cookie holds a random token, the database only its hash.
+use super::{Admin, access::{Member, Role}, error::Error};
+use crate::secret;
+use axum::{extract::{FromRequestParts, State}, http::{HeaderMap, StatusCode, header, request::Parts}, response::{AppendHeaders, IntoResponse}};
+use std::sync::Arc;
+
+// "__Host-": the browser takes it only over HTTPS and only from this host.
+const COOKIE: &str = "__Host-dwell";
+const DAYS: i64 = 30;
+
+pub fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';'))
+        .find_map(|pair| pair.trim().split_once('=').filter(|(n, _)| *n == name).map(|(_, v)| v.to_owned()))
+}
+
+/// Lax, so that the way back from another sign-in service works.
+pub fn set_cookie(name: &str, value: &str, seconds: i64) -> String { format!("{name}={value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age={seconds}") }
+
+/// Signs in and returns the cookie for it.
+pub async fn start(db: &mut sqlx::PgConnection, member: i32) -> sqlx::Result<String> {
+    let token = secret::token();
+    sqlx::query("DELETE FROM session WHERE created_at < now() - interval '30 days' OR last_used < now() - interval '7 days'").execute(&mut *db).await?;
+    sqlx::query("INSERT INTO session (token_hash, member_id) VALUES ($1, $2)").bind(secret::hash(&token)).bind(member).execute(db).await?;
+    Ok(set_cookie(COOKIE, &token, DAYS * 86_400))
+}
+
+pub async fn sign_out(State(admin): State<Arc<Admin>>, headers: HeaderMap) -> Result<impl IntoResponse, Error> {
+    if let Some(token) = cookie(&headers, COOKIE) { sqlx::query("DELETE FROM session WHERE token_hash = $1").bind(secret::hash(&token)).execute(&admin.pg).await?; }
+    Ok((StatusCode::NO_CONTENT, AppendHeaders([(header::SET_COOKIE, set_cookie(COOKIE, "", 0))])))
+}
+
+/// Read again for every request, so a lost role or a removed person takes effect at once.
+impl FromRequestParts<Arc<Admin>> for Member {
+    type Rejection = Error;
+
+    async fn from_request_parts(parts: &mut Parts, admin: &Arc<Admin>) -> Result<Self, Error> {
+        let token = secret::hash(&cookie(&parts.headers, COOKIE).ok_or(Error::NotSignedIn)?);
+        let (id, name, email, role, old): (i32, String, String, Option<Role>, bool) = sqlx::query_as(
+            "SELECT m.id, m.name, m.email, m.role, s.last_used < now() - interval '1 hour' FROM session s JOIN team_member m ON m.id = s.member_id
+             WHERE s.token_hash = $1 AND s.created_at > now() - interval '30 days' AND s.last_used > now() - interval '7 days'")
+            .bind(&token).fetch_optional(&admin.pg).await?.ok_or(Error::NotSignedIn)?;
+        if old { sqlx::query("UPDATE session SET last_used = now() WHERE token_hash = $1").bind(&token).execute(&admin.pg).await?; }
+        let apps: Vec<(i32, Role)> = sqlx::query_as("SELECT app_id, role FROM app_role WHERE member_id = $1").bind(id).fetch_all(&admin.pg).await?;
+        Ok(Self { id, name, email, role, apps: apps.into_iter().collect() })
+    }
+}
