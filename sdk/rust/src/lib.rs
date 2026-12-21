@@ -2,6 +2,7 @@
 mod answer;
 mod check;
 mod core;
+mod people;
 mod queue;
 mod state;
 mod world;

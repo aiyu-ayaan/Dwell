@@ -1,4 +1,5 @@
 //! What is remembered between two starts, except the events: one small file, replaced in one step.
+use crate::people::Link;
 use serde::{Deserialize, Serialize};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::Write;
@@ -15,13 +16,16 @@ pub struct State {
     /// The device clock at the last event.
     pub last_use: i64,
     pub analytics: bool,
+    /// The company's ID of the person the server linked this visitor to.
+    pub person: Option<String>,
+    pub links: Vec<Link>,
     pub dropped: Dropped,
     pub last_sent: Option<i64>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { install: Uuid::new_v4(), visitor: Uuid::new_v4(), session: None, last_use: 0, analytics: false, dropped: Dropped::default(), last_sent: None }
+        Self { install: Uuid::new_v4(), visitor: Uuid::new_v4(), session: None, last_use: 0, analytics: false, person: None, links: Vec::new(), dropped: Dropped::default(), last_sent: None }
     }
 }
 
@@ -58,7 +62,7 @@ impl Disk {
             Err(TryLockError::Error(e)) => format!("the folder cannot be used, so everything is in memory only: {e}"),
         };
         // What waits there is sent by its owner.
-        let state = State { dropped: Dropped::default(), ..state };
+        let state = State { dropped: Dropped::default(), links: Vec::new(), ..state };
         (Self { folder: None, _lock: None, problem: Some(problem) }, state)
     }
 

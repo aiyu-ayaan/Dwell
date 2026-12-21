@@ -81,6 +81,27 @@ fn answers_to_a_batch() {
 }
 
 #[test]
+fn answers_to_a_sign_in() {
+    for case in cases("identify_answers") {
+        let (mut app, _server) = app(&case);
+        let visitor = app.core.state.visitor;
+        app.identify("7");
+        one(&mut app);
+        match case["do"].as_str().unwrap() {
+            "delete" => assert_eq!((app.core.state.person.as_deref(), app.core.state.links.len()), (Some("7"), 0), "{case}"),
+            "drop" => assert!(app.core.state.links.is_empty() && app.core.state.person.is_none() && app.status().problem.is_some() && app.asks().is_none(), "{case}"),
+            "new_visitor" => {
+                assert_ne!(app.core.state.visitor, visitor);
+                assert_eq!(app.core.state.links[0].visitor, app.core.state.visitor);
+                one(&mut app);
+                assert!(app.core.state.links.is_empty() && app.asks().is_none(), "a second 409 ends it");
+            }
+            _ => { check_wait(&mut app, &case, one); assert_eq!(app.core.state.links.len(), 1, "{case}") }
+        }
+    }
+}
+
+#[test]
 fn events_that_are_kept() {
     let mut app = App::new("kept");
     app.consent(true);

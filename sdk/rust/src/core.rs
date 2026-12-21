@@ -4,7 +4,7 @@ use crate::queue::Queue;
 use crate::state::{Disk, Dropped, State};
 use crate::world::{self, Answer, At, Request, World};
 use crate::{Config, DROPPED, Props, Status, props};
-use dwell_contract::{Batch, Event};
+use dwell_contract::{Batch, Event, Identify};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -47,13 +47,15 @@ pub struct Core {
     busy: Option<Busy>,
     pub pace: Pace,
     pub problem: Option<String>,
+    /// Stays until there is a new token, also when sending events works.
+    pub sign_in_problem: Option<String>,
 }
 
 /// What the app can read at any time without waiting.
 pub struct Shared { pub status: Mutex<Status> }
 
 /// The one request that is on its way.
-enum Busy { Batch(Uuid, HashSet<Uuid>) }
+enum Busy { Link(Uuid, String), Batch(Uuid, HashSet<Uuid>) }
 
 pub enum Next {
     Send(Request),
@@ -68,7 +70,7 @@ impl Core {
         let shared = Arc::new(Shared { status: Mutex::default() });
         Self {
             url: world::address(&config.url), queue: Queue::in_memory(config.max_bytes), dirty: true,
-            in_use: false, away: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), problem: None,
+            in_use: false, away: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), problem: None, sign_in_problem: None,
             config, world, shared, state, disk,
         }
     }
@@ -87,13 +89,14 @@ impl Core {
     }
 
     pub fn consent(&mut self, at: At, yes: bool) {
-        if yes == self.state.analytics && (yes || self.queue.len() == 0) { return }
+        if yes == self.state.analytics && (yes || self.queue.len() + self.state.links.len() == 0) { return }
         self.state.analytics = yes;
         self.dirty = true;
         if yes {
             if self.in_use { self.record(at, Uuid::now_v7(), OPENED, Props::new()) }
         } else {
             self.state.session = None;
+            self.state.links.clear();
             self.queue.clear();
         }
     }
@@ -160,6 +163,11 @@ impl Core {
         let mut wake_at = |t: i64| Next::Wait(Some(wake.map_or(t, |w| w.min(t))));
         if self.busy.is_some() || self.url.is_err() { return Next::Wait(wake) }
         if let Some(until) = self.pace.until(now) { return wake_at(until) }
+        if let Some(l) = self.state.links.first() {
+            let next = self.request("/v1/identify", &Identify { install: self.state.install, visitor: l.visitor, platform: self.config.platform, token: l.token.clone() });
+            self.busy = Some(Busy::Link(l.visitor, l.token.clone()));
+            return next;
+        }
         let Some(first) = self.queue.iter().next().filter(|_| self.state.analytics) else { self.go = false; return Next::Wait(wake) };
         let due = first.forward.map_or(now, |f| f + SEND_AFTER);
         if !self.go && self.queue.len() < SEND_COUNT && now < due { return wake_at(due) }
@@ -192,6 +200,7 @@ impl Core {
         let at = self.world.at();
         match self.busy.take() {
             None => {}
+            Some(Busy::Link(visitor, token)) => self.link_answered(at, &a, visitor, &token),
             Some(Busy::Batch(id, sent)) => match answer::batch(&a, id) {
                 Do::Done(receipt) => {
                     // Found among those still here: an event that a full queue dropped meanwhile is counted already.
@@ -210,14 +219,14 @@ impl Core {
         }
     }
 
-    fn arrived(&mut self, at: At) {
+    pub fn arrived(&mut self, at: At) {
         self.state.last_sent = Some(at.ts);
         self.dirty = true;
         self.pace.ok();
         self.problem = None;
     }
 
-    fn hold<T>(&mut self, at: At, todo: &Do<T>, a: &Answer) {
+    pub fn hold<T>(&mut self, at: At, todo: &Do<T>, a: &Answer) {
         match todo {
             Do::Wait(seconds) => self.pace.wait(*seconds, at.forward, self.world.random()),
             _ => self.pace.back_off(at.forward, self.world.random()),
@@ -242,7 +251,7 @@ impl Core {
     pub fn settle(&mut self) {
         if self.dirty { self.save() }
         let long = (!crate::check::version(&self.config.version)).then(|| "every event is refused: the version is longer than 50 characters".into());
-        let problem = self.disk.problem.clone().or(self.queue.problem.clone()).or(self.url.clone().err()).or(long).or(self.problem.clone());
+        let problem = self.disk.problem.clone().or(self.queue.problem.clone()).or(self.url.clone().err()).or(long).or(self.problem.clone()).or(self.sign_in_problem.clone());
         let status = Status { waiting: self.queue.len(), dropped: self.state.dropped, last_sent: self.state.last_sent, problem, in_memory: !self.queue.on_disk() || self.disk.problem.is_some() };
         *crate::lock(&self.shared.status) = status;
     }

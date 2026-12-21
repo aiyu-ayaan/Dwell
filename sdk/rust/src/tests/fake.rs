@@ -3,6 +3,7 @@ use super::folder;
 use crate::core::{Core, Next};
 use crate::world::{Answer, At, Real, Request, World};
 use crate::{Config, Status};
+use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -54,6 +55,9 @@ impl App {
     pub fn consent(&mut self, yes: bool) { self.core.consent(self.at(), yes); self.core.settle() }
     pub fn in_use(&mut self, yes: bool) { self.core.use_changed(self.at(), yes); self.core.settle() }
 
+    pub fn identify(&mut self, sub: &str) { self.core.identify(token(sub)); self.core.settle() }
+    pub fn reset(&mut self) { self.core.new_visitor(); self.core.settle() }
+
     /// The next request, if one may go now: its path and body.
     pub fn asks(&mut self) -> Option<(String, Value)> {
         let next = self.core.next();
@@ -81,3 +85,5 @@ pub fn says(status: u16, body: impl ToString) -> Answer { Answer { status, body:
 
 /// The receipt for what `asks` gave.
 pub fn receipt(body: &Value) -> Answer { says(200, json!({ "batch": body["batch"], "accepted": body["events"].as_array().unwrap().len() })) }
+
+pub fn token(sub: &str) -> String { format!("e30.{}.{}", BASE64_URL_SAFE_NO_PAD.encode(json!({ "sub": sub, "exp": 1 }).to_string()), uuid::Uuid::new_v4()) }

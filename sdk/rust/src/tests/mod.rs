@@ -1,6 +1,7 @@
 mod cases;
 mod events;
 mod fake;
+mod people;
 mod queue;
 mod server;
 mod world;
