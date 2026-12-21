@@ -25,9 +25,9 @@
   </div></div>
   <dialog id="kd" aria-labelledby="kt"><form method="dialog"><h2 id="kt">Switch off <code>pdf_export</code> for everyone?</h2><p id="kp"></p><p class="soft small">Your rules stay saved. You can switch it on again at any time.</p><div class="actions"><button class="button" value="cancel">Keep it on</button><button class="button main" value="off">Switch off for everyone</button></div></form></dialog>
 </main></div>
-<script src="mock.js"></script>
+<script src="mock.js"></script><script src="data.js"></script>
 <script>
-frame('config', { empty: ['No keys yet', 'A key is one value your apps ask for, such as whether a button is shown. Create one, then add rules for who gets which value.', 'Create the first key'], error: ['Config did not load', 'Dwell cannot reach its database. Your apps keep using the last values they received.'] }, ['Fieldnote', 'Config', 'pdf_export']);
+frame('config', { empty: ['No keys yet', 'A key is one value your apps ask for, such as whether a button is shown. Create one, then add rules for who gets which value.', 'Create the first key'], error: ['Config did not load', 'Dwell cannot reach its database. Your apps keep using the last values they received.'] }, ['Config', 'pdf_export']);
 $$('[data-ic]').forEach(e => e.insertAdjacentHTML('afterbegin', icon(e.dataset.ic)));
 const keys = [['pdf_export', 'Yes or no, 4 rules'], ['max_upload_mb', 'Number, 50'], ['min_version', 'Text, differs by platform'], ['maintenance_notice', 'Text, empty'], ['new_editor', 'Yes or no, 2 rules'], ['onboarding_steps', 'JSON, 1 rule']];
 $('#keys').innerHTML = keys.map(([k, d], i) => `<li><button ${i ? '' : 'aria-current="true"'}><code>${k}</code><span class="soft small">${d}</span></button></li>`).join('');
@@ -36,13 +36,13 @@ const wide = matchMedia('(min-width: 72.01rem)'), fold = () => ($('.pickkey').op
 $('#find').oninput = e => { let n = 0; $$('#keys li').forEach((li, i) => { li.hidden = !keys[i][0].includes(e.target.value.trim().toLowerCase()); n += !li.hidden; }); $('#none').hidden = n > 0; };
 $('[data-new]').onclick = () => toast('Creating a key is not part of this mockup');
 
-const people = { web: 3902, desktop: 2287, android: 2129 }; // the same as on Overview
+
 let live = { pct: 50, off: false }, draft = 50;
 const history = [['Web from 25% to 50% of people', 'Mira', '18 December, 10:14'], ['Android below 2.4.0 switched off', 'Jonas', '16 December, 17:52'], ['Web from 0% to 25% of people', 'Mira', '15 December, 09:30'], ['Key created', 'Jonas', '11 December, 14:05']];
 const share = p => live.off ? 0 : { web: draft, desktop: 100, android: 58 }[p]; // 58% of Android people run 2.4.0 or later
 function draw() {
   $('#pct').value = draft; $('#pct').disabled = live.off; $('#pctout').textContent = $('#pctword').textContent = draft + '%';
-  const about = q => Math.round(people[q] * share(q) / 100), shown = Object.keys(P).filter(p => ['all', p].includes(document.body.dataset.platform));
+  const about = q => Math.round(people("fieldnote", q) * share(q) / 100), shown = Object.keys(P).filter(p => ['all', p].includes(document.body.dataset.platform));
   $('#gets').innerHTML = shown.map(p => { const s = share(p); return `<div class="row">${plat(p)}<div class="split ${p}" aria-hidden="true"><span style="width:${s}%"></span></div><strong>${s ? `On ${s}%` : 'Off'}</strong><span class="soft small">${fmt(about(p))} people</span></div>`; }).join('');
   $('#getsum').textContent = (draft !== live.pct ? 'After you publish' : 'Now') + ', counted from people active in the last 30 days';
   $('#save').hidden = draft === live.pct || live.off; $('#what').textContent = `Web from ${live.pct}% to ${draft}% of people`;
@@ -59,7 +59,7 @@ function undo(i) {
 $('#pct').oninput = e => { draft = +e.target.value; draw(); };
 $('#discard').onclick = () => { draft = live.pct; draw(); $('#pct').focus(); };
 $('#publish').onclick = () => { log(`Web from ${live.pct}% to ${draft}% of people`); live.pct = draft; draw(); $('#pct').focus(); toast('Published', () => undo(0)); };
-$('#kill').onclick = () => { $('#kp').textContent = `About ${fmt(people.web * live.pct / 100)} people on the web, ${fmt(people.desktop)} on desktop and ${fmt(people.android * .58)} on Android lose the button the next time their app refreshes.`; $('#kd').showModal(); };
+$('#kill').onclick = () => { $('#kp').textContent = `About ${fmt(people("fieldnote", "web") * live.pct / 100)} people on the web, ${fmt(people("fieldnote", "desktop"))} on desktop and ${fmt(people("fieldnote", "android") * .58)} on Android lose the button the next time their app refreshes.`; $('#kd').showModal(); };
 $('#kd').onclose = e => { if (e.target.returnValue === 'off') { live.off = true; draft = live.pct; log('Switched off for everyone'); $('#killed').innerHTML = `${icon('off')}<p><strong>Off for everyone.</strong> <span class="soft">The rules below are saved but not used.</span></p><button class="button" id="again">Switch on again</button>`; draw(); $('#again').onclick = () => { live.off = false; log('Switched on again'); draw(); $('#kill').focus(); toast('On again, with the same rules'); }; $('#again').focus(); } e.target.returnValue = ''; };
 document.addEventListener('platform', draw); draw();
 </script>

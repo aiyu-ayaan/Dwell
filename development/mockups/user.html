@@ -27,9 +27,9 @@
   </div>
   <dialog id="del" aria-labelledby="dt"><form method="dialog"><h2 id="dt">Delete Anna Keller?</h2><p>This removes her devices, 1,204 events, one answer and earlier exports from Dwell. It cannot be undone.</p><p class="soft small">She disappears from reports within seconds. The stored files are cleaned within a day.</p><label class="stack" style="gap:.35rem">Type <code>u_48213</code> to confirm<input type="text" id="confirm" autocomplete="off" spellcheck="false"></label><div class="actions"><button class="button" value="cancel">Keep</button><button class="button danger" value="delete" id="really" disabled>Delete person</button></div></form></dialog>
 </main></div>
-<script src="mock.js"></script>
+<script src="mock.js"></script><script src="data.js"></script>
 <script>
-frame('users', { empty: ['No activity in these dates', 'Anna exists, but none of her devices sent an event between 22 November and 21 December.', 'Show the last 90 days'], error: ['This person did not load', 'Dwell cannot reach its reporting database. Nothing about this person was changed.'] }, ['Fieldnote', 'Users', 'Anna Keller']);
+frame('users', { empty: ['No activity in these dates', 'Anna exists, but none of her devices sent an event between 22 November and 21 December.', 'Show the last 90 days'], error: ['This person did not load', 'Dwell cannot reach its reporting database. Nothing about this person was changed.'] }, ['Users', 'Anna Keller']);
 $('#w').innerHTML = icon('warn'); $('#fbm').innerHTML = plat('desktop', 'Desktop 2.8.1') + '<span>4 of 5</span><span>Today</span>';
 $$('[data-ic]').forEach(e => e.insertAdjacentHTML('afterbegin', icon(e.dataset.ic)));
 

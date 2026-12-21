@@ -1,4 +1,4 @@
-// Shared frame and charts of the mockups. All data is invented.
+// Shared frame and charts of the mockups. Load data.js after this file.
 const P = { web: 'Web', desktop: 'Desktop', android: 'Android' };
 const PATHS = {
   web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
@@ -11,6 +11,7 @@ const PATHS = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>', store: '<path d="M4 9l2-5h12l2 5M4 9h16v11H4zM10 20v-6h4v6"/>',
   connections: '<path d="M9 7V3M15 7V3M6 7h12v4a6 6 0 01-12 0zM12 17v4"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
   warn: '<path d="M12 4l9 16H3zM12 10v4M12 17v.2"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', off: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',
+  apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   updown: '<path d="M8 9l4-4 4 4M8 15l4 4 4-4"/>', next: '<path d="M9 5l7 7-7 7"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
 const icon = (n, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[n]}</svg>`;
@@ -26,24 +27,56 @@ function toast(text, undo) {
   clearTimeout(toast.t); toast.t = setTimeout(() => (t.textContent = ''), undo ? 8000 : 4000);
 }
 
-// Frame: navigation, project, platform filter, dates and the switch between screen states.
+// Builds a page: head, cards, and the frame around them.
+// o: { nav, title, lead, actions, body, empty, error, crumbs, always, plain } always: also useful before an app has data. plain: no platform or date filter.
+function page(o) {
+  document.title = `${o.title}, Dwell mockup`;
+  $('main').innerHTML = `<div class="head"><div><h1>${o.title}</h1>${o.lead ? `<p class="soft">${o.lead}</p>` : ''}</div><div class="actions">${o.actions || ''}</div></div><div data-ready class="stack">${o.body}</div>`;
+  frame(o.nav, { empty: o.empty || ['Nothing here yet', 'There is no data in these dates.', 'Show the last 90 days'], error: o.error || ['The numbers did not load', 'Dwell cannot reach its reporting database. New events are still being saved and will appear later.'], always: o.always, plain: o.plain }, o.crumbs || [o.title]);
+}
+const card = (title, sub, body, o = {}) => `<section class="card" ${o.attr || ''}><header><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${o.side || ''}</header><div class="in">${body}</div>${o.foot ? `<footer>${o.foot}</footer>` : ''}</section>`;
+// head: names, a leading > aligns right. rows: [cells, attributes].
+const table = (head, rows) => `<div class="scroll"><table><thead><tr>${head.map(h => `<th ${h[0] === '>' ? 'class="r"' : ''}>${h.replace('>', '')}</th>`).join('')}</tr></thead><tbody>${rows.map(([c, attr = '']) => `<tr ${attr}>${c.map((x, i) => `<td ${head[i][0] === '>' ? 'class="r"' : ''}>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const deltaTag = d => `<span class="delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d)}%</span>`;
+const platIcons = ps => `<span class="picons">${ps.map(p => `<span class="${p}">${icon(p)}<span class="sr">${P[p]} </span></span>`).join('')}</span>`;
+// Lighter means more. Grey, because each colour already means a platform or an app.
+const heat = v => { const t = Math.min(1, v / 55), c = [40, 42, 48].map((a, i) => Math.round(a + ([214, 216, 222][i] - a) * t ** 1.3)); return `background:rgb(${c});color:${c[0] > 118 ? '#111216' : '#fff'}`; };
+const heatGrid = (cols, rows) => `<div class="heatgrid" style="--n:${cols.length}"><span></span>${cols.map(d => `<span class="colh">${d}</span>`).join('')}${rows.map(([name, ...v]) => `<span>${name}</span>` + v.map(x => x === null ? '<span class="heat none">Not yet</span>' : `<span class="heat" style="${heat(x)}">${x}%</span>`).join('')).join('')}</div>`;
+// Which things one person uses: exact sets that add up. kinds: [{ id, name, icon }].
+function overlap(parts, kinds, platforms) {
+  const total = add(Object.values(parts)), top = Math.max(...Object.values(parts));
+  return `<ul class="mix" style="--k:${kinds.length}">` + Object.entries(parts).sort((a, b) => b[1] - a[1]).map(([k, n]) => { const on = kinds.filter(x => k.split(' ').includes(x.id)), name = on.length === kinds.length && on.length > 2 ? 'All three' : on.map(x => x.name).join(' and ') + (on.length === 1 && kinds.length > 1 ? ' only' : ''); return `<li ${platforms ? `data-has="${k}"` : ''}><span class="fill" style="width:${n / top * 100}%"></span><span class="cells" aria-hidden="true">${kinds.map(x => on.includes(x) ? `<span class="${x.id}">${x.icon}</span>` : '<i></i>').join('')}</span><span>${name}</span><b>${fmt(n)}</b><span>${Math.round(n / total * 100)}%</span></li>`; }).join('') + '</ul>';
+}
+// Tabs inside a page. The open tab is part of the address, so it can be shared.
+function tabs(el, list) {
+  const pick = (k, focus) => { $$('[role=tab]', el).forEach(b => { const on = b.dataset.tab === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }); list.forEach(([id]) => ($(`#tab-${id}`).hidden = id !== k)); history.replaceState(null, '', `${location.pathname}${location.search}#${k}`); dispatchEvent(new Event('resize')); };
+  el.className = 'tabs'; el.setAttribute('role', 'tablist');
+  el.innerHTML = list.map(([k, name]) => `<button role="tab" data-tab="${k}" aria-controls="tab-${k}">${name}</button>`).join('');
+  $$('[role=tab]', el).forEach((b, i, bs) => { b.onclick = () => pick(b.dataset.tab); b.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) pick(bs[(i + d + bs.length) % bs.length].dataset.tab, true); }; });
+  list.forEach(([k]) => $(`#tab-${k}`).setAttribute('role', 'tabpanel'));
+  const want = location.hash.slice(1); pick(list.some(([k]) => k === want) ? want : list[0][0]);
+}
+
+// Frame: navigation, app switcher, platform filter, dates and the switch between screen states.
 function frame(page, states, crumbs) {
   const groups = [['overview', 'analytics', 'platforms', 'users'], ['config', 'feedback', 'campaigns'], ['search', 'store', 'connections'], ['settings']];
-  const names = { search: 'Search and traffic' }, made = { overview: 'index.html', users: 'user.html', config: 'config.html' };
-  const label = k => names[k] || k[0].toUpperCase() + k.slice(1);
-  const app = $('.app'), main = $('main');
+  const label = k => k === 'search' ? 'Search and traffic' : k[0].toUpperCase() + k.slice(1), file = k => k === 'overview' ? 'index' : k;
+  const app = $('.app'), main = $('main'), broken = SERVICES.some(s => s.stopped && inScope(s.app)) && !store.fixed, news = here?.isNew ? 0 : { all: 21, fieldnote: 12, scan: 6, boards: 3 }[scope];
+  const choice = (id, m, name, sub) => `<li><a href="?app=${id}" ${id === scope ? 'aria-current="true"' : ''}>${m}<span><strong>${name}</strong><small>${sub}</small></span>${id === scope ? icon('check') : ''}</a></li>`;
+  const allMark = `<span class="appmark every" aria-hidden="true">${icon('apps')}</span>`, about = a => a.isNew ? 'Waiting for the first event' : `${fmt(people(a.id))} people`;
   app.insertAdjacentHTML('beforebegin', '<a class="skip" href="#main">Skip to content</a>');
   app.insertAdjacentHTML('afterbegin', `<aside class="side" id="side"><button class="button menu" data-menu aria-label="Close menu">${icon('close')}</button>
-    <label class="project"><span class="mark" aria-hidden="true"><i style="width:16px"></i><i style="width:11px"></i><i style="width:6px"></i></span><span><strong>Fieldnote</strong><small>Dwell</small></span>${icon('updown')}<select aria-label="Project"><option>Fieldnote</option></select></label>
+    <details class="switch"><summary aria-label="App: ${esc(scopeName)}. Change app">${here ? mark(here) : allMark}<span><strong>${esc(scopeName)}</strong><small>${here ? about(here) : `${APPS.length} apps together`}</small></span>${icon('updown')}</summary>
+      <div class="drop"><ul>${choice('all', allMark, 'All apps', `${fmt(having(APPMIX, 'all'))} people, each counted once`)}</ul><ul>${APPS.map(a => choice(a.id, mark(a), esc(a.name), about(a))).join('')}</ul><a class="addapp" href="add.html">${icon('plus')}Add app</a></div></details>
     <button class="find" data-find>${icon('search')}Search<kbd>/</kbd></button>
-    <nav class="nav" aria-label="Main">${groups.map(g => `<ul>${g.map(k => `<li><a href="${made[k] || '#'}" ${k === page ? 'aria-current="page"' : ''} ${made[k] ? '' : 'data-later'}>${icon(k)}<span>${label(k)}</span>${k === 'connections' ? `<span class="flag">${icon('warn')}<span class="sr">One connection needs attention</span></span>` : k === 'feedback' ? '<span class="count">12<span class="sr"> new</span></span>' : ''}</a></li>`).join('')}</ul>`).join('')}</nav>
+    <nav class="nav" aria-label="Main">${groups.map(g => `<ul>${g.map(k => `<li><a href="${to(file(k))}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}<span>${label(k)}</span>${k === 'connections' && broken ? `<span class="flag">${icon('warn')}<span class="sr">One connection needs attention</span></span>` : k === 'feedback' && news ? `<span class="count">${news}<span class="sr"> new</span></span>` : ''}</a></li>`).join('')}</ul>`).join('')}</nav>
     <div class="me"><span class="face" aria-hidden="true">MO</span><span><strong>Mira Okafor</strong><small>Owner</small></span></div></aside>`);
-  document.body.insertAdjacentHTML('beforeend', '<label class="mockbox">Mockup, invented data<select id="state" aria-label="Show this screen as"><option value="ready">With data</option><option value="loading">Loading</option><option value="empty">Empty</option><option value="error">Failed to load</option><option value="late">Import is late</option></select></label>');
+  document.body.insertAdjacentHTML('beforeend', '<label class="mockbox">Mockup, invented data<select id="state" aria-label="Show this screen as"><option value="ready">With data</option><option value="loading">Loading</option><option value="empty">Empty</option><option value="error">Failed to load</option><option value="late">Import is late</option><option value="reset">Reset the mockup</option></select></label>');
   const right = document.createElement('div'); main.before(right);
   right.innerHTML = `<header class="bar"><button class="button menu" data-menu aria-label="Open menu" aria-controls="side">${icon('menu')}</button>
-    <div class="crumb">${crumbs.map((c, i) => i < crumbs.length - 1 ? `<span>${c}</span>${icon('next')}` : `<strong>${c}</strong>`).join('')}</div><span class="gap"></span>
-    <div class="pick" role="group" aria-label="Platform"><button data-p="all" aria-pressed="true">All</button>${Object.keys(P).map(p => `<button class="${p}" data-p="${p}" aria-pressed="false">${icon(p)}${P[p]}</button>`).join('')}</div>
-    <label class="range"><span class="sr">Dates</span><select id="range"><option>Last 30 days</option><option>Last 7 days</option><option>Last 90 days</option></select></label></header>`;
+    <div class="crumb">${[esc(scopeName), ...crumbs].map((c, i, crumbs) => i < crumbs.length - 1 ? `<span>${c}</span>${icon('next')}` : `<strong>${c}</strong>`).join('')}</div><span class="gap"></span>
+    <div class="pick" role="group" aria-label="Platform" ${scopePlats.length < 2 || states.plain ? 'hidden' : ''}><button data-p="all" aria-pressed="true">All</button>${scopePlats.map(p => `<button class="${p}" data-p="${p}" aria-pressed="false">${icon(p)}${P[p]}</button>`).join('')}</div>
+    <label class="range" ${states.plain ? 'hidden' : ''}><span class="sr">Dates</span><select id="range"><option>Last 30 days</option><option>Last 7 days</option><option>Last 90 days</option></select></label></header>`;
   right.append(main); main.id = 'main'; main.tabIndex = -1;
   document.body.insertAdjacentHTML('beforeend', '<div class="toast" role="status"></div>');
   document.body.dataset.platform = 'all';
@@ -54,17 +87,22 @@ function frame(page, states, crumbs) {
   });
   $$('[data-menu]').forEach(b => b.onclick = () => { const open = $('.side').classList.toggle('open-menu'); (open ? $('.side [data-menu]') : $('.bar [data-menu]')).focus(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.side').classList.contains('open-menu')) $('.side [data-menu]').click(); });
-  $$('[data-later]').forEach(a => a.onclick = e => { e.preventDefault(); toast(`${$('span', a).textContent} is not part of this mockup`); });
+  const sw = $('.switch'); document.addEventListener('click', e => { if (!sw.contains(e.target)) sw.open = false; });
+  sw.addEventListener('keydown', e => { if (e.key === 'Escape' && sw.open) { e.stopPropagation(); sw.open = false; $('summary', sw).focus(); } });
   $('[data-find]').onclick = () => toast('Search is not part of this mockup');
   $('#range').onchange = e => { e.target.selectedIndex = 0; toast('This mockup has data for 30 days only'); };
 
   const data = $('[data-ready]'), other = document.createElement('div'); data.after(other); other.setAttribute('aria-live', 'polite');
+  // An app without events has nothing to show on report pages.
+  const waiting = here?.isNew && !states.always, empty = waiting ? [`${esc(here.name)} has no data yet`, 'Add the Dwell library to the app and open it once. The first event appears here a few seconds later.', 'Show setup', `add.html?app=${here.id}&setup=1`] : states.empty;
   const show = s => {
+    if (s === 'reset') { try { localStorage.removeItem('dwell-mockup'); } catch { /* nothing stored */ } location.href = 'index.html?app=all'; return; }
+    if (waiting && (s === 'ready' || s === 'late')) s = 'empty';
     document.body.dataset.state = s; $('#state').value = s;
     data.hidden = !['ready', 'late'].includes(s);
     $$('[data-late]').forEach(x => x.hidden = s !== 'late'); $$('[data-ontime]').forEach(x => x.hidden = s === 'late');
     other.innerHTML = s === 'loading' ? `<div class="skeleton"><span class="sr">Loading</span><i></i><i></i><i></i><i></i></div>`
-      : s === 'empty' ? `<div class="blank"><span class="face">${icon(page)}</span><h2>${states.empty[0]}</h2><p class="soft">${states.empty[1]}</p><button class="button main">${states.empty[2]}</button></div>`
+      : s === 'empty' ? `<div class="blank"><span class="face">${icon(page)}</span><h2>${empty[0]}</h2><p class="soft">${empty[1]}</p>${empty[3] ? `<a class="button main" href="${empty[3]}">${empty[2]}</a>` : `<button class="button main">${empty[2]}</button>`}</div>`
       : s === 'error' ? `<div class="blank"><span class="face">${icon('warn')}</span><h2>${states.error[0]}</h2><p class="soft">${states.error[1]}</p><button class="button main" data-retry>Try again</button></div>` : '';
     const r = $('[data-retry]'); if (r) r.onclick = () => { show('loading'); setTimeout(() => show('ready'), 700); };
     if (!data.hidden) window.dispatchEvent(new Event('resize'));
@@ -107,7 +145,7 @@ function lineChart(el) {
     let tip = '';
     if (at !== null) {
       s += `<line x1="${x(at)}" x2="${x(at)}" y1="${T}" y2="${h - B}" stroke="var(--soft)"/>` + series.map(q => `<circle cx="${x(at)}" cy="${y(q.values[at])}" r="5" fill="${q.color}" stroke="var(--panel)" stroke-width="2"/>`).join('');
-      tip = `<div class="tip" style="left:${Math.max(0, x(at) > w / 2 ? x(at) - 198 : x(at) + 14)}px;top:${T}px"><strong>${dayName(at, { weekday: 'long', day: 'numeric', month: 'short' })}</strong>${series.map(q => `<div>${q.key ? plat(q.key) : `<span>${q.label}</span>`}<b>${show(q.values[at])}</b></div>`).join('')}</div>`;
+      tip = `<div class="tip" style="left:${Math.max(0, x(at) > w / 2 ? x(at) - 198 : x(at) + 14)}px;top:${T}px"><strong>${dayName(at, { weekday: 'long', day: 'numeric', month: 'short' })}</strong>${series.map(q => `<div>${P[q.key] ? plat(q.key) : `<span class="${q.key || ''} swatch"><i></i>${q.label}</span>`}<b>${show(q.values[at])}</b></div>`).join('')}</div>`;
     }
     el.innerHTML = `<svg height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${s}</svg>${tip}`;
     el.toIndex = px => Math.max(0, Math.min(n - 1, Math.round((px - L) / (w - L - R) * (n - 1))));
