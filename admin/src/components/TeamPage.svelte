@@ -40,21 +40,21 @@
 </script>
 
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
-{#if made}<section class="card made" role="status"><header class="line"><h2>{made.title}</h2><button class="button" onclick={() => (made = undefined)}>I have passed it on</button></header><p>{made.text}</p><Secret label={made.label} value={made.value} /></section>{/if}
+{#if made}<section class="card made" role="status"><header class="line"><h2>{made.title}</h2><button type="button" class="button" onclick={() => (made = undefined)}>I have passed it on</button></header><p>{made.text}</p><Secret label={made.label} value={made.value} /></section>{/if}
 {#if team}
   <section class="card"><header><h2>People</h2></header>
     <ul class="rows">{#each team.members as m (m.id)}<li class="line"><div><strong>{m.name}</strong>{#if m.id === me.member.id}<span class="soft"> (you)</span>{/if}<br /><span class="soft">{m.name === m.email ? '' : `${m.email}. `}{say(m)}{m.must_change_password ? '. Has not signed in yet' : ''}</span></div>
-      <div class="actions"><button class="button" onclick={() => edit(m)}>Change access</button><button class="button" onclick={() => link(m)}>New link</button><button class="button danger" onclick={() => remove(m)}>Remove</button></div></li>{/each}
-      {#each team.invites as i (i.id)}<li class="line"><div><strong>{i.email}</strong><br /><span class="soft">Invited until {when(i.expires_at)}. {say(i)}</span></div><div class="actions"><button class="button" onclick={() => cancel(i)}>Cancel invite</button></div></li>{/each}</ul></section>
+      <div class="actions"><button type="button" class="button" onclick={() => edit(m)}>Change access</button><button type="button" class="button" onclick={() => link(m)}>New link</button><button type="button" class="button danger" onclick={() => remove(m)}>Remove</button></div></li>{/each}
+      {#each team.invites as i (i.id)}<li class="line"><div><strong>{i.email}</strong><br /><span class="soft">Invited until {when(i.expires_at)}. {say(i)}</span></div><div class="actions"><button type="button" class="button" onclick={() => cancel(i)}>Cancel invite</button></div></li>{/each}</ul></section>
   <section class="card"><header><h2>Add a person</h2></header>
     <form method="post" onsubmit={add}>
-      <div class="field"><label for="add-email">Email address</label><input id="add-email" type="email" bind:value={email} required autocomplete="off" /></div>
+      <div class="field"><label for="add-email">Email address</label><input id="add-email" type="email" bind:value={email} required autocomplete="off" aria-invalid={(!!problem && !dialog?.open) || undefined} aria-describedby={problem && !dialog?.open ? 'team-add-error' : undefined} /></div>
       <AccessInput id="add" bind:value={access} {apps} />
       <fieldset class="field"><legend>How do they get in?</legend>
         <label class="choice"><input type="radio" value="password" bind:group={way} /><span><strong>With a password Dwell makes</strong><small>They choose their own at the first sign-in.</small></span></label>
         <label class="choice"><input type="radio" value="link" bind:group={way} /><span><strong>With an invite link</strong><small>They choose a password or a login service.</small></span></label></fieldset>
       {#if way === 'password'}<div class="field"><label for="add-name">Name</label><input id="add-name" bind:value={name} maxlength="100" autocomplete="off" /></div>{/if}
-      <p class="bad" role="alert" hidden={!problem || !!dialog?.open}>{problem}</p>
+      <p id="team-add-error" class="bad" role="alert" hidden={!problem || !!dialog?.open}>{problem}</p>
       <div><button class="button main" disabled={busy}>{way === 'password' ? 'Add person' : 'Make invite link'}</button></div>
     </form></section>
 {/if}

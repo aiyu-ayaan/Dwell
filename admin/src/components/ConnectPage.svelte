@@ -39,7 +39,7 @@ The key is public. It can send data, never read it. All rules: https://github.co
 
 {#if error}<p class="bad" role="alert">{error}</p>{:else if key === ''}<div class="notice"><Icon name="warn" /><p>{app.name} has no key, so it cannot send anything.</p><a class="button" href="/settings/app/?id={app.id}">Make a key</a></div>
 {:else if key}<ol class="steps narrow">
-  <li><div><h2>Send the instructions for {app.name} to your developer</h2><p class="soft">The message has the address, the key and the format for {app.platforms.map(p => PLATFORM[p]).join(', ')}.</p><div class="actions"><button class="button main" onclick={() => copy(letter)}>Copy the message</button></div>
+  <li><div><h2>Send the instructions for {app.name} to your developer</h2><p class="soft">The message has the address, the key and the format for {app.platforms.map(p => PLATFORM[p]).join(', ')}.</p><div class="actions"><button type="button" class="button main" onclick={() => copy(letter)}>Copy the message</button></div>
     <details><summary>I am the developer, show me the code</summary><Secret label="Key" value={key} /><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre tabindex="0">{code}</pre><p class="soft small">Libraries for web, Rust and Android are not released yet.</p></details></div></li>
   <li><div><h2>Open the app once</h2><p class="soft">After your developer is done, open {app.name} yourself. This page then changes by itself.</p>
     <ul class="rows" aria-live="polite">{#each app.platforms as p (p)}<li class="line"><Plat on={p} />{#if app.connected.includes(p)}<span class="with good"><Icon name="check" />Connected</span>{:else}<span class="with soft"><Icon name="off" />Not connected yet</span>{/if}</li>{/each}</ul></div></li>

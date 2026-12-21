@@ -21,9 +21,9 @@
   {:else}
     <header><h1>Join your team</h1><p class="soft">Choose how you want to sign in from now on. This link works once.</p></header>
     <form method="post" onsubmit={submit}>
-      <div class="field"><label for="name">Your name</label><input id="name" name="name" bind:value={name} maxlength="100" autocomplete="name" aria-describedby="name-help" /><small id="name-help">Your team sees it. Leave it empty to show your email address, or if you were here before.</small></div>
-      <Password bind:value={password} fresh />
-      <p class="bad" role="alert" hidden={!error}>{error}</p>
+      <div class="field"><label for="name">Your name</label><input id="name" name="name" bind:value={name} maxlength="100" autocomplete="name" aria-invalid={!!error || undefined} aria-describedby={error ? 'name-help invite-error' : 'name-help'} /><small id="name-help">Your team sees it. Leave it empty to show your email address, or if you were here before.</small></div>
+      <Password bind:value={password} fresh invalid={!!error} errorId={error ? 'invite-error' : ''} />
+      <p id="invite-error" class="bad" role="alert" hidden={!error}>{error}</p>
       <button class="button main" disabled={busy || !token}>{busy ? 'Joining' : 'Join'}</button>
     </form>
     {#if token}<Services invite={token} bind:error />{/if}

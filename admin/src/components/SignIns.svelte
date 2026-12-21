@@ -32,7 +32,7 @@ POST ${location.origin}/v1/identify     x-app-key: <key of the app>
 <section class="card" id="sign-in" bind:this={here!}><header class="line"><div><h2>One person, several devices</h2><p class="soft small">Dwell never guesses. It joins devices when somebody signs in to {app.name} on each of them.</p></div>
     <span class={['with', app.signs_in ? 'good' : 'soft']}><Icon name={app.signs_in ? 'check' : 'off'} />{app.signs_in ? 'On' : 'Off'}</span></header>
   {#if error}<p class="bad" role="alert">{error}</p>{/if}
-  {#if key}<Secret label="Key for your server. It is shown only now" value={key} /><div class="actions"><button class="button main" onclick={() => copy(`DWELL_SIGN_IN_KEY=${key}\n\n${code}`)}>Copy key and instructions</button></div>{/if}
-  {#if mayChange}<div class="actions">{#if app.signs_in}<button class="button" onclick={replace}>Replace the key</button><button class="button danger" onclick={off}>Switch off</button>{:else}<button class="button main" onclick={first}>Switch on</button>{/if}</div>{/if}
+  {#if key}<Secret label="Key for your server. It is shown only now" value={key} /><div class="actions"><button type="button" class="button main" onclick={() => copy(`DWELL_SIGN_IN_KEY=${key}\n\n${code}`)}>Copy key and instructions</button></div>{/if}
+  {#if mayChange}<div class="actions">{#if app.signs_in}<button type="button" class="button" onclick={replace}>Replace the key</button><button type="button" class="button danger" onclick={off}>Switch off</button>{:else}<button type="button" class="button main" onclick={first}>Switch on</button>{/if}</div>{/if}
   <details class="more"><summary>For your developer</summary><pre>{code}</pre></details></section>
 <Confirm bind:this={confirm!} />

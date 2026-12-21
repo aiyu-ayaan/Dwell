@@ -34,11 +34,11 @@
 <section class="card"><header><h2>{me.has_password ? 'Change your password' : 'Set a password'}</h2><p class="soft">You are then signed out on every other device.</p></header>
   <form method="post" onsubmit={change}>
     <input class="sr" type="text" value={me.member.email} autocomplete="username" readonly tabindex="-1" aria-hidden="true" />
-    {#if me.has_password}<div class="field"><label for="old">Old password</label><input id="old" type="password" bind:value={old} required autocomplete="current-password" /></div>{/if}
-    <Password bind:value={fresh} fresh />
-    <p class="bad" role="alert" hidden={!problem}>{problem}</p>
+    {#if me.has_password}<div class="field"><label for="old">Old password</label><input id="old" type="password" bind:value={old} required autocomplete="current-password" aria-invalid={!!problem || undefined} aria-describedby={problem ? 'account-pw-error' : undefined} /></div>{/if}
+    <Password bind:value={fresh} fresh invalid={!!problem} errorId={problem ? 'account-pw-error' : ''} />
+    <p id="account-pw-error" class="bad" role="alert" hidden={!problem}>{problem}</p>
     <div><button class="button main" disabled={busy}>Save password</button></div>
   </form></section>
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
 {#if services.length}<section class="card"><header><h2>Login services</h2><p class="soft">Connect one to sign in with it instead of your password.</p></header>
-  <ul class="rows">{#each services as p (p.id)}<li class="line"><strong>{p.name}</strong>{#if me.providers.includes(p.id)}<button class="button" onclick={() => disconnect(p)}>Disconnect</button>{:else}<button class="button" onclick={() => connect(p)}>Connect</button>{/if}</li>{/each}</ul></section>{/if}
+  <ul class="rows">{#each services as p (p.id)}<li class="line"><strong>{p.name}</strong>{#if me.providers.includes(p.id)}<button type="button" class="button" onclick={() => disconnect(p)}>Disconnect</button>{:else}<button type="button" class="button" onclick={() => connect(p)}>Connect</button>{/if}</li>{/each}</ul></section>{/if}
