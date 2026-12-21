@@ -3,13 +3,14 @@
 pub mod access;
 mod apps;
 mod error;
+mod pages;
 mod providers;
 mod session;
 mod sign_in;
 mod team;
 
 use crate::{queue, secret, settings};
-use axum::{Router, extract::{Request, State}, http::{HeaderValue, Method, header}, middleware::{Next, from_fn_with_state}, response::{IntoResponse, Response}, routing::{delete, get, post, put}};
+use axum::{Router, extract::{Request, State}, http::{HeaderValue, Method, header}, middleware::{Next, from_fn_with_state}, response::{IntoResponse, Response}, routing::{any, delete, get, post, put}};
 use error::Error;
 use redis::aio::ConnectionManager;
 use sqlx::PgPool;
@@ -37,14 +38,15 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
     let admin = Admin::new(pg, secret::Key::from_env()?, &public_url())?;
     let listener = tokio::net::TcpListener::bind(settings::env("LISTEN", "127.0.0.1:18081")).await?;
     eprintln!("admin: listening on {}", listener.local_addr()?);
-    axum::serve(listener, router(admin)).await?;
+    axum::serve(listener, router(admin, settings::env("ADMIN_FILES", "admin/dist"))).await?;
     Ok(())
 }
 
 pub fn public_url() -> String { settings::env("DWELL_PUBLIC_URL", "https://localhost:8443") }
 pub use team::invite_owner;
 
-pub fn router(admin: Admin) -> Router {
+/// `files` is the folder with the built admin app.
+pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
     let admin = Arc::new(admin);
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
@@ -67,7 +69,9 @@ pub fn router(admin: Admin) -> Router {
         .route("/api/team/{id}", put(team::change).delete(team::remove))
         .route("/api/team/{id}/new-link", post(team::new_link))
         .route("/api/audit", get(team::audit_log))
+        .route("/api/{*unknown}", any(|| async { Error::NotFound }))
         .layer(from_fn_with_state(admin.clone(), protect))
+        .fallback_service(pages::service(admin.clone(), files.as_ref()))
         .with_state(admin)
 }
 

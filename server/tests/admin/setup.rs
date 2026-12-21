@@ -17,9 +17,10 @@ impl Server {
         let pg = PgPool::connect(&format!("{server}/{name}")).await.unwrap();
         migrate::postgres(&pg).await.unwrap();
         let admin = Admin::new(pg.clone(), Key::new("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap(), URL).unwrap();
+        let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/admin/files");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
-        tokio::spawn(async move { axum::serve(listener, admin::router(admin)).await });
+        tokio::spawn(async move { axum::serve(listener, admin::router(admin, files)).await });
         Self { pg, address, name }
     }
 
