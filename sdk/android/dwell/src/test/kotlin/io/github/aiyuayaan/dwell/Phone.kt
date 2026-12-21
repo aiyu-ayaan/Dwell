@@ -1,0 +1,74 @@
+package io.github.aiyuayaan.dwell
+
+import android.util.Base64
+import androidx.work.ExistingWorkPolicy
+import java.io.File
+import java.util.concurrent.Executor
+
+const val MINUTE = 60_000L
+const val START = 1_766_300_000_000
+
+/** A phone whose clocks and threads the test moves by hand. `close` is a killed process: a new [client] finds what it left. */
+class Phone(val folder: File, val server: TinyServer = TinyServer()) {
+    var wall = START
+    var clock = 1_000_000L
+    var run = "1"
+    var random = 1.0
+    var maxBytes = 10L shl 20
+    var version = "2.1.0"
+    var language = "pt-BR"
+    val works = ArrayList<Pair<ExistingWorkPolicy, Long>>()
+
+    private class Timer(val due: Long, val work: () -> Unit)
+    private val timers = ArrayList<Timer>()
+    private val queue = ArrayDeque<Runnable>()
+    private var running = false
+    var controls = DwellControls()
+        private set
+
+    private val loop = object : Loop {
+        override fun execute(work: Runnable) {
+            queue += work
+            if (running) return
+            running = true
+            try { while (queue.isNotEmpty()) queue.removeFirst().run() } finally { running = false }
+        }
+        override fun later(ms: Long, work: () -> Unit): () -> Unit {
+            val timer = Timer(clock + ms, work).also { timers += it }
+            return { timers -= timer }
+        }
+    }
+
+    internal fun client(settings: ControlSettings = ControlSettings(), key: String = "app_1", url: String = server.url): Client = worker().also {
+        controls.ask = it::refresh
+        controls.begin(settings)
+        it.begin(DwellConfig(url, key, settings))
+    }
+
+    /** A process that the system started only to send. */
+    internal fun worker(): Client {
+        timers.clear()
+        controls = DwellControls()
+        val direct = Executor { it.run() }
+        return Client(Env({ folder }, { Moment(wall, clock) }, run, loop, direct, direct, { policy, ms -> works += policy to ms }, version, "16", { language }, { random }, maxBytes), controls)
+    }
+
+    /** Lets time pass and does on the way what is due. */
+    fun pass(ms: Long) {
+        val end = clock + ms
+        while (true) {
+            val next = timers.filter { it.due <= end }.minByOrNull { it.due } ?: break
+            timers -= next
+            move((next.due - clock).coerceAtLeast(0))
+            loop.execute { next.work() }
+        }
+        move(end - clock)
+    }
+
+    private fun move(ms: Long) { wall += ms; clock += ms }
+}
+
+fun token(sub: String, extra: String = ""): String {
+    fun part(text: String) = Base64.encodeToString(text.toByteArray(), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+    return "${part("""{"alg":"HS256"}""")}.${part("""{"sub":"$sub","exp":4102444800}""")}.sign$extra"
+}
