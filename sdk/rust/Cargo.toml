@@ -6,7 +6,16 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = "0.23"
 crc32fast = "1"
 dwell-contract = { path = "../../contract" }
+# ring instead of the usual aws-lc, which needs cmake or a C++ compiler on some systems.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The setting that takes ring may change in a minor version, so only small updates come by themselves.
+ureq = { version = "~3.6", default-features = false, features = ["platform-verifier", "rustls-no-provider"] }
 uuid = { version = "1", features = ["v4", "v7"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

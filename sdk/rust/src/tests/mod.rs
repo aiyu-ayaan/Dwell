@@ -1,4 +1,6 @@
 mod queue;
+mod server;
+mod world;
 
 /// A new empty folder for one test.
 fn folder(name: &str) -> std::path::PathBuf {
