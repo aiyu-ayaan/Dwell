@@ -1,6 +1,6 @@
 <!-- Asks before something that cannot be taken back. Open it with show(). With `type` the person has to type that text first. -->
 <script lang="ts" module>
-  export type Ask = { title: string; text: string; yes: string; act: () => Promise<unknown>; /** What exactly is lost, one line each. */ lost?: string[]; type?: string };
+  export type Ask = { title: string; text: string; yes: string; act: () => Promise<unknown>; /** What exactly is lost, one line each. */ lost?: string[]; type?: string; /** It can be brought back, so the dialog does not say that it is final. */ undo?: boolean };
 </script>
 
 <script lang="ts">
@@ -45,7 +45,7 @@
 <dialog bind:this={dialog} class="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text" oncancel={e => { if (busy) e.preventDefault(); }} onclose={onClose} onclick={onBackdropClick}>
   {#if ask}<form method="post" onsubmit={go}>
     <header class="line"><h2 id="confirm-title">{ask.title}</h2><button type="button" class="link" aria-label="Close" disabled={busy} onclick={close}><Icon name="close" /></button></header>
-    {#if ask.type}<div class="notice bad"><Icon name="warn" /><p><strong>This cannot be undone.</strong></p></div>{/if}
+    {#if ask.type && !ask.undo}<div class="notice bad"><Icon name="warn" /><p><strong>This cannot be undone.</strong></p></div>{/if}
     <p id="confirm-text">{ask.text}</p>
     {#if ask.lost?.length}<ul class="lost">{#each ask.lost as l (l)}<li>{l}</li>{/each}</ul>{/if}
     {#if ask.type}<div class="field"><label for="confirm-type">To confirm, type <code>{ask.type}</code></label><input id="confirm-type" bind:this={field} bind:value={typed} autocomplete="off" autocapitalize="off" spellcheck="false" /></div>{/if}

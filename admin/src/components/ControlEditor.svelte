@@ -70,7 +70,7 @@
 });
 const { values } = await answer.json();
 const ${control.key.replace(/_+(\w?)/g, (_, c: string) => c.toUpperCase())} = values.${control.key} ?? ${JSON.stringify(control.value)};`);
-  const remove = () => confirm.show({ title: `Delete “${control.name}”`, type: control.key, text: `This deletes the control from ${app.name}:`, lost: [`${app.name} then uses the value that is built into it, for everyone`, 'You can bring the control back later, with its lines and its history', 'Other apps keep their own'], yes: 'Delete this control', act: async () => { await api('DELETE', path); note('Control deleted'); await saved(); } });
+  const remove = () => confirm.show({ title: `Delete “${control.name}”`, type: control.key, text: `This deletes the control from ${app.name}:`, lost: [`${app.name} then uses the value that is built into it, for everyone`, 'You can bring the control back later, with its lines and its history', 'Other apps keep their own'], yes: 'Delete this control', undo: true, act: async () => { await api('DELETE', path); note('Control deleted'); await saved(); } });
 </script>
 
 <div class="stack">
