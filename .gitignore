@@ -1,3 +1,4 @@
 /target/
 /server/data/
 __pycache__/
+/.env

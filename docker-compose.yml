@@ -1,0 +1,93 @@
+# Dwell with released images. See deploy/README.md. No image is published yet: use docker-compose.local.yml until then.
+#   cp .env.example .env, fill it in, then: docker compose up -d --wait
+name: dwell
+
+x-server: &server
+  image: ${DWELL_IMAGE:-ghcr.io/aiyu-ayaan/dwell-server:latest}
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  networks: [inside]
+  environment: &settings
+    DATABASE_URL: postgres://dwell:${POSTGRES_PASSWORD:?set it in .env}@postgres:5432/dwell
+    CLICKHOUSE_URL: http://clickhouse:8123
+    CLICKHOUSE_USER: dwell
+    CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set it in .env}
+    VALKEY_URL: redis://valkey:6379
+
+services:
+  nginx:
+    image: nginx:1.31-alpine
+    ports: ["${DWELL_LISTEN:-127.0.0.1:8080}:80"]
+    volumes: ["./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    networks: [outside, inside]
+    depends_on: [intake]
+    restart: unless-stopped
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health"], interval: 5s, retries: 12 }
+
+  # Runs once at every start and ends. The other services wait for it.
+  migrate:
+    <<: *server
+    command: migrate
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+
+  intake:
+    <<: *server
+    command: intake
+    environment:
+      <<: *settings
+      LISTEN: 0.0.0.0:8080
+      LOCATION_FILE: /data/city.mmdb
+      # nginx, and any proxy of yours in front of it.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+    volumes: ["./server/data:/data:ro"]
+    deploy: { replicas: "${INTAKE_COPIES:-2}" }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
+
+  writer:
+    <<: *server
+    command: writer
+    deploy: { replicas: "${WRITER_COPIES:-1}" }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
+
+  postgres:
+    image: postgres:18-alpine
+    environment: { POSTGRES_USER: dwell, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: dwell }
+    volumes: ["postgres:/var/lib/postgresql"]
+    networks: [inside]
+    restart: unless-stopped
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dwell"], interval: 2s, retries: 30 }
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.12.2-alpine
+    environment: { CLICKHOUSE_USER: dwell, CLICKHOUSE_PASSWORD: "${CLICKHOUSE_PASSWORD}", CLICKHOUSE_DB: dwell }
+    volumes: ["clickhouse:/var/lib/clickhouse"]
+    ulimits: { nofile: 262144 }
+    mem_limit: ${CLICKHOUSE_MEMORY:-4g}
+    networks: [inside]
+    restart: unless-stopped
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"], interval: 2s, retries: 30 }
+
+  valkey:
+    image: valkey/valkey:9.2.2-alpine
+    # "always": an event is on disk before the app gets its receipt. See 09-phase-0-results.md.
+    # "noeviction": a full queue refuses new events, and the apps keep them. It never throws old ones away.
+    command: valkey-server --appendonly yes --appendfsync always --maxmemory ${QUEUE_MEMORY:-1gb} --maxmemory-policy noeviction
+    volumes: ["valkey:/data"]
+    networks: [inside]
+    restart: unless-stopped
+    healthcheck: { test: ["CMD", "valkey-cli", "ping"], interval: 2s, retries: 30 }
+
+networks:
+  outside: {}
+  inside: { internal: true } # the databases cannot be reached and cannot reach out
+volumes: { postgres: {}, clickhouse: {}, valkey: {} }
