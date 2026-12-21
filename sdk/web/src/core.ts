@@ -1,7 +1,7 @@
 // The client itself: who, when, and sending. Browser tabs and the Electron main process share all of it.
 import { Config, type ControlOptions, type Controls, type Details } from './controls.ts';
 import { type Platform, type Server, Wait, ask, why } from './platform.ts';
-import { type Answer, type Kind, type Props, MAX_BATCH, MAX_EVENTS, MAX_LAST, address, goodEvent, goodFeedback, goodVersion, isGroup, json, judge, parse, subject, uuid } from './rules.ts';
+import { type Answer, type Kind, type Props, type Verdict, MAX_BATCH, MAX_EVENTS, MAX_LAST, address, goodEvent, goodFeedback, goodVersion, isGroup, json, judge, parse, subject, uuid } from './rules.ts';
 import { type Item, type Lost, type Row, counts } from './store.ts';
 
 export interface Options {
@@ -85,6 +85,9 @@ export class Core implements Dwell {
     this.server = { appKey: options.appKey, base: 'base' in to ? to.base : undefined };
     if ('wrong' in to) this.trouble = to.wrong;
     else if (!goodVersion(this.version)) this.trouble = 'The version of the app is longer than 50 characters, so Dwell refuses everything.';
+    // A new key or address is not the one that has to wait, for example a day after a wrong key.
+    const { store } = out, target = `${options.url} ${options.appKey}`;
+    if (store.get('target') !== target) for (const [key, value] of [['wait', null], ['config.wait', null], ['target', target]] as const) store.set(key, value);
     this.wait = new Wait(out, 'wait');
     this.config = new Config(out, this.server, options.controls ?? {}, () => ({ install: this.id('install'), platform: out.name, version: this.version, ...out.about() }), () => this.using());
     if (out.off) return;
@@ -271,7 +274,7 @@ export class Core implements Dwell {
       if (this.closed) return;
       if (verdict.do === 'delete') this.arrived();
       else if (verdict.do === 'drop') this.trouble = 'Dwell refused a feedback.';
-      else return this.wait.after(verdict, why(answer));
+      else return this.later(verdict, answer);
       return store.take(item.id);
     }
     if (!this.consent) return store.take(item.id);
@@ -282,7 +285,7 @@ export class Core implements Dwell {
     const newest = (await store.items()).find(i => i.id === item.id);
     if (!newest || !('link' in newest)) return;
     if (newest.link.token !== token && verdict.do !== 'delete') return;
-    if (verdict.do === 'delete') { this.arrived(); if (current()) this.setPerson(sub, true); }
+    if (verdict.do === 'delete') { this.arrived(); this.trouble = null; if (current()) this.setPerson(sub, true); }
     else if (verdict.do === 'new_visitor') {
       if (current()) {
         this.reset();
@@ -292,10 +295,11 @@ export class Core implements Dwell {
     } else if (verdict.do === 'drop') {
       if (current()) store.set('person', null);
       this.trouble = answer.status === 403 ? 'Dwell refused the sign-in token. Get a new one and call identify again.' : 'Dwell refused a sign-in.';
-    } else return this.wait.after(verdict, why(answer));
+    } else return this.later(verdict, answer);
     await store.take(item.id);
   }
 
+  private later(verdict: Verdict, answer: Answer) { this.trouble = null; this.wait.after(verdict, why(answer)); }
   private arrived() { this.wait.clear(); this.out.store.set('sent', String(this.now)); }
 
   /** The device clock at sending, in the sense of the clock that the event was recorded with. The server finds the age of an event from it. */
@@ -323,7 +327,7 @@ export class Core implements Dwell {
       this.arrived();
       this.limit = MAX_EVENTS;
     } else if (verdict.do === 'split' && rows.length > 1) this.limit = Math.floor(rows.length / 2);
-    else this.wait.after(verdict, why(answer));
+    else this.later(verdict, answer);
   }
 
   /** Says how many events were lost, once something can arrive again. */

@@ -140,6 +140,17 @@ test('a wrong key: once a day, until the key works', async () => {
   assert.deepEqual(w.server.names(), ['app_opened', 'one']);
 });
 
+test('an update with a working key sends what waited', async () => {
+  const w = world();
+  w.dwell.setConsent(true); w.dwell.track('one');
+  w.server.answer = a => a.headers.get('x-app-key') === 'app_new' ? undefined : { status: 401 };
+  await w.clock.go(MINUTE);
+  w.again({ appKey: 'app_new' });
+  await w.clock.go(0);
+  assert.deepEqual(w.server.names(), ['app_opened', 'one']);
+  assert.equal(new Set(w.server.asked.map(a => a.body.install)).size, 1);
+});
+
 test('without consent nothing is kept or sent, and controls and feedback work', async () => {
   const w = world();
   w.dwell.setInUse(true); w.dwell.track('one'); w.dwell.identify(token('7'));
