@@ -35,7 +35,7 @@
     busy = false;
   }
   const link = (m: Member) => confirm.show({ title: `New way in for ${m.name}?`, text: 'You get a link to pass on, for somebody who cannot sign in any more. When it is used, they are signed out everywhere else.', yes: 'Make a link', act: async () => { const r = await api<{ link: string }>('POST', `/team/${m.id}/new-link`); made = { title: `New link for ${m.name}`, text: 'It is shown only once, and works once within 7 days.', label: 'Link', value: r.link }; scrollTo({ top: 0 }); } });
-  const remove = (m: Member) => confirm.show({ title: `Remove ${m.name}?`, text: 'They are signed out at once and cannot come back without a new invite.', yes: 'Remove', act: async () => { await api('DELETE', `/team/${m.id}`); if (m.id === me.member.id) location.replace('/sign-in/'); else await load(); } });
+  const remove = (m: Member) => confirm.show({ title: `Remove ${m.name}`, type: m.email, text: `${m.name} loses access to Dwell:`, lost: ['Signed out at once, on every device', 'Password and connected logins are deleted. To come back, they need a new invite', 'What they changed stays, and the change log says “somebody who left”'], yes: 'Remove this person', act: async () => { await api('DELETE', `/team/${m.id}`); if (m.id === me.member.id) location.replace('/sign-in/'); else await load(); } });
   const cancel = async (i: Invite) => { try { await api('DELETE', `/team/invites/${i.id}`); await load(); note('Invite cancelled'); } catch (e) { error = message(e); } };
 </script>
 

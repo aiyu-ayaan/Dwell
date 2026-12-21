@@ -1,8 +1,8 @@
 <script lang="ts">
-  import Shell from './Shell.svelte';
+  import Settings from './Settings.svelte';
   import ChangesPage from './ChangesPage.svelte';
 </script>
 
-<Shell page="changes" title="Changes" lead="Who changed what. The newest 200.">
+<Settings section="changes" title="Change log" lead="Who changed what, and who looked at a person. The newest 200.">
   {#snippet children(context)}<ChangesPage {...context} />{/snippet}
-</Shell>
+</Settings>

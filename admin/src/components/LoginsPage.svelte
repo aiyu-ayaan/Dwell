@@ -29,13 +29,13 @@
   }
   function renew(p: Provider) { renewing = p; fresh = ''; problem = ''; dialog?.showModal(); }
   async function save(e: SubmitEvent) { e.preventDefault(); busy = true; problem = ''; try { await api('PUT', `/providers/${renewing!.id}`, { client_secret: fresh }); dialog?.close(); note('Secret replaced'); } catch (e) { problem = message(e); } busy = false; }
-  const remove = (p: Provider) => confirm.show({ title: `Remove ${p.name}?`, text: 'Everybody is disconnected from it. Whoever has no password then needs a new link from you.', yes: 'Remove', act: async () => { await api('DELETE', `/providers/${p.id}`); await load(); } });
+  const remove = (p: Provider) => confirm.show({ title: `Remove ${p.name}`, type: p.name, text: `Nobody can sign in with ${p.name} any more:`, lost: ['Everybody is disconnected from it. To use it again, each person has to connect again', 'Whoever has no password needs a new link from you', 'The client ID and the secret are deleted'], yes: 'Remove this service', act: async () => { await api('DELETE', `/providers/${p.id}`); await load(); } });
 </script>
 
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
 {#if !owner}<p class="soft">Only owners can change login services.</p>{:else}
   {#if callback}<section class="card made" role="status"><header class="line"><h2>One more step</h2><button class="button" onclick={() => (callback = '')}>Done</button></header><p>Enter this callback address in the settings of the service. Without it nobody can sign in with it.</p><Secret label="Callback address" value={callback} /></section>{/if}
-  {#if list?.length}<section class="card"><header><h2>In use</h2><p class="soft">A login alone gives no access. A person connects it with an invite link or under “Your account”.</p></header>
+  {#if list?.length}<section class="card"><header><h2>In use</h2><p class="soft">A login alone gives no access. A person connects it with an invite link or under <a href="/settings/account/">Your account</a>.</p></header>
     <ul class="rows">{#each list as p (p.id)}<li class="line"><strong>{p.name}</strong><div class="actions"><button class="button" onclick={() => renew(p)}>Replace secret</button><button class="button danger" onclick={() => remove(p)}>Remove</button></div></li>{/each}</ul></section>{/if}
   <section class="card"><header><h2>Add a login service</h2></header>
     <form method="post" onsubmit={add}>
