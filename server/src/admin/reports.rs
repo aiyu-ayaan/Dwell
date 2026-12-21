@@ -83,13 +83,17 @@ impl Scope {
 
 /// Seconds of a person on a day: with everything (app 0, platform ""), with each app unless there is a `single` one, and on each platform. Two devices at the same time count once.
 /// A break of more than 5 minutes between two events is not counted, and neither is what comes after the last event.
-/// Each visit is first folded into its parts without a break: adding up every step between two events took ten times as long.
+/// Each person and day is grouped once and then split. Most have one visit: its steps are added up, and only several visits are compared for times that overlap.
 pub fn time(of: &str, single: bool) -> String {
-    let (app, sets) = if single { ("", "(day, visitor), (platform, day, visitor)") } else { ("app, ", "(day, visitor), (app, day, visitor), (platform, day, visitor)") };
-    format!("(SELECT {app}platform, day, visitor, intervalLengthSum(part.1, part.2) / 1000 AS seconds FROM (
-        SELECT app, platform, day, visitor, arrayJoin(arrayMap(s -> (s[1], s[-1]), arraySplit((t, gap) -> gap > 300000, at, arrayDifference(at)))) AS part FROM (
-            SELECT app, any(platform) AS platform, day, visitor, session, arraySort(arrayMap(t -> toUnixTimestamp64Milli(t), groupUniqArrayArray(at))) AS at FROM (SELECT * FROM person_visits WHERE {of}) GROUP BY app, day, visitor, session))
-        GROUP BY GROUPING SETS ({sets}))")
+    let (app, apps) = if single { ("", "") } else { ("part.1 AS app, ", ", arrayMap(v -> (v.1.1, ''), visits)") };
+    format!("(SELECT {app}part.2 AS platform, day, visitor,
+        arrayFilter(v -> part.1 IN (0, v.1.1) AND part.2 IN ('', v.2), visits) AS mine,
+        if(length(mine) = 1, [], arrayFlatten(arrayMap(v -> arrayMap(s -> (s[1], s[-1]), arraySplit((t, gap) -> gap > 300000, v.3, arrayDifference(v.3))), mine))) AS spans,
+        if(length(mine) = 1, arraySum(gap -> if(gap > 300000, 0, gap), arrayDifference(mine[1].3)), ifNull(arrayReduce('intervalLengthSum', spans.1, spans.2), 0)) / 1000 AS seconds
+        FROM (SELECT day, visitor, groupArray(((app, session), toString(platform), arraySort(arrayMap(t -> toUnixTimestamp64Milli(t), at)))) AS found, arrayDistinct(found.1) AS ids,
+            if(length(ids) = length(found), found, arrayMap(id -> (id, arrayFirst(v -> v.1 = id, found).2, arraySort(arrayFlatten(arrayMap(v -> v.3, arrayFilter(v -> v.1 = id, found))))), ids)) AS visits
+            FROM person_visits WHERE {of} GROUP BY day, visitor)
+        ARRAY JOIN arrayDistinct(arrayConcat([(toUInt32(0), '')], arrayMap(v -> (toUInt32(0), v.2), visits){apps})) AS part)")
 }
 
 /// People, new people, visits and typical time: together, for each app, for each platform, and day by day.

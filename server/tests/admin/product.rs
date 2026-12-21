@@ -180,6 +180,28 @@ async fn numbers_match_a_hand_count() {
     s.stop().await;
 }
 
+/// The table of visits puts rows together later. Until then a visit can be in two rows, and its time must be the same.
+#[tokio::test]
+async fn time_counts_a_visit_in_halves_once_and_two_devices_at_once_once() {
+    let s = Server::start().await;
+    let mut owner = s.owner().await;
+    let id = 1_000_000 + (Uuid::new_v4().as_u128() % 1_000_000_000) as i32;
+    sqlx::query(sqlx::AssertSqlSafe(format!("ALTER TABLE app ALTER id RESTART WITH {id}"))).execute(&s.pg).await.unwrap();
+    owner.json(Method::POST, "/api/apps", json!({ "name": "A", "platforms": ["web", "android"] })).await;
+    let (ch, who) = (ClickHouse::from_env(), Uuid::new_v4());
+    let noon = (chrono::Utc::now().date_naive() - chrono::Days::new(1)).and_hms_opt(12, 0, 0).unwrap();
+    let rows = |visit: u128, platform: &str, seconds: &[i64]| seconds.iter().map(|at| { let at = (noon + chrono::TimeDelta::seconds(*at)).format("%F %T%.3f").to_string();
+        json!({ "app": id, "name": "open", "ts": at, "corrected": at, "day": noon.date(), "event_id": Uuid::new_v4(), "install": who, "visitor": who, "session": Uuid::from_u128(visit), "platform": platform, "version": "1", "country": "", "region": "", "city": "", "props": "{}" }).to_string() }).collect::<Vec<_>>().join("\n");
+    // On the web 0 to 200 and, after a long break, 1000 to 1100: 300 seconds. On the phone 100 to 250, of which 50 are not on the web too.
+    for half in [rows(1, "web", &[0, 200, 1100]), rows(1, "web", &[100, 1000]), rows(2, "android", &[100, 250])] { ch.insert_events(half).await.unwrap(); }
+    let o = owner.get(&format!("/api/reports?days=7&app={id}")).await;
+    assert_eq!((&o["all"]["sum"]["time"], &o["platforms"][0]["sum"]["time"], &o["platforms"][1]["sum"]["time"], &o["all"]["sum"]["visits"]), (&json!(350.0), &json!(300.0), &json!(150.0), &json!(2.0)));
+    let r = owner.get(&format!("/api/reports/usage?days=7&app={id}")).await;
+    assert_eq!((&r["actions"][0]["people"], &r["actions"][0]["times"], &r["actions"][0]["platforms"]), (&json!(1), &json!(7), &json!(["web", "android"])));
+    assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{id}"), json!({ "confirm": "A" })).await, 204);
+    s.stop().await;
+}
+
 #[tokio::test]
 async fn an_app_can_be_changed_and_a_new_one_can_begin_with_its_controls() {
     let s = Server::start().await;
