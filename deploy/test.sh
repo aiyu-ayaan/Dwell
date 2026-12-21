@@ -8,7 +8,8 @@ dc() { docker compose -f docker-compose.local.yml "$@"; }
 ch() { dc exec -T clickhouse clickhouse-client --user dwell --password "$CLICKHOUSE_PASSWORD" -d dwell -q "$1"; }
 fail() { echo "FAILED: $1"; exit 1; }
 source .env
-url=http://${DWELL_LISTEN:-127.0.0.1:8080}
+url=https://${DWELL_LISTEN:-127.0.0.1:8443}
+curl() { command curl --cacert deploy/certs/cert.pem "$@"; }
 app=$(dc run --rm -T migrate create-app "Test $(date +%s)" web 2>/dev/null); echo "${app%%,*}"
 id=${app#app }; id=${id%%,*}; key=${app##* }
 sent=0
@@ -44,6 +45,8 @@ for _ in $(seq 20); do [ "$(post)" = 200 ] && { sent=$((sent + 1)); break; }; sl
 docker kill "$(dc ps -q intake | head -1)" >/dev/null; for _ in $(seq 10); do send 200; done
 dc up -d --wait intake 2>/dev/null; stored "one of two intakes killed"
 
+[ "$(curl -s -o /dev/null -w '%{http_code}' http://${DWELL_LISTEN_HTTP:-127.0.0.1:8080}/v1/batch)" = 301 ] || fail "HTTP is not sent to HTTPS"
+! curl -s --tls-max 1.1 $url/health >/dev/null || fail "old TLS is accepted"; echo "ok: only HTTPS"
 codes=$(body='{}'; for _ in $(seq 600); do echo "url = $url/v1/batch"; echo 'output = /dev/null'; done | curl -s -Z --parallel-max 50 -d '{}' -w '%{http_code}\n' -K - | sort | uniq -c)
 grep -q 429 <<<"$codes" || fail "no request limit: $codes"; echo "ok: request limit"
 ! dc logs nginx intake writer 2>&1 | grep -E '\b(172|192)\.[0-9]+\.[0-9]+\.[0-9]+' || fail "an address is in the logs"
