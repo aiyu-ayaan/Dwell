@@ -134,7 +134,7 @@ pub async fn remove(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
 pub async fn forget(admin: &Admin, which: String) -> anyhow::Result<()> {
     async fn delete(ch: &crate::clickhouse::ClickHouse, which: &str) -> anyhow::Result<()> {
         for table in ["events", "activity", "visits", "links"] { ch.query(&format!("DELETE FROM {table} WHERE {which}")).await?; }
-        ch.query("SYSTEM DROP QUERY CACHE").await?; // it may still show who was deleted
+        ch.forget_answers().await?; // it may still show who was deleted
         Ok(())
     }
     delete(&admin.ch, &which).await?;
