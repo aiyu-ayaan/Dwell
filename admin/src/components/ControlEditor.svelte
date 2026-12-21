@@ -16,7 +16,9 @@
   let ids = $state<number[]>([]), nextId = 0; // rules have no ID of their own, and inputs must move with their rule
   ids = JSON.parse(before).rules.map(() => nextId++);
   const canChange = $derived(app.role !== 'viewer');
-  const complete = $derived([draft.value, ...draft.rules.map(r => r.value)].every(v => v !== undefined && v !== null || control.kind === 'json' && v === null));
+  const nameBlank = $derived(!draft.name.trim());
+  const valuesComplete = $derived([draft.value, ...draft.rules.map(r => r.value)].every(v => (v !== undefined && v !== null && !Number.isNaN(v)) || (control.kind === 'json' && v === null)));
+  const complete = $derived(!nameBlank && valuesComplete);
   $effect(() => { dirty = JSON.stringify(draft) !== before; });
   $effect(() => () => { dirty = false; });
 
@@ -67,8 +69,8 @@ const ${control.key.replace(/_+(\w?)/g, (_, c: string) => c.toUpperCase())} = va
 
 <div class="stack">
   <section class="card"><header class="line"><div><h2>{control.name}</h2>{#if control.about}<p class="soft small">{control.about}</p>{/if}<code class="dev">{control.key}</code></div>
-      {#if canChange}<div class="actions">{#if others.length}<button class="button" disabled={dirty} onclick={() => { target = others[0].id; problem = ''; copying?.showModal(); }}>Copy to another app</button>{/if}{#if control.kind === 'switch' && !control.off}<button class="button danger" disabled={busy || dirty} onclick={() => save({ ...setting(control), off: true }, 'Off for everyone')}>Switch off for everyone</button>{/if}<button class="button danger" disabled={busy} onclick={remove}>Delete</button></div>{/if}</header>
-    {#if control.off}<div class="notice"><p><strong>Off for everyone.</strong> What is set below stays saved, but is not used.</p>{#if canChange}<button class="button" disabled={busy || dirty} onclick={() => save({ ...setting(control), off: false }, 'On again, as before')}>Switch on again</button>{/if}</div>{/if}
+      {#if canChange}<div class="actions">{#if others.length}<button type="button" class="button" disabled={dirty} onclick={() => { target = others[0].id; problem = ''; copying?.showModal(); }}>Copy to another app</button>{/if}{#if control.kind === 'switch' && !control.off}<button type="button" class="button danger" disabled={busy || dirty} onclick={() => save({ ...setting(control), off: true }, 'Off for everyone')}>Switch off for everyone</button>{/if}<button type="button" class="button danger" disabled={busy} onclick={remove}>Delete</button></div>{/if}</header>
+    {#if control.off}<div class="notice"><p><strong>Off for everyone.</strong> What is set below stays saved, but is not used.</p>{#if canChange}<button type="button" class="button" disabled={busy || dirty} onclick={() => save({ ...setting(control), off: false }, 'On again, as before')}>Switch on again</button>{/if}</div>{/if}
     <p class="soft">{draft.rules.length ? 'Dwell reads this from top to bottom. The first line that fits a person counts.' : 'Everyone gets the same.'}</p>
     <ol class="rules">
       {#each draft.rules as r, i (ids[i])}
@@ -80,27 +82,27 @@ const ${control.key.replace(/_+(\w?)/g, (_, c: string) => c.toUpperCase())} = va
             <label class="field"><span class="label">Share of people: {r.percent}%</span><input type="range" min="0" max="100" step="5" bind:value={r.percent} /></label>
             <div class="field"><span class="label">They get</span><ValueInput kind={control.kind} bind:value={r.value} label="They get" /></div>
           </div></fieldset>
-          {#if canChange}<div class="actions"><button class="button icon-only" aria-label="Move up" disabled={i === 0} onclick={() => move(i, -1)}><Icon name="up" /></button><button class="button icon-only" aria-label="Move down" disabled={i === draft.rules.length - 1} onclick={() => move(i, 1)}><Icon name="down" /></button><button class="button danger" onclick={() => drop(i)}>Remove line</button></div>{/if}</li>
+          {#if canChange}<div class="actions"><button type="button" class="button icon-only" aria-label="Move line up" disabled={i === 0} onclick={() => move(i, -1)}><Icon name="up" /></button><button type="button" class="button icon-only" aria-label="Move line down" disabled={i === draft.rules.length - 1} onclick={() => move(i, 1)}><Icon name="down" /></button><button type="button" class="button danger" onclick={() => drop(i)}>Remove line</button></div>{/if}</li>
       {/each}
       <li><div class="field"><span class="label">{draft.rules.length ? 'Everyone else gets' : 'Everyone gets'}</span><ValueInput kind={control.kind} bind:value={draft.value} label="Everyone else gets" disabled={!canChange} /></div></li>
     </ol>
-    {#if canChange}<details class="more"><summary>Name and description</summary><div class="fields">
-      <label class="field"><span class="label">Name</span><input type="text" maxlength="100" bind:value={draft.name} /></label>
+    {#if canChange}<details class="more" open={nameBlank}><summary>Name and description</summary><div class="fields">
+      <label class="field"><span class="label">Name</span><input type="text" maxlength="100" required aria-invalid={nameBlank ? 'true' : undefined} aria-describedby={nameBlank ? 'ctrl-name-err' : undefined} bind:value={draft.name} />{#if nameBlank}<small id="ctrl-name-err" class="bad" role="alert">Enter a name for this control.</small>{/if}</label>
       <label class="field"><span class="label">What does it do?</span><input type="text" maxlength="300" placeholder="For the rest of your team" bind:value={draft.about} /></label>
       {#if control.kind === 'number'}<label class="field"><span class="label">Unit</span><input type="text" maxlength="20" placeholder="For example: MB" bind:value={draft.unit} /></label>{/if}</div></details>{/if}
-    {#if canChange}<div><button class="button" onclick={add}><Icon name="plus" />Add a line for some people</button></div>{/if}
+    {#if canChange}<div><button type="button" class="button" onclick={add}><Icon name="plus" />Add a line for some people</button></div>{/if}
   </section>
   {#if error}<p class="bad" role="alert">{error}</p>{/if}
-  {#if dirty}<div class="savebar"><span><strong>Not published yet</strong><br /><small class="soft">Only {app.name} changes. Apps get it the next time they ask.</small></span><div class="actions"><button class="button" onclick={discard}>Discard</button><button class="button main" disabled={busy || !complete} onclick={() => save(draft, 'Published')}>Publish</button></div></div>{/if}
+  {#if dirty}<div class="savebar" role="region" aria-label="Unsaved changes"><span><strong>Not published yet</strong><br /><small class="soft">{!complete ? 'Finish the highlighted fields above before publishing.' : `Only ${app.name} changes. Apps get it the next time they ask.`}</small></span><div class="actions"><button type="button" class="button" disabled={busy} onclick={discard}>Discard</button><button type="button" class="button main" disabled={busy || !complete} aria-busy={busy} onclick={() => save(draft, 'Published')}>{busy ? 'Publishing…' : 'Publish'}</button></div></div>{/if}
   <section class="card"><header><h2>Who sees this?</h2><p class="soft small" aria-live="polite">{dirty ? 'After you publish' : 'Now'}, counted from devices in the last 30 days</p></header>
     {#if getsError}<p class="bad" role="alert">{getsError}</p>{:else if gets}
       <div class="gets">{#each app.platforms as p (p)}<div style:--c="var(--{p})"><Plat on={p} />
         {#if on(p).length}<ul>{#each on(p).slice(0, 5) as g, i (i)}<li><span class="share" aria-hidden="true"><i style:width="{share(g)}%"></i></span><strong>{say(g.value, draft.unit).slice(0, 40)}</strong><span class="soft">{g.people === null ? 'Fewer than 10' : number(g.people)}</span><span class="soft">{g.people === null ? '' : `${Math.round(share(g))}%`}</span></li>{/each}</ul>{:else}<span class="soft">Nobody yet</span>{/if}</div>{/each}</div>
-    {:else}<p class="soft">Counting</p>{/if}</section>
-  <section class="card"><details class="more"><summary>For your developer: read this control in the app</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre tabindex="0">{code}</pre><p class="soft small">Keep the last answer on the device, and start without waiting for a new one. A change arrives within about 10 seconds after the app asks. The key is in <a href="/settings/app/?id={app.id}">the settings of {app.name}</a>.</p><button class="button" onclick={() => clip(code)}>Copy the code</button></details></section>
+    {:else}<div class="skeleton-inline" role="status"><span class="sr">Counting</span><span class="skel-bar skel-w-lg"></span><span class="skel-bar skel-w-md"></span></div>{/if}</section>
+  <section class="card"><details class="more"><summary>For your developer: read this control in the app</summary><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre tabindex="0">{code}</pre><p class="soft small">Keep the last answer on the device, and start without waiting for a new one. A change arrives within about 10 seconds after the app asks. The key is in <a href="/settings/app/?id={app.id}">the settings of {app.name}</a>.</p><button type="button" class="button" onclick={() => clip(code)}>Copy the code</button></details></section>
   <section class="card"><header><h2>History</h2></header>
-    {#await api<Past[]>('GET', `${path}/history`)}<p class="soft">Loading</p>{:then past}
-      <ul class="rows">{#each past as h, i (h.id)}<li class="line"><div><p>{h.setting.off ? 'Off for everyone' : [...h.setting.rules.map(r => `${sayRule(r)}: ${say(r.value, h.setting.unit)}`), `${h.setting.rules.length ? 'everyone else' : 'Everyone'}: ${say(h.setting.value, h.setting.unit)}`].join('. ')}</p><span class="soft small">{h.by ?? 'Somebody who left'}, {when(h.at)}{i ? '' : ', now'}</span></div>{#if i && canChange}<button class="button" disabled={busy || dirty} onclick={() => save(setting(h.setting), 'Back to the older setting')}>Use this again</button>{/if}</li>{/each}</ul>
+    {#await api<Past[]>('GET', `${path}/history`)}<div class="skeleton-inline" role="status"><span class="sr">Loading history</span><span class="skel-bar skel-w-full"></span><span class="skel-bar skel-w-lg"></span></div>{:then past}
+      <ul class="rows">{#each past as h, i (h.id)}<li class="line"><div><p>{h.setting.off ? 'Off for everyone' : [...h.setting.rules.map(r => `${sayRule(r)}: ${say(r.value, h.setting.unit)}`), `${h.setting.rules.length ? 'everyone else' : 'Everyone'}: ${say(h.setting.value, h.setting.unit)}`].join('. ')}</p><span class="soft small">{h.by ?? 'Somebody who left'}, {when(h.at)}{i ? '' : ', now'}</span></div>{#if i && canChange}<button type="button" class="button" disabled={busy || dirty} onclick={() => save(setting(h.setting), 'Back to the older setting')}>Use this again</button>{/if}</li>{/each}</ul>
     {:catch e}<p class="bad" role="alert">{message(e)}</p>{/await}</section>
 </div>
 <Confirm bind:this={confirm!} />

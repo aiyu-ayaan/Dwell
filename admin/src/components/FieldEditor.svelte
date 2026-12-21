@@ -37,13 +37,13 @@
   {#if !app}<div class="field"><label for="field-app">For which app?</label><select id="field-app" value={chosen} onchange={e => choose(Number(e.currentTarget.value))}>{#each apps as a (a.id)}<option value={a.id}>{a.name}</option>{/each}</select></div>{/if}
   {#if !edited}<div class="pick" role="group" aria-label="Kind of field"><button type="button" aria-pressed={!own} onclick={() => { own = false; problem = ''; }}>Ready-made</button><button type="button" aria-pressed={own} onclick={() => { own = true; problem = ''; }}>My own</button></div>{/if}
   {#if own}
-    <div class="field"><label for="field-name">What is it called?</label><input id="field-name" bind:value={name} required maxlength="100" placeholder="For example: Export format" autocomplete="off" aria-describedby="field-help" /><small id="field-help">{#if newKey}Developers send it as <code>{newKey}</code>.{:else}Developers get a short name made from it.{/if}</small></div>
+    <div class="field"><label for="field-name">What is it called?</label><input id="field-name" bind:value={name} required maxlength="100" placeholder="For example: Export format" autocomplete="off" aria-invalid={taken || (!!name.trim() && !newKey) ? 'true' : undefined} aria-describedby={taken || problem ? 'field-help field-error' : 'field-help'} /><small id="field-help">{#if newKey}Developers send it as <code>{newKey}</code>.{:else}Developers get a short name made from it.{/if}</small></div>
     <div class="field"><label for="field-unit">Unit, if it is a number</label><input id="field-unit" bind:value={unit} maxlength="20" placeholder="For example: pages" autocomplete="off" /></div>
     <div class="field"><label for="field-about">A note for your team</label><input id="field-about" bind:value={about} maxlength="300" placeholder="What does it tell you?" autocomplete="off" /></div>
   {:else}
     <fieldset class="ready"><legend class="sr">Ready-made fields</legend>{#each READY as r (r.key)}<label class={['choice', has(r.key) && 'there']}><input type="checkbox" value={r.key} bind:group={picked} disabled={!known || has(r.key)} /><span><strong>{r.name}</strong><small>{has(r.key) ? 'Already there' : r.about}</small></span></label>{/each}</fieldset>
   {/if}
   {#if !edited}<p class="soft small">Your app has to send a field before numbers appear. Dwell shows what your developer has to write.</p>{/if}
-  <p class="bad" role="alert" hidden={!problem && !taken}>{taken ? 'This app already has a custom field with this name for developers.' : problem}</p>
-  <div class="actions"><button type="button" class="button" onclick={() => dialog?.close()}>Cancel</button><button class="button main" disabled={busy || taken || !known || (!own && !picked.length)}>{edited ? 'Save' : !own && picked.length > 1 ? `Add ${picked.length} fields` : 'Add field'}</button></div>
+  <p id="field-error" class="bad" role="alert" hidden={!problem && !taken}>{taken ? 'This app already has a custom field with this name for developers.' : problem}</p>
+  <div class="actions"><button type="button" class="button" onclick={() => dialog?.close()}>Cancel</button><button type="submit" class="button main" disabled={busy || taken || !known || (!own && !picked.length)}>{edited ? 'Save' : !own && picked.length > 1 ? `Add ${picked.length} fields` : 'Add field'}</button></div>
 </form></dialog>

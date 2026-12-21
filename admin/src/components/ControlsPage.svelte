@@ -20,9 +20,14 @@
     { title: 'Lowest allowed version', text: 'Ask people with an old one to update', kind: 'text', value: '', about: 'Apps older than this ask for an update, for example 2.4.0. Empty allows all' },
   ];
   const own = $derived(list?.filter(c => c.app === app?.id) ?? []), open = $derived(own.find(c => c.key === key) ?? own[0]);
+  const byAppKey = $derived(new Map((list ?? []).map(c => [`${c.app}:${c.key}`, c])));
+  const controlFor = (appId: number, k: string) => byAppKey.get(`${appId}:${k}`);
   $effect(() => { unsaved.text = dirty ? 'Publish or discard your change first' : ''; return () => { unsaved.text = ''; }; });
   const fits = (key: string, name: string) => `${key} ${name}`.toLowerCase().includes(find.trim().toLowerCase());
   const hidden = $derived(own.filter(c => !fits(c.key, c.name)));
+  const newKey = $derived(keyFor(name));
+  const nameInvalid = $derived(!!name.trim() && !newKey);
+  const nameTaken = $derived(!!newKey && own.some(c => c.key === newKey));
   // Controls that most apps have come first.
   const keys = $derived([...new Map((list ?? []).map(c => [c.key, c.name]))].sort((a, b) => (list ?? []).filter(c => c.key === b[0]).length - (list ?? []).filter(c => c.key === a[0]).length));
   const brief = (c: Control) => c.off ? 'Off for everyone' : c.rules.length ? 'Different for some people' : `${say(c.value, c.unit).slice(0, 40)} for everyone`;
@@ -35,32 +40,36 @@
   }
   function start(from?: (typeof READY)[number]) { name = from?.title ?? ''; about = from?.about ?? ''; unit = ''; kind = from?.kind ?? 'switch'; value = from ? from.value : false; problem = ''; if (!dialog?.open) dialog?.showModal(); }
   async function create(e: SubmitEvent) {
-    e.preventDefault(); busy = true; problem = '';
-    const next = keyFor(name);
-    try { await api('POST', `/apps/${app!.id}/controls`, { key: next, kind, name, about, unit: kind === 'number' ? unit : '', value }); await load(); dialog?.close(); pick(next); note('Control made'); } catch (e) { problem = message(e); }
+    e.preventDefault();
+    if (!newKey) { problem = 'Use some letters from a to z in the name, so developers can write it.'; return; }
+    if (nameTaken) { problem = 'This app already has a control with that developer name.'; return; }
+    busy = true; problem = '';
+    try { await api('POST', `/apps/${app!.id}/controls`, { key: newKey, kind, name, about, unit: kind === 'number' ? unit : '', value }); await load(); dialog?.close(); pick(newKey); note('Control made'); } catch (e) { problem = message(e); }
     busy = false;
   }
 </script>
 
-{#if error}<div class="notice bad" role="alert"><p>{error} Your apps are fine, they keep what they last received.</p><button class="button" onclick={load}>Try again</button></div>{/if}
-{#if list && !app}
+{#if error}<div class="notice bad" role="alert"><p>{error} Your apps are fine, they keep what they last received.</p><button type="button" class="button" onclick={load}>Try again</button></div>{/if}
+{#if !list && !error}
+  <div class="skeleton" role="status"><span class="sr">Loading controls</span><div class="skel-card skel-hero"><div class="skel-chart"></div></div></div>
+{:else if list && !app}
   {#if keys.length}
-    <div class="tools"><label class="sr" for="find">Find a control</label><input type="search" id="find" placeholder="Find a control" bind:value={find} /></div>
+    <div class="tools"><label class="sr" for="find">Find a control</label><input type="search" id="find" placeholder="Find a control" bind:value={find} />{#if find}<button type="button" class="link" aria-label="Clear search" onclick={() => (find = '')}>Clear</button>{/if}</div>
     <section class="card"><header><h2>Side by side</h2><p class="soft">Each app has its own controls, so a change in one never reaches another. Select a value to change it.</p></header>
       <div class="scroll"><table><thead><tr><th>Control</th>{#each apps as a (a.id)}<th><AppTag app={a} /></th>{/each}</tr></thead>
-        <tbody>{#each keys.filter(([k, n]) => fits(k, n)) as [k, n] (k)}<tr><td>{n}<code class="dev">{k}</code></td>{#each apps as a (a.id)}{@const c = list.find(c => c.app === a.id && c.key === k)}<td>{#if c}<a href="?app={a.id}&key={k}">{brief(c)}</a>{:else}<span class="soft">Not in this app</span>{/if}</td>{/each}</tr>{:else}<tr><td colspan={apps.length + 1} class="soft">Nothing matches.</td></tr>{/each}</tbody></table></div></section>
+        <tbody>{#each keys.filter(([k, n]) => fits(k, n)) as [k, n] (k)}<tr><td>{n}<code class="dev">{k}</code></td>{#each apps as a (a.id)}<td>{#if controlFor(a.id, k)}<a href="?app={a.id}&key={k}">{brief(controlFor(a.id, k)!)}</a>{:else}<span class="soft">Not in this app</span>{/if}</td>{/each}</tr>{:else}<tr><td colspan={apps.length + 1} class="soft">Nothing matches.</td></tr>{/each}</tbody></table></div></section>
   {:else}<section class="blank"><h2>No controls yet</h2><p class="soft">Choose an app at the top left to make its first control.</p></section>{/if}
 {:else if list && app}
   {#if !own.length}
-    <section class="blank"><h2>No controls yet</h2><p class="soft">A control changes something in {app.name} without an update. For example, it can show or hide a button.</p>{#if app.role !== 'viewer'}<button class="button main" onclick={() => start()}>Make the first control</button>{/if}</section>
+    <section class="blank"><h2>No controls yet</h2><p class="soft">A control changes something in {app.name} without an update. For example, it can show or hide a button.</p>{#if app.role !== 'viewer'}<button type="button" class="button main" onclick={() => start()}>Make the first control</button>{/if}</section>
     {#if app.role !== 'viewer'}<section class="card"><header><h2>Or start with one of these</h2></header>{@render ready()}</section>{/if}
   {:else}
     <div class="split">
       <section class="card" aria-label="Controls of {app.name}">
-        <label class="sr" for="find">Find a control</label><input type="search" id="find" placeholder="Find a control" bind:value={find} />
-        {#if hidden.length === own.length}<p class="soft small">Nothing matches.</p>{/if}
-        <ul class="keys">{#each own.filter(c => !hidden.includes(c)) as c (c.key)}<li><button aria-current={c === open ? 'true' : undefined} onclick={() => pick(c.key)}><span>{c.name}</span><small>{brief(c)}</small></button></li>{/each}</ul>
-        {#if app.role !== 'viewer'}<button class="button" onclick={() => start()}><Icon name="plus" />New control</button>{/if}
+        <div class="with-button"><label class="sr" for="find">Find a control</label><input type="search" id="find" placeholder="Find a control" bind:value={find} />{#if find}<button type="button" class="link" aria-label="Clear search" onclick={() => (find = '')}>Clear</button>{/if}</div>
+        {#if hidden.length === own.length}<p class="soft small" role="status">Nothing matches.</p>{/if}
+        <ul class="keys">{#each own.filter(c => !hidden.includes(c)) as c (c.key)}<li><button type="button" aria-current={c === open ? 'true' : undefined} onclick={() => pick(c.key)}><span>{c.name}</span><small>{brief(c)}</small></button></li>{/each}</ul>
+        {#if app.role !== 'viewer'}<button type="button" class="button" onclick={() => start()}><Icon name="plus" />New control</button>{/if}
       </section>
       {#key open.key + open.version}<ControlEditor control={open} {app} {apps} all={list} bind:dirty saved={load} />{/key}
     </div>
@@ -71,12 +80,12 @@
   <dialog bind:this={dialog} aria-labelledby="new-title"><form method="post" onsubmit={create}>
     <h2 id="new-title">New control for {app.name}</h2>
     {#if own.length && READY.some(r => !own.some(c => c.key === keyFor(r.title)))}<details class="more"><summary>Start with a ready-made one</summary>{@render ready()}</details>{/if}
-    <div class="field"><label for="new-name">What does it change?</label><input id="new-name" bind:value={name} required maxlength="100" placeholder="For example: Export to PDF" aria-describedby="new-help" /><small id="new-help">{#if keyFor(name)}Developers call it <code>{keyFor(name)}</code>. {/if}A developer connects it to the app once. After that you change it here.</small></div>
+    <div class="field"><label for="new-name">What does it change?</label><input id="new-name" bind:value={name} required maxlength="100" placeholder="For example: Export to PDF" aria-invalid={nameInvalid || nameTaken ? 'true' : undefined} aria-describedby={nameInvalid || nameTaken ? 'new-help new-error' : 'new-help'} /><small id="new-help">{#if newKey}Developers call it <code>{newKey}</code>. {/if}A developer connects it to the app once. After that you change it here.</small></div>
     <div class="field"><label for="new-kind">What do you want to choose?</label><select id="new-kind" bind:value={kind} onchange={() => (value = START[kind])}>{#each Object.entries(KIND) as [id, text] (id)}<option value={id}>{text}</option>{/each}</select></div>
     {#if kind === 'number'}<div class="field"><label for="new-unit">Unit, if there is one</label><input id="new-unit" bind:value={unit} maxlength="20" placeholder="For example: MB" autocomplete="off" /></div>{/if}
     <div class="field"><span class="label">What should everyone get at first?</span>{#key kind}<ValueInput {kind} bind:value label="What should everyone get at first?" />{/key}</div>
     <div class="field"><label for="new-about">A note for your team</label><input id="new-about" bind:value={about} maxlength="300" placeholder="What changes for people?" autocomplete="off" /></div>
-    <p class="bad" role="alert" hidden={!problem}>{problem}</p>
-    <div class="actions"><button type="button" class="button" onclick={() => dialog?.close()}>Cancel</button><button class="button main" disabled={busy || value === undefined || value === null}>Make control</button></div>
+    <p id="new-error" class="bad" role="alert" hidden={!problem && !nameInvalid && !nameTaken}>{nameInvalid ? 'Use some letters from a to z in the name, so developers can write it.' : nameTaken ? 'This app already has a control with that developer name.' : problem}</p>
+    <div class="actions"><button type="button" class="button" onclick={() => dialog?.close()}>Cancel</button><button type="submit" class="button main" disabled={busy || nameInvalid || nameTaken || value === undefined || value === null}>Make control</button></div>
   </form></dialog>
 {/if}
