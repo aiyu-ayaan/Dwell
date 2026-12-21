@@ -101,6 +101,7 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [x] Receipts that name the batch; waiting times for full queues
 - [ ] Rust SDK with offline queue and dropped-event count (queue done; sending and saving the dropped count are open)
 - [ ] TypeScript SDK for web, Tauri and Electron, with the same queue rules
+- [ ] An example app for each library with the real code: consent, events, sign-in, controls, feedback ([15](docs/15-library-design.md#examples))
 - [ ] Clock correction and events up to 90 days late (done in the server; a clock that changes while events wait needs the SDK's second clock)
 - [ ] Outage tests from [07](docs/07-client-libraries.md)
 - [ ] Active users, usage time, retention, versions, in total and per platform

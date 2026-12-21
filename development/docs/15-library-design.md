@@ -174,6 +174,20 @@ What the app can choose:
 - `sendBeacon` cannot send the header `x-app-key`. The web library uses `fetch` with `keepalive`, which has the same limit of 64 KiB for all open requests ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/RequestInit)). The last batch is cut to 60 KB.
 - Android: identities, queue and values are excluded from backup by living in `noBackupFilesDir`, which the system never backs up ([Android](https://developer.android.com/reference/android/content/Context#getNoBackupFilesDir())).
 
+## Examples
+
+Each library has a small app that runs and uses the real library, not pieces of code in a document. They are built with the tests, so they cannot become wrong unnoticed.
+
+| Folder | Shows |
+| --- | --- |
+| `sdk/rust/examples/` | A desktop program |
+| `sdk/web/example/` | A website, and the main process and page of an Electron app |
+| `sdk/android/example/` | An Android app with Compose |
+
+Each one shows, in this order: start; **asking for consent**, with what happens on yes, no and a changed mind; events; sign-in with `identify`, called again after a later consent; sign-out; controls with their settings; feedback, with the ready dialog where there is one; status.
+
+Until somebody agrees, nothing is recorded, and Overview and Reports stay empty for that person. The examples and each README say this first, because it looks like a mistake otherwise.
+
 ## Not in the first version
 
 Surveys with questions made in the admin app, the inbox and push, the live connection, and sending a refusal to the server: the server has no request for them yet. Page views are not recorded by themselves, because addresses of pages can hold secrets; the app calls `track`.
