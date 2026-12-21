@@ -59,6 +59,7 @@ dwell.set_in_use(false);  // it is not, or there was no input for 5 minutes
 - An event with an empty name, a name over 100 characters, more than 8 KB of fields, or fields nested more than 20 levels is not saved, and counts as `invalid`.
 - Never put names, email addresses or passwords in fields.
 - **Call `set_in_use`.** A library cannot see windows, and time of use is measured from it. It also keeps controls fresh. Without it a visit is only as long as the time between its events.
+- Leaving and coming back within a second, as when the focus goes from one window to another, does not count as leaving.
 - The library records `app_opened`, `app_active` (every 4 quiet minutes in use), `app_closed`, and `events_dropped` when events were lost.
 - A visit ends after 30 minutes without events, also across a restart.
 
@@ -152,8 +153,10 @@ tauri::Builder::default()
         app.manage(dwell::Dwell::start(config));
         Ok(())
     })
-    .on_window_event(|window, event| if let tauri::WindowEvent::Focused(focused) = event {
-        window.state::<dwell::Dwell>().set_in_use(*focused);
+    .on_window_event(|window, event| if let tauri::WindowEvent::Focused(_) = event {
+        // Any window: the focus may only go from one to another.
+        let in_use = window.app_handle().webview_windows().values().any(|w| w.is_focused().unwrap_or(false));
+        window.state::<dwell::Dwell>().set_in_use(in_use);
     })
     .invoke_handler(tauri::generate_handler![dwell])
     .build(tauri::generate_context!())?

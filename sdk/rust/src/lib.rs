@@ -150,7 +150,7 @@ impl Dwell {
     /// What the app knows about itself, for lines of controls. Replaces what was said before.
     pub fn set_details(&self, details: Props) { self.0.tell(move |core| core.set_details(details)) }
 
-    /// Whether somebody uses the app now: its window is in front, and there was input in the last 5 minutes. Time of use is measured from this.
+    /// Whether somebody uses the app now: its window is in front, and there was input in the last 5 minutes. Time of use is measured from this. Away for less than a second, as between two windows of the app, does not count.
     pub fn set_in_use(&self, in_use: bool) {
         let at = self.0.world.at();
         self.0.tell(move |core| core.use_changed(at, in_use));

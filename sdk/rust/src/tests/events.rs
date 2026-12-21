@@ -92,6 +92,7 @@ fn a_sign_of_life_only_while_in_use_and_quiet() {
     assert_eq!(app.names(), ["app_active"]);
     app.in_use(false);
     app.in_use(false);
+    app.pass(1.0);
     let (_, body) = app.asks().expect("leaving the front sends");
     app.gets(receipt(&body));
     app.pass(3600.0);
@@ -127,6 +128,39 @@ fn only_the_end_of_a_wait_the_server_asked_for_ends_it() {
         app.core.flush();
         assert!(app.asks().is_some());
     }
+}
+
+#[test]
+fn a_switch_between_two_windows_is_not_an_end() {
+    let mut app = App::new("windows");
+    app.consent(true);
+    app.in_use(true);
+    app.pass(10.0);
+    app.in_use(false);
+    assert_eq!(app.waits(), Some(1.0));
+    app.pass(0.9);
+    app.track("a");
+    app.in_use(true);
+    app.pass(5.0);
+    app.waits();
+    assert_eq!(app.names(), ["app_opened", "a"]);
+    app.in_use(false);
+    let left = app.at().ts;
+    app.in_use(false);
+    app.pass(1.0);
+    app.asks().expect("leaving the front sends");
+    let closed = app.core.queue.iter().next_back().unwrap();
+    assert_eq!((closed.event.name.as_str(), closed.event.ts), ("app_closed", left), "at the time it was left");
+    // The thread had no turn in between, for example because the laptop slept.
+    app.in_use(true);
+    app.in_use(false);
+    app.pass(60.0);
+    app.in_use(true);
+    assert_eq!(app.names()[3..], ["app_opened", "app_closed", "app_opened"]);
+    // The end of the app is an end at once.
+    app.in_use(false);
+    app.core.close(app.at(), std::time::Instant::now(), std::sync::mpsc::channel().0);
+    assert_eq!(app.names().last().unwrap(), "app_closed");
 }
 
 #[test]

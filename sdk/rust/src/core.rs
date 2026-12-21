@@ -14,6 +14,8 @@ use uuid::Uuid;
 const MINUTE: i64 = 60_000;
 const SESSION: i64 = 30 * MINUTE;
 const ACTIVE_EVERY: i64 = 4 * MINUTE;
+/// Who comes back so soon was not away: the focus went from one window of the app to another.
+const SWITCH: i64 = 1000;
 const SEND_AFTER: i64 = 30_000;
 const SEND_COUNT: usize = 20;
 const BATCH_EVENTS: usize = 500;
@@ -37,6 +39,8 @@ pub struct Core {
     /// Where to send, or why not.
     pub url: Result<String, String>,
     pub in_use: bool,
+    /// The app left the front a moment ago, and may come back at once.
+    leaving: Option<At>,
     /// The app left the front, and the library adds nothing until it returns.
     away: bool,
     /// `app_opened` was recorded for the present use.
@@ -87,7 +91,7 @@ impl Core {
         let shared = Arc::new(Shared { status: Mutex::default(), controls: Controls::new(&config.controls, &state.controls, jobs.clone()), jobs });
         let core = Self {
             url: world::address(&config.url), queue: Queue::in_memory(config.max_bytes), dirty: true,
-            in_use: false, away: false, opened: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), asking: Asking::new(), problem: None, sign_in_problem: None, closing: None,
+            in_use: false, leaving: None, away: false, opened: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), asking: Asking::new(), problem: None, sign_in_problem: None, closing: None,
             config, world, shared, state, disk,
         };
         core.show();
@@ -145,6 +149,8 @@ impl Core {
     /// Without `props` the event was not valid.
     pub fn track(&mut self, at: At, id: Uuid, name: &str, props: Option<Props>) {
         if !self.state.analytics { return }
+        // The timer may be late, for example after the laptop slept.
+        self.leave_when_due(at.forward);
         match props {
             Some(props) => self.record(at, id, name, props),
             None => { self.state.dropped.invalid += 1; self.dirty = true }
@@ -152,19 +158,27 @@ impl Core {
     }
 
     pub fn use_changed(&mut self, at: At, in_use: bool) {
-        if in_use == self.in_use { return }
-        self.in_use = in_use;
-        self.away = !in_use;
         if in_use {
+            if self.leaving.take_if(|l| at.forward - l.forward < SWITCH).is_some() { return }
+            self.leave();
+            if self.in_use { return }
+            (self.in_use, self.away) = (true, false);
             // An event just after the start has opened the app already.
             if !self.opened { self.record(at, Uuid::now_v7(), OPENED, Props::new()) }
             self.pace.hurry();
             self.asking.pace.hurry();
-        } else {
-            self.record(at, Uuid::now_v7(), CLOSED, Props::new());
-            self.opened = false;
-            self.go = true;
-        }
+        } else if self.in_use && self.leaving.is_none() { self.leaving = Some(at) }
+    }
+
+    fn leave_when_due(&mut self, now: i64) { if self.leaving.is_some_and(|l| now - l.forward >= SWITCH) { self.leave() } }
+
+    /// The app is really out of the front, since the moment it was left.
+    fn leave(&mut self) {
+        let Some(at) = self.leaving.take() else { return };
+        (self.in_use, self.away) = (false, true);
+        self.record(at, Uuid::now_v7(), CLOSED, Props::new());
+        self.opened = false;
+        self.go = true;
     }
 
     /// Needs no consent: the person sends it on purpose, and it has no visitor.
@@ -181,6 +195,7 @@ impl Core {
 
     pub fn close(&mut self, at: At, until: Instant, done: Sender<()>) {
         self.use_changed(at, false);
+        self.leave();
         self.asking.missing = false;
         self.flush();
         self.closing = Some((until, done));
@@ -230,10 +245,12 @@ impl Core {
         self.heed_refusal();
         let at = self.world.at();
         let now = at.forward;
-        let mut wake: Option<i64> = None;
+        self.leave_when_due(now);
+        let mut wake: Option<i64> = self.leaving.map(|l| l.forward + SWITCH);
         if self.in_use && self.state.analytics && let Some(last) = self.last {
             if now >= last.forward + ACTIVE_EVERY { self.record(at, Uuid::now_v7(), ACTIVE, Props::new()) }
-            wake = Some(self.last.map_or(now, |l| l.forward) + ACTIVE_EVERY);
+            let active = self.last.map_or(now, |l| l.forward) + ACTIVE_EVERY;
+            wake = Some(wake.map_or(active, |w| w.min(active)));
         }
         if self.busy.is_some() || self.url.is_err() { return Next::Wait(wake) }
         if let Some(due) = self.ask_at(now) {
