@@ -198,6 +198,10 @@ async fn time_counts_a_visit_in_halves_once_and_two_devices_at_once_once() {
     assert_eq!((&o["all"]["sum"]["time"], &o["platforms"][0]["sum"]["time"], &o["platforms"][1]["sum"]["time"], &o["all"]["sum"]["visits"]), (&json!(350.0), &json!(300.0), &json!(150.0), &json!(2.0)));
     let r = owner.get(&format!("/api/reports/usage?days=7&app={id}")).await;
     assert_eq!((&r["actions"][0]["people"], &r["actions"][0]["times"], &r["actions"][0]["platforms"]), (&json!(1), &json!(7), &json!(["web", "android"])));
+    // What people did is kept as bits, 64 in a number. 71 names need two numbers.
+    ch.insert_events((0..70).map(|i| rows(2, "android", &[250]).replace("\"open\"", &format!("\"n{i}\""))).collect::<Vec<_>>().join("\n")).await.unwrap();
+    let actions = owner.get(&format!("/api/reports/usage?days=7&app={id}")).await["actions"].as_array().unwrap().clone();
+    assert_eq!((actions.len(), actions.iter().all(|a| a["people"] == 1 && a["days"][5] == 1 && a["platforms"].as_array().unwrap().contains(&json!("android")))), (71, true));
     assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{id}"), json!({ "confirm": "A" })).await, 204);
     s.stop().await;
 }
