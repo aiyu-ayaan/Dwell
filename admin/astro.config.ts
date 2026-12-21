@@ -2,7 +2,7 @@ import { defineConfig } from 'astro/config';
 import svelte from '@astrojs/svelte';
 import type { AstroIntegration } from 'astro';
 
-const SERVER = 'http://127.0.0.1:18081';
+const SERVER = process.env.DWELL_ADMIN ?? 'http://127.0.0.1:18081';
 /** While developing, Astro serves the pages. The server still decides who may see which, so sign-up, sign-in and closed pages lead to the same place as in the product. */
 const doors: AstroIntegration = {
   name: 'dwell-doors',
