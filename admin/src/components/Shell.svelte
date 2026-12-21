@@ -43,7 +43,12 @@
     if (id) q.set('app', String(id)); if (days !== 30) q.set('days', String(days)); if (platform) q.set('platform', platform);
     return q.size ? `${path}${path.includes('?') ? '&' : '?'}${q}` : path;
   }
-  function choose(d: number, p: Platform | undefined) { days = d; device = p; history.replaceState(null, '', to(location.pathname) + location.hash); }
+  /** What else stands in the address stays, for example which person this page is about. */
+  function choose(d: number, p: Platform | undefined) {
+    days = d; device = p;
+    const q = new URLSearchParams(location.search); for (const own of ['app', 'days', 'platform']) q.delete(own);
+    history.replaceState(null, '', to(q.size ? `${location.pathname}?${q}` : location.pathname) + location.hash);
+  }
   const said = (a: App) => a.people === null ? a.platforms.map(p => PLATFORM[p]).join(', ') : a.connected.length ? `${number(a.people)} ${a.people === 1 ? 'person' : 'people'}` : 'Not connected yet';
 
   async function reload() {
