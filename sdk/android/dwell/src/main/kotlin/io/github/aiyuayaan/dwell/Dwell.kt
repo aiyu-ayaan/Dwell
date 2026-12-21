@@ -57,7 +57,8 @@ public object Dwell {
     /** Exists from [start] on, or when the system starts the sending without the app. */
     @Volatile private var client: Client? = null
     @Volatile private var started = false
-    @Volatile private var elsewhere = false
+    /** In another process of the app than the main one, only this. */
+    @Volatile private var elsewhere: Refusal? = null
 
     /** The controls. Before [start] every read gives its default. */
     @JvmStatic public val config: DwellControls = DwellControls()
@@ -65,11 +66,11 @@ public object Dwell {
     /** Call it once in `Application.onCreate`. A second call does nothing. */
     @JvmStatic public fun start(context: Context, config: DwellConfig) {
         synchronized(this) {
-            if (started || elsewhere) return
+            if (started || elsewhere != null) return
             this.config.begin(config.controls)
             val app = context.applicationContext ?: context
             if (!isMainProcess(app)) {
-                elsewhere = true
+                elsewhere = Refusal { folder(app) }
                 thread(name = "dwell") { this.config.load(File(folder(app), "controls.json")) }
                 return
             }
@@ -82,8 +83,11 @@ public object Dwell {
         }
     }
 
-    /** Asks for nothing: the app asks the person and says the answer here. It is remembered. Before the first `true` no event is kept. `false` deletes what waits. */
-    @JvmStatic public fun setConsent(analytics: Boolean) { running()?.setConsent(analytics) }
+    /** Asks for nothing: the app asks the person and says the answer here. It is remembered. Before the first `true` no event is kept. `false` deletes what waits, and counts from any process of the app. */
+    @JvmStatic public fun setConsent(analytics: Boolean) {
+        running()?.setConsent(analytics)
+        if (!analytics) elsewhere?.set(true)
+    }
 
     /** Something the person did. `props` takes text, numbers and booleans, never names, email addresses or passwords. */
     @JvmStatic @JvmOverloads public fun track(name: String, props: Map<String, Any?> = emptyMap()) { running()?.track(name, props) }
@@ -102,7 +106,7 @@ public object Dwell {
     @JvmStatic public fun setDetails(details: Map<String, Any?>) { running()?.setDetails(details) }
 
     @JvmStatic public fun status(): DwellStatus = running()?.status
-        ?: DwellStatus(problem = if (elsewhere) "Dwell works only in the main process of the app. Here it only reads saved controls." else "Dwell.start was not called.")
+        ?: DwellStatus(problem = if (elsewhere != null) "Dwell works only in the main process of the app. Here it only reads saved controls." else "Dwell.start was not called.")
 
     /** Sends now, unless Dwell asked to wait. */
     @JvmStatic public fun flush() { running()?.flush() }

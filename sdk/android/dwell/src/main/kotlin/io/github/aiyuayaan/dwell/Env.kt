@@ -1,7 +1,9 @@
 package io.github.aiyuayaan.dwell
 
+import android.os.StrictMode
 import androidx.work.ExistingWorkPolicy
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executor
 
 /** One moment on both clocks: `wall` can be set by the user, `clock` only counts forward since the phone started. */
@@ -33,6 +35,27 @@ internal class Env(
     val maxBytes: Long = 10L shl 20,
 )
 
+/**
+ * "No" is a file of its own, written before `setConsent` returns, so that it survives a kill in the next moment and counts from any process of the app.
+ * While it is there, nothing is kept or sent, whatever the database says. Creating an empty file is the only disk access on the caller's thread.
+ */
+internal class Refusal(private val folder: () -> File) {
+    private val file by lazy { File(folder(), "refused") }
+
+    val said get() = file.exists()
+
+    fun set(refused: Boolean) {
+        val before = StrictMode.allowThreadDiskWrites()
+        try {
+            if (refused) { file.parentFile?.mkdirs(); file.createNewFile() } else file.delete()
+        } catch (_: IOException) {
+            // A full disk. Then the database is the only one that knows.
+        } finally {
+            StrictMode.setThreadPolicy(before)
+        }
+    }
+}
+
 /** A wait before the next request. It is kept, so that a server which is down is not asked at each start of the process. */
 internal class Pause(private val env: Env, private val store: Store, private val name: String) {
     private var until = 0L
@@ -42,12 +65,14 @@ internal class Pause(private val env: Env, private val store: Store, private val
 
     init {
         val saved = store[name].split(' ')
-        if (saved.size == 6) {
-            val (run, clock, wall, length) = saved
+        val times = saved.subList(1, saved.size).mapNotNull { it.toLongOrNull() }
+        // A damaged one is no wait at all.
+        if (saved.size == 6 && times.size == 4) {
+            val (clock, wall, length, failed) = times
             val now = env.now()
-            until = if (run == env.run) clock.toLong() else now.clock + (wall.toLong() - now.wall).coerceIn(0, length.toLong())
             byServer = saved[4] == "server"
-            failures = saved[5].toInt()
+            failures = failed.toInt()
+            until = now.clock + (if (saved[0] == env.run) clock - now.clock else wall - now.wall).coerceIn(0, length.coerceIn(0, DAY_SECONDS * 1500))
         }
     }
 

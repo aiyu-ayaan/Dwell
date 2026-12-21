@@ -39,7 +39,8 @@ internal class Client(private val env: Env, private val controls: DwellControls)
     private var linkProblem: String? = null
     private var trouble: String? = null
 
-    private val consent get() = store["consent"] == "yes"
+    private val refusal = Refusal(env.folder)
+    private val consent get() = store["consent"] == "yes" && !refusal.said
     private val visitor get() = store["visitor"]
 
     init {
@@ -49,8 +50,9 @@ internal class Client(private val env: Env, private val controls: DwellControls)
                 controls.load(File(folder, "controls.json"))
                 store = Store(File(folder, "queue.db"), env.maxBytes)
                 store.change {
-                    if (store["install"].isEmpty()) store["install"] = uuid4()
-                    if (visitor.isEmpty()) newVisitor()
+                    if (!isId(store["install"])) store["install"] = uuid4()
+                    if (!isId(visitor)) newVisitor()
+                    if (!isId(store["session"])) store["session"] = ""
                 }
                 pause = Pause(env, store, "pause")
                 if (waiting()) sendAt = 0
@@ -73,16 +75,20 @@ internal class Client(private val env: Env, private val controls: DwellControls)
 
     fun setConsent(analytics: Boolean) {
         val at = env.now()
+        refusal.set(!analytics)
         act {
-            if (analytics && !consent) {
+            // Here a "yes" that was called just before a "no" finds the "no" already.
+            if (!analytics) withdraw() else if (!consent && !refusal.said) {
                 store.change { store["consent"] = "yes" }
                 if (front) record("app_opened", "{}", at)
-            } else if (!analytics) {
-                store.change { store["consent"] = "no"; store["session"] = ""; store.deleteEventsAndLinks() }
-                store.forgetDisk()
-                opened = false
             }
         }
+    }
+
+    private fun withdraw() {
+        store.change { store["consent"] = "no"; store["session"] = ""; store.deleteEventsAndLinks() }
+        store.forgetDisk()
+        opened = false
     }
 
     fun track(name: String, props: Map<String, Any?>) {
@@ -198,6 +204,8 @@ internal class Client(private val env: Env, private val controls: DwellControls)
     /** Does what is due and sets the clock for the next time. */
     private fun turn() {
         val now = env.now()
+        // Said by another process, or just before the last one was killed.
+        if (store["consent"] == "yes" && refusal.said) withdraw()
         if (front && consent && now.clock - store.number("last_clock") >= ACTIVE_EVERY) record(if (alive(now)) "app_active" else "app_opened", "{}", now)
         if (!sending && sendAt.let { it != null && it <= now.clock } && pause.left() == 0L && store["url"].isNotEmpty()) send()
         val ask = asker?.turn()

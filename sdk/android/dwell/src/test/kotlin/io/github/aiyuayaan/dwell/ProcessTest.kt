@@ -29,6 +29,8 @@ class ProcessTest {
             assertEquals("Dwell works only in the main process of the app. Here it only reads saved controls.", Dwell.status().problem)
             assertNull(Dwell.forWorker(app))
             assertEquals(listOf("controls.json"), folder.list()!!.toList())
+            Dwell.setConsent(false)
+            assertEquals("the main process finds it", listOf("controls.json", "refused"), folder.list()!!.sorted())
             assertEquals(0, server.requests.size)
         }
     }
