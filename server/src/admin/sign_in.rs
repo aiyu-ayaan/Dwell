@@ -33,16 +33,17 @@ async fn count_attempt(admin: &Admin, email: &str) -> Result<String, Error> {
 #[derive(Deserialize)]
 pub struct NewPassword { old: Option<String>, new: String }
 
-/// Signs out everywhere else.
+/// Signs out everywhere else. The password from an owner was entered a moment ago, so it is not asked for again.
 pub async fn change_password(State(admin): State<Arc<Admin>>, member: Member, Json(form): Json<NewPassword>) -> Result<impl IntoResponse, Error> {
     let old: Option<String> = sqlx::query_scalar("SELECT password_hash FROM team_member WHERE id = $1").bind(member.id).fetch_one(&admin.pg).await?;
-    if old.is_some() {
+    if old.is_some() && !member.must_change_password {
         count_attempt(&admin, &member.email).await?;
-        if !verify(&admin, form.old.unwrap_or_default(), old).await? { return Err(Error::Bad("The old password is wrong")) }
+        if !verify(&admin, form.old.unwrap_or_default(), old.clone()).await? { return Err(Error::Bad("The old password is wrong")) }
     }
+    if old.is_some() && verify(&admin, form.new.clone(), old).await? { return Err(Error::Bad("Choose a password that is different from the old one")) }
     let hash = hash(&admin, form.new).await?;
     let mut tx = admin.pg.begin().await?;
-    sqlx::query("UPDATE team_member SET password_hash = $2 WHERE id = $1").bind(member.id).bind(hash).execute(&mut *tx).await?;
+    sqlx::query("UPDATE team_member SET password_hash = $2, must_change_password = false WHERE id = $1").bind(member.id).bind(hash).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM session WHERE member_id = $1").bind(member.id).execute(&mut *tx).await?;
     let cookie = session::start(&mut tx, member.id).await?;
     audit(&mut *tx, member.id, None, "password.change", serde_json::json!({})).await?;
@@ -54,8 +55,10 @@ pub async fn hash(admin: &Admin, password: String) -> Result<String, Error> {
     if password.chars().count() < 12 { return Err(Error::Bad("The password needs at least 12 characters")) }
     if password.len() > 1000 { return Err(Error::Bad("The password is too long")) }
     let _turn = admin.checking.acquire().await?;
-    Ok(tokio::task::spawn_blocking(move || Argon2::default().hash_password(password.as_bytes()).map(|h| h.to_string())).await?.map_err(|e| anyhow::anyhow!("{e}"))?)
+    Ok(tokio::task::spawn_blocking(move || hash_now(&password)).await??)
 }
+
+pub fn hash_now(password: &str) -> anyhow::Result<String> { Argon2::default().hash_password(password.as_bytes()).map(|h| h.to_string()).map_err(|e| anyhow::anyhow!("{e}")) }
 
 /// Without a hash it does the same work and says no, so the time does not tell who is in the team.
 async fn verify(admin: &Admin, password: String, hash: Option<String>) -> Result<bool, Error> {

@@ -1,5 +1,5 @@
 //! The built admin app. Nobody gets a page without a session, except the pages that lead to one.
-use super::{Admin, access::Member, error::Error};
+use super::{Admin, access::Member, error::Error, team};
 use axum::{Router, extract::{FromRequestParts, Request, State}, http::{HeaderValue, header}, middleware::{Next, from_fn_with_state}, response::{IntoResponse, Redirect, Response}};
 use std::{path::Path, sync::Arc};
 use tower_http::services::ServeDir;
@@ -12,16 +12,26 @@ pub fn service(admin: Arc<Admin>, files: &Path) -> Router {
 /// the like are decoded: such a path is not on the list.
 fn open(path: &str) -> bool {
     // Scripts, styles and fonts. They hold no data and are the same for every installation.
-    matches!(path, "/sign-in" | "/sign-in/" | "/invite" | "/invite/") || path.strip_prefix("/_astro/").is_some_and(|name| !name.contains(['/', '%']))
+    matches!(path, "/sign-in" | "/sign-in/" | "/sign-up" | "/sign-up/" | "/invite" | "/invite/") || path.strip_prefix("/_astro/").is_some_and(|name| !name.contains(['/', '%']))
 }
 
 async fn guard(State(admin): State<Arc<Admin>>, request: Request, next: Next) -> Response {
     let (mut parts, body) = request.into_parts();
     let path = parts.uri.path();
     let (open, asset) = (open(path), path.starts_with("/_astro/"));
-    let mut response = if open { next.run(Request::from_parts(parts, body)).await } else {
+    let door = path.trim_end_matches('/').to_owned();
+    let mut response = if open {
+        // Sign-up is there for the first person only, and sign-in from the second on.
+        match if door == "/sign-in" || door == "/sign-up" { team::is_empty(&admin.pg).await.map(Some) } else { Ok(None) } {
+            Ok(Some(true)) if door == "/sign-in" => Redirect::to("/sign-up/").into_response(),
+            Ok(Some(false)) if door == "/sign-up" => Redirect::to("/sign-in/").into_response(),
+            Ok(_) => next.run(Request::from_parts(parts, body)).await,
+            Err(e) => Error::from(e).into_response(),
+        }
+    } else {
         match Member::from_request_parts(&mut parts, &admin).await {
             Ok(_) => next.run(Request::from_parts(parts, body)).await,
+            Err(Error::ChangePassword) => Redirect::to("/new-password/").into_response(),
             Err(Error::NotSignedIn) => Redirect::to("/sign-in/").into_response(),
             Err(e) => e.into_response(),
         }

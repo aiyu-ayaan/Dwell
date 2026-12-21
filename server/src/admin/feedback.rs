@@ -1,0 +1,42 @@
+//! Reading and answering for what people wrote.
+use super::{Admin, access::{Member, Permission}, audit, error::Error};
+use axum::{Json, extract::{Path, Query, State}, http::StatusCode};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use uuid::Uuid;
+
+#[derive(Deserialize)]
+pub struct Filter { app: Option<i32>, #[serde(default)] done: bool }
+
+type Row = (i32, Uuid, String, Option<i16>, String, String, String, String, chrono::DateTime<chrono::Utc>);
+
+pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Query(filter): Query<Filter>) -> Result<Json<Value>, Error> {
+    if let Some(app) = filter.app { member.require_in(Permission::ReadApp, app)? }
+    // Asked for by app, so that hidden apps do not use up the limit.
+    let all: Vec<i32> = sqlx::query_scalar("SELECT id FROM app").fetch_all(&admin.pg).await?;
+    let apps: Vec<i32> = all.into_iter().filter(|a| filter.app.is_none_or(|f| f == *a) && member.role_in(*a).is_some()).collect();
+    // shortcut: only the newest 200, add pages when a team has more
+    let rows: Vec<Row> = sqlx::query_as("SELECT app_id, id, kind, score, message, platform, version, country, received_at FROM feedback WHERE app_id = ANY($1) AND (done_at IS NOT NULL) = $2 ORDER BY received_at DESC LIMIT 200")
+        .bind(apps).bind(filter.done).fetch_all(&admin.pg).await?;
+    Ok(Json(rows.into_iter().map(|(app, id, kind, score, message, platform, version, country, at)| json!({
+        "app": app, "id": id, "kind": kind, "score": score, "message": message, "platform": platform, "version": version, "country": country, "at": at.to_rfc3339() })).collect()))
+}
+
+#[derive(Deserialize)]
+pub struct Done { done: bool }
+
+pub async fn mark(State(admin): State<Arc<Admin>>, member: Member, Path((app, id)): Path<(i32, Uuid)>, Json(form): Json<Done>) -> Result<StatusCode, Error> {
+    member.require_in(Permission::ChangeApp, app)?;
+    let n = sqlx::query("UPDATE feedback SET done_at = CASE WHEN $3 THEN now() END WHERE app_id = $1 AND id = $2").bind(app).bind(id).bind(form.done).execute(&admin.pg).await?.rows_affected();
+    if n == 0 { Err(Error::NotFound) } else { Ok(StatusCode::NO_CONTENT) }
+}
+
+pub async fn remove(State(admin): State<Arc<Admin>>, member: Member, Path((app, id)): Path<(i32, Uuid)>) -> Result<StatusCode, Error> {
+    member.require_in(Permission::ChangeApp, app)?;
+    let mut tx = admin.pg.begin().await?;
+    if sqlx::query("DELETE FROM feedback WHERE app_id = $1 AND id = $2").bind(app).bind(id).execute(&mut *tx).await?.rows_affected() == 0 { return Err(Error::NotFound) }
+    audit(&mut *tx, member.id, Some(app), "feedback.remove", json!({})).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}

@@ -40,9 +40,9 @@ pub async fn me(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<
 
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Value>, Error> {
     member.require(Permission::ManageTeam)?;
-    let members: Vec<(i32, String, String, Option<Role>, Column<Apps>)> = sqlx::query_as(
-        "SELECT m.id, m.name, m.email, m.role, coalesce((SELECT jsonb_object_agg(app_id, role) FROM app_role WHERE member_id = m.id), '{}') FROM team_member m ORDER BY m.id").fetch_all(&admin.pg).await?;
-    let members: Vec<_> = members.into_iter().map(|(id, name, email, role, Column(apps))| Member { id, name, email, role, apps }).collect();
+    let members: Vec<(i32, String, String, Option<Role>, Column<Apps>, bool)> = sqlx::query_as(
+        "SELECT m.id, m.name, m.email, m.role, coalesce((SELECT jsonb_object_agg(app_id, role) FROM app_role WHERE member_id = m.id), '{}'), m.must_change_password FROM team_member m ORDER BY m.id").fetch_all(&admin.pg).await?;
+    let members: Vec<_> = members.into_iter().map(|(id, name, email, role, Column(apps), must_change_password)| Member { id, name, email, role, apps, must_change_password }).collect();
     let invites: Vec<(i32, String, Option<Role>, Column<Apps>, chrono::DateTime<chrono::Utc>)> = sqlx::query_as("SELECT id, email, role, apps, expires_at FROM invite WHERE expires_at > now() AND member_id IS NULL ORDER BY id").fetch_all(&admin.pg).await?;
     let invites: Vec<_> = invites.into_iter().map(|(id, email, role, Column(apps), expires)| json!({ "id": id, "email": email, "role": role, "apps": apps, "expires_at": expires.to_rfc3339() })).collect();
     Ok(Json(json!({ "members": members, "invites": invites })))
@@ -54,7 +54,7 @@ pub struct NewInvite { email: String, role: Option<Role>, #[serde(default)] apps
 pub async fn invite(State(admin): State<Arc<Admin>>, member: Member, Json(form): Json<NewInvite>) -> Result<impl IntoResponse, Error> {
     member.require(Permission::ManageTeam)?;
     let email = form.email.trim();
-    if email.len() > 254 || email.split_once('@').is_none_or(|(a, b)| a.is_empty() || b.is_empty() || email.contains(char::is_whitespace)) { return Err(Error::Bad("This is not an email address")) }
+    check_email(email)?;
     let access = Access { role: form.role, apps: form.apps };
     access.check(&admin.pg).await?;
     let mut tx = admin.pg.begin().await?;
@@ -63,6 +63,68 @@ pub async fn invite(State(admin): State<Arc<Admin>>, member: Member, Json(form):
     audit(&mut *tx, member.id, None, "invite.create", json!({ "invite": id, "access": access })).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(json!({ "id": id, "link": link }))))
+}
+
+fn check_email(email: &str) -> Result<(), Error> {
+    if email.len() > 254 || email.split_once('@').is_none_or(|(a, b)| a.is_empty() || b.is_empty() || email.contains(char::is_whitespace)) { Err(Error::Bad("This is not an email address")) } else { Ok(()) }
+}
+
+/// Without a name the email address is shown.
+async fn insert(db: &mut PgConnection, email: &str, name: &str, role: Option<Role>, password: Option<&str>, must_change: bool) -> Result<i32, Error> {
+    let name = Some(name.trim()).filter(|n| !n.is_empty()).unwrap_or(email);
+    sqlx::query_scalar("INSERT INTO team_member (email, name, role, password_hash, must_change_password) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id")
+        .bind(email).bind(name).bind(role).bind(password).bind(must_change).fetch_optional(db).await?.ok_or(Error::Conflict("This person is already in the team"))
+}
+
+pub async fn is_empty(db: impl sqlx::PgExecutor<'_>) -> sqlx::Result<bool> { sqlx::query_scalar("SELECT NOT EXISTS (SELECT FROM team_member)").fetch_one(db).await }
+
+#[derive(Deserialize)]
+pub struct SignUp { email: String, #[serde(default)] name: String, password: String }
+
+/// Only for the very first person, who becomes the owner. Afterwards owners add people.
+pub async fn sign_up(State(admin): State<Arc<Admin>>, Json(form): Json<SignUp>) -> Result<impl IntoResponse, Error> {
+    const TAKEN: Error = Error::Conflict("Dwell already has an owner. Ask them to add you");
+    let email = form.email.trim();
+    check_email(email)?;
+    if !is_empty(&admin.pg).await? { return Err(TAKEN) }
+    let password = sign_in::hash(&admin, form.password).await?;
+    let mut tx = admin.pg.begin().await?;
+    // Of two people at the same moment, the second waits here and then is not the first any more.
+    sqlx::query("LOCK TABLE team_member IN SHARE ROW EXCLUSIVE MODE").execute(&mut *tx).await?;
+    if !is_empty(&mut *tx).await? { return Err(TAKEN) }
+    let id = insert(&mut tx, email, &form.name, Some(Role::Owner), Some(&password), false).await?;
+    let cookie = session::start(&mut tx, id).await?;
+    audit(&mut *tx, id, None, "member.join", json!({})).await?;
+    tx.commit().await?;
+    Ok((StatusCode::NO_CONTENT, AppendHeaders([(header::SET_COOKIE, cookie)])))
+}
+
+#[derive(Deserialize)]
+pub struct NewMember { email: String, #[serde(default)] name: String, role: Option<Role>, #[serde(default)] apps: Apps }
+
+/// Instead of an invite link: a password that is shown once and has to be changed at the first sign-in.
+pub async fn create(State(admin): State<Arc<Admin>>, member: Member, Json(form): Json<NewMember>) -> Result<impl IntoResponse, Error> {
+    member.require(Permission::ManageTeam)?;
+    let email = form.email.trim();
+    check_email(email)?;
+    let access = Access { role: form.role, apps: form.apps };
+    access.check(&admin.pg).await?;
+    let password = secret::token()[..20].to_owned(); // 120 random bits
+    let hash = sign_in::hash(&admin, password.clone()).await?;
+    let mut tx = admin.pg.begin().await?;
+    let id = insert(&mut tx, email, &form.name, access.role, Some(&hash), true).await?;
+    save_apps(&mut tx, id, &access.apps).await?;
+    sqlx::query("DELETE FROM invite WHERE lower(email) = lower($1)").bind(email).execute(&mut *tx).await?;
+    audit(&mut *tx, member.id, None, "member.create", json!({ "member": id, "access": access })).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(json!({ "id": id, "password": password }))))
+}
+
+/// From the command line of the server, for a local installation or a script.
+pub async fn create_owner(pg: &PgPool, email: &str, password: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(password.chars().count() >= 8, "the password needs at least 8 characters");
+    let hash = sign_in::hash_now(password)?;
+    insert(&mut *pg.acquire().await?, email.trim(), "", Some(Role::Owner), Some(&hash), false).await.map(drop).map_err(|e| anyhow::anyhow!("{e:?}"))
 }
 
 async fn member_with(db: &mut PgConnection, email: &str) -> sqlx::Result<Option<i32>> {
@@ -116,7 +178,7 @@ pub async fn accept_with_password(State(admin): State<Arc<Admin>>, Json(form): J
     let password = sign_in::hash(&admin, form.password).await?;
     let mut tx = admin.pg.begin().await?;
     let member = accept(&mut tx, invite, &form.name).await?;
-    sqlx::query("UPDATE team_member SET password_hash = $2 WHERE id = $1").bind(member).bind(password).execute(&mut *tx).await?;
+    sqlx::query("UPDATE team_member SET password_hash = $2, must_change_password = false WHERE id = $1").bind(member).bind(password).execute(&mut *tx).await?;
     let cookie = session::start(&mut tx, member).await?;
     tx.commit().await?;
     Ok((StatusCode::NO_CONTENT, AppendHeaders([(header::SET_COOKIE, cookie)])))
@@ -136,8 +198,7 @@ pub async fn accept(db: &mut PgConnection, invite: i32, name: &str) -> Result<i3
         audit(&mut *db, id, None, "member.return", json!({})).await?;
         return Ok(id)
     }
-    let name = Some(name.trim()).filter(|n| !n.is_empty()).unwrap_or(&email);
-    let id = sqlx::query_scalar("INSERT INTO team_member (email, name, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id").bind(&email).bind(name).bind(role).fetch_optional(&mut *db).await?.ok_or(Error::Conflict("This person is already in the team"))?;
+    let id = insert(db, &email, name, role, None, false).await?;
     save_apps(db, id, &apps).await?;
     audit(&mut *db, id, None, "member.join", json!({})).await?;
     Ok(id)

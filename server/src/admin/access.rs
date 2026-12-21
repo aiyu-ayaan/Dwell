@@ -31,6 +31,8 @@ pub struct Member {
     /// For all apps, also later ones. None: only the apps below.
     pub role: Option<Role>,
     pub apps: BTreeMap<i32, Role>,
+    /// Until then nothing else is possible.
+    pub must_change_password: bool,
 }
 
 impl Member {
@@ -63,7 +65,7 @@ mod tests {
 
     #[test]
     fn the_higher_role_counts_and_other_apps_stay_hidden() {
-        let member = |role, apps: &[(i32, Role)]| Member { id: 1, name: String::new(), email: String::new(), role, apps: apps.iter().copied().collect() };
+        let member = |role, apps: &[(i32, Role)]| Member { id: 1, name: String::new(), email: String::new(), role, apps: apps.iter().copied().collect(), must_change_password: false };
         let one_app = member(None, &[(1, Editor)]);
         assert!(one_app.require_in(ChangeApp, 1).is_ok());
         assert!(matches!(one_app.require_in(ReadApp, 2), Err(Error::NotFound)));

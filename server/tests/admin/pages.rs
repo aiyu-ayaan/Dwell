@@ -6,6 +6,7 @@ use serde_json::Value;
 #[tokio::test]
 async fn no_page_opens_without_a_session() {
     let s = Server::start().await;
+    s.owner().await;
     let mut stranger = s.browser();
     for path in ["/", "/index.html", "/reports", "/reports/", "/reports/index.html", "/unknown", "//reports/", "/sign-in/../reports/", "/sign-in/%2e%2e/reports/", "/sign-in/%2e%2e%2freports/", "/_astro/../reports/index.html", "/_astro/%2e%2e/reports/index.html", "/_astro/..%2freports%2findex.html"] {
         let response = stranger.send(Method::GET, path, Value::Null).await;
@@ -29,6 +30,7 @@ async fn no_page_opens_without_a_session() {
 #[tokio::test]
 async fn the_way_in_is_open() {
     let s = Server::start().await;
+    s.owner().await;
     let mut stranger = s.browser();
     for (path, text) in [("/sign-in/", "sign-in page\n"), ("/sign-in/?error=try-again", "sign-in page\n"), ("/invite/", "invite page\n"), ("/_astro/a.css", "body {}\n")] {
         let response = stranger.send(Method::GET, path, Value::Null).await;

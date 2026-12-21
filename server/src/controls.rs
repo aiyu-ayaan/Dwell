@@ -94,6 +94,7 @@ impl Setting {
 
 /// The controls of every app. The intake keeps them in memory, so it answers while PostgreSQL is down.
 pub async fn load(pg: &PgPool) -> anyhow::Result<HashMap<i32, Vec<Control>>> {
+    #[allow(clippy::type_complexity)]
     let rows: Vec<(i32, String, String, Value, Json<Vec<Rule>>, bool)> = sqlx::query_as("SELECT app_id, key, name, value, rules, off FROM control").fetch_all(pg).await?;
     let mut apps = HashMap::<i32, Vec<Control>>::new();
     for (app, key, name, value, Json(rules), off) in rows { apps.entry(app).or_default().push(Control { key, setting: Setting { name, value, rules, off } }) }

@@ -8,10 +8,10 @@ use serde_json::{Value, json};
 use std::{collections::BTreeSet, sync::Arc};
 
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Value>, Error> {
-    let rows: Vec<(i32, String, String, Vec<String>)> = sqlx::query_as("SELECT id, name, time_zone, ARRAY(SELECT platform FROM app_platform WHERE app_id = app.id ORDER BY 1) FROM app ORDER BY id").fetch_all(&admin.pg).await?;
-    Ok(Json(rows.into_iter().filter_map(|(id, name, zone, platforms)| {
+    let rows: Vec<(i32, String, String, Vec<String>, i64)> = sqlx::query_as("SELECT id, name, time_zone, ARRAY(SELECT platform FROM app_platform WHERE app_id = app.id ORDER BY 1), (SELECT count(*) FROM feedback WHERE app_id = app.id AND done_at IS NULL) FROM app ORDER BY id").fetch_all(&admin.pg).await?;
+    Ok(Json(rows.into_iter().filter_map(|(id, name, zone, platforms, open)| {
         let role = member.role_in(id)?;
-        Some(json!({ "id": id, "name": name, "time_zone": zone, "platforms": platforms, "role": role }))
+        Some(json!({ "id": id, "name": name, "time_zone": zone, "platforms": platforms, "role": role, "open_feedback": open }))
     }).collect()))
 }
 

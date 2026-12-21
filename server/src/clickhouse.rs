@@ -25,6 +25,12 @@ impl ClickHouse {
 
     pub async fn query(&self, sql: &str) -> Result<String, Error> { self.send(&[], sql.to_owned()).await }
 
+    /// Only numbers, dates and fixed words may be put into `sql`, never text from a person.
+    pub async fn rows<T: serde::de::DeserializeOwned>(&self, sql: &str) -> anyhow::Result<Vec<T>> {
+        let text = self.send(&[("default_format", "JSONEachRow"), ("output_format_json_quote_64bit_integers", "0")], sql.to_owned()).await?;
+        text.lines().map(|line| Ok(serde_json::from_str(line)?)).collect()
+    }
+
     /// `rows` holds one JSON object per line.
     pub async fn insert_events(&self, rows: String) -> Result<(), Error> {
         self.send(&[("query", "INSERT INTO events FORMAT JSONEachRow")], rows).await.map(drop)

@@ -14,7 +14,7 @@ async fn every_route_with_every_role() {
     let mut people = [s.browser(), s.member(&mut owner, only_one).await, s.member(&mut owner, json!({ "role": "viewer" })).await, s.member(&mut owner, json!({ "role": "editor" })).await, owner];
 
     let (get, post, put, delete) = (Method::GET, Method::POST, Method::PUT, Method::DELETE);
-    let none = Value::Null;
+    let (none, item) = (Value::Null, uuid::Uuid::nil());
     // Nobody signed in, editor of app one, viewer of all, editor of all, owner. "Missing" things give the owner 404.
     let table: Vec<(Method, String, Value, [u16; 5])> = vec![
         (get.clone(), "/api/me".into(), none.clone(), [401, 200, 200, 200, 200]),
@@ -27,6 +27,21 @@ async fn every_route_with_every_role() {
         (post.clone(), "/api/apps/999/keys".into(), none.clone(), [401, 404, 403, 404, 404]),
         (delete.clone(), format!("/api/apps/{one}/keys/missing"), none.clone(), [401, 404, 403, 404, 404]),
         (delete.clone(), format!("/api/apps/{two}/keys/missing"), none.clone(), [401, 404, 403, 404, 404]),
+        (get.clone(), "/api/controls".into(), none.clone(), [401, 200, 200, 200, 200]),
+        (post.clone(), format!("/api/apps/{two}/controls"), json!({ "key": "a", "kind": "switch", "name": "A", "value": true }), [401, 404, 403, 201, 409]),
+        (put.clone(), format!("/api/apps/{one}/controls/missing"), json!({ "version": 1, "name": "A", "value": true }), [401, 404, 403, 404, 404]),
+        (put.clone(), format!("/api/apps/{two}/controls/a"), json!({ "version": 1, "name": "A", "value": false }), [401, 404, 403, 204, 409]),
+        (delete.clone(), format!("/api/apps/{one}/controls/missing"), none.clone(), [401, 404, 403, 404, 404]),
+        (get.clone(), format!("/api/apps/{two}/controls/a/history"), none.clone(), [401, 404, 200, 200, 200]),
+        (delete.clone(), format!("/api/apps/{two}/controls/a"), none.clone(), [401, 404, 403, 204, 404]),
+        (get.clone(), "/api/feedback".into(), none.clone(), [401, 200, 200, 200, 200]),
+        (get.clone(), format!("/api/feedback?app={two}"), none.clone(), [401, 404, 200, 200, 200]),
+        (put.clone(), format!("/api/apps/{two}/feedback/{item}"), json!({ "done": true }), [401, 404, 403, 404, 404]),
+        (delete.clone(), format!("/api/apps/{two}/feedback/{item}"), none.clone(), [401, 404, 403, 404, 404]),
+        (get.clone(), "/api/reports".into(), none.clone(), [401, 200, 200, 200, 200]),
+        (get.clone(), format!("/api/apps/{two}/report"), none.clone(), [401, 404, 200, 200, 200]),
+        (post.clone(), "/api/sign-up".into(), json!({ "email": "b@x.example", "password": PASSWORD }), [409; 5]),
+        (post.clone(), "/api/team".into(), json!({ "email": "made@x.example", "role": "viewer" }), [401, 403, 403, 403, 201]),
         (get.clone(), "/api/team".into(), none.clone(), [401, 403, 403, 403, 200]),
         (post.clone(), "/api/team/invites".into(), json!({ "email": "new@x.example", "role": "owner" }), [401, 403, 403, 403, 201]),
         (delete.clone(), "/api/team/invites/999".into(), none.clone(), [401, 403, 403, 403, 404]),

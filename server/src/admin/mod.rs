@@ -2,14 +2,17 @@
 #![allow(clippy::type_complexity)] // rows are read as tuples, right beside their SQL
 pub mod access;
 mod apps;
+mod controls;
 mod error;
+mod feedback;
 mod pages;
 mod providers;
+mod reports;
 mod session;
 mod sign_in;
 mod team;
 
-use crate::{queue, secret, settings};
+use crate::{clickhouse::ClickHouse, queue, secret, settings};
 use axum::{Router, extract::{Request, State}, http::{HeaderValue, Method, header}, middleware::{Next, from_fn_with_state}, response::{IntoResponse, Response}, routing::{any, delete, get, post, put}};
 use error::Error;
 use redis::aio::ConnectionManager;
@@ -19,6 +22,7 @@ use tokio::sync::Semaphore;
 
 pub struct Admin {
     pg: PgPool,
+    ch: ClickHouse,
     valkey: ConnectionManager,
     key: secret::Key,
     http: reqwest::Client,
@@ -30,7 +34,7 @@ pub struct Admin {
 
 impl Admin {
     pub fn new(pg: PgPool, key: secret::Key, public_url: &str) -> anyhow::Result<Self> {
-        Ok(Self { pg, valkey: queue::manager()?, key, http: providers::client()?, public_url: public_url.trim_end_matches('/').into(), checking: Semaphore::new(4) })
+        Ok(Self { pg, ch: ClickHouse::from_env(), valkey: queue::manager()?, key, http: providers::client()?, public_url: public_url.trim_end_matches('/').into(), checking: Semaphore::new(4) })
     }
 }
 
@@ -43,7 +47,7 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
 }
 
 pub fn public_url() -> String { settings::env("DWELL_PUBLIC_URL", "https://localhost:8443") }
-pub use team::invite_owner;
+pub use team::{create_owner, invite_owner};
 
 /// `files` is the folder with the built admin app.
 pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
@@ -53,6 +57,7 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/sign-in", get(providers::list).post(sign_in::with_password))
         .route("/api/sign-in/{id}/start", post(providers::start))
         .route("/api/sign-in/{id}/callback", get(providers::callback))
+        .route("/api/sign-up", post(team::sign_up))
         .route("/api/sign-out", post(session::sign_out))
         .route("/api/invites/accept", post(team::accept_with_password))
         .route("/api/me", get(team::me))
@@ -63,7 +68,15 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/apps", get(apps::list).post(apps::create))
         .route("/api/apps/{id}/keys", get(apps::keys).post(apps::add_key))
         .route("/api/apps/{id}/keys/{key}", delete(apps::revoke_key))
-        .route("/api/team", get(team::list))
+        .route("/api/controls", get(controls::list))
+        .route("/api/apps/{id}/controls", post(controls::create))
+        .route("/api/apps/{id}/controls/{key}", put(controls::change).delete(controls::remove))
+        .route("/api/apps/{id}/controls/{key}/history", get(controls::history))
+        .route("/api/feedback", get(feedback::list))
+        .route("/api/apps/{id}/feedback/{item}", put(feedback::mark).delete(feedback::remove))
+        .route("/api/reports", get(reports::overview))
+        .route("/api/apps/{id}/report", get(reports::app))
+        .route("/api/team", get(team::list).post(team::create))
         .route("/api/team/invites", post(team::invite))
         .route("/api/team/invites/{id}", delete(team::cancel_invite))
         .route("/api/team/{id}", put(team::change).delete(team::remove))

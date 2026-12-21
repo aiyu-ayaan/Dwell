@@ -1,6 +1,8 @@
-//! The admin API against a real PostgreSQL and Valkey. Needs docker-compose.local.db.yml. Each test has its own database.
+//! The admin API against a real PostgreSQL, Valkey and ClickHouse. Needs docker-compose.local.db.yml. Each test has its own database.
 mod access;
+mod accounts;
 mod pages;
+mod product;
 mod password;
 mod providers;
 mod setup;

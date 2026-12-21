@@ -7,6 +7,8 @@ use std::sync::Arc;
 // "__Host-": the browser takes it only over HTTPS and only from this host.
 const COOKIE: &str = "__Host-dwell";
 const DAYS: i64 = 30;
+/// Open to somebody who still has the password an owner made.
+const BEFORE_OWN_PASSWORD: [&str; 4] = ["/api/me", "/api/me/password", "/new-password", "/new-password/"];
 
 pub fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
     headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';'))
@@ -35,12 +37,13 @@ impl FromRequestParts<Arc<Admin>> for Member {
 
     async fn from_request_parts(parts: &mut Parts, admin: &Arc<Admin>) -> Result<Self, Error> {
         let token = secret::hash(&cookie(&parts.headers, COOKIE).ok_or(Error::NotSignedIn)?);
-        let (id, name, email, role, old): (i32, String, String, Option<Role>, bool) = sqlx::query_as(
-            "SELECT m.id, m.name, m.email, m.role, s.last_used < now() - interval '1 hour' FROM session s JOIN team_member m ON m.id = s.member_id
+        let (id, name, email, role, must_change_password, old): (i32, String, String, Option<Role>, bool, bool) = sqlx::query_as(
+            "SELECT m.id, m.name, m.email, m.role, m.must_change_password, s.last_used < now() - interval '1 hour' FROM session s JOIN team_member m ON m.id = s.member_id
              WHERE s.token_hash = $1 AND s.created_at > now() - interval '30 days' AND s.last_used > now() - interval '7 days'")
             .bind(&token).fetch_optional(&admin.pg).await?.ok_or(Error::NotSignedIn)?;
         if old { sqlx::query("UPDATE session SET last_used = now() WHERE token_hash = $1").bind(&token).execute(&admin.pg).await?; }
+        if must_change_password && !BEFORE_OWN_PASSWORD.contains(&parts.uri.path()) { return Err(Error::ChangePassword) }
         let apps: Vec<(i32, Role)> = sqlx::query_as("SELECT app_id, role FROM app_role WHERE member_id = $1").bind(id).fetch_all(&admin.pg).await?;
-        Ok(Self { id, name, email, role, apps: apps.into_iter().collect() })
+        Ok(Self { id, name, email, role, apps: apps.into_iter().collect(), must_change_password })
     }
 }

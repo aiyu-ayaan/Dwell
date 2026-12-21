@@ -5,6 +5,7 @@ const HELP: &str = "usage: dwell-server <command>
   migrate                                        create or update the tables
   create-app <name> <web,desktop,android> [zone]  add an app and print its key
   invite-owner <email>                           print a link for the first owner, or for one who cannot sign in
+  create-owner <email>                           add an owner, the password is read from the input
   admin                                          service: the API of the admin app
   intake                                         service: take events from apps
   writer                                         service: move events from the queue to ClickHouse";
@@ -21,6 +22,11 @@ async fn main() -> anyhow::Result<()> {
             println!("app {id}, key {key}");
         }
         ["invite-owner", email] => println!("{}", admin::invite_owner(&postgres().await?, &admin::public_url(), email).await?),
+        ["create-owner", email] => {
+            let mut password = String::new();
+            std::io::stdin().read_line(&mut password)?;
+            admin::create_owner(&postgres().await?, email, password.trim_end_matches(['\r', '\n'])).await?;
+        }
         ["admin"] => admin::run(PgPool::connect_lazy(&settings::database_url())?).await?,
         // Lazy: the intake starts while PostgreSQL is down.
         ["intake"] => intake::run(PgPool::connect_lazy(&settings::database_url())?).await?,

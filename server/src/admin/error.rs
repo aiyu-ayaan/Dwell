@@ -6,6 +6,8 @@ pub enum Error {
     Bad(&'static str),
     NotSignedIn,
     Forbidden,
+    /// The person still has the password an owner made.
+    ChangePassword,
     NotFound,
     Conflict(&'static str),
     TooMany,
@@ -23,6 +25,7 @@ impl IntoResponse for Error {
             Self::Bad(text) => (StatusCode::BAD_REQUEST, text),
             Self::NotSignedIn => (StatusCode::UNAUTHORIZED, "Sign in first"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Your role does not allow this"),
+            Self::ChangePassword => (StatusCode::FORBIDDEN, "Choose your own password first"),
             Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),
             Self::Conflict(text) => (StatusCode::CONFLICT, text),
             Self::TooMany => return (StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, "900")], Json(serde_json::json!({ "error": "Too many attempts. Try again in 15 minutes" }))).into_response(),
