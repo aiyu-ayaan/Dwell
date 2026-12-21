@@ -20,18 +20,17 @@ pub struct Range { days: Option<u64>, platform: Option<Platform>, app: Option<i3
 /// Together 1: all days as one.
 #[derive(Deserialize)] struct Spent { app: i32, platform: String, day: NaiveDate, together: u8, people: f64, now: f64, before: f64, most: f64 }
 #[derive(Deserialize)] struct OnDay { #[serde(default)] app: i32, platform: String, day: NaiveDate, value: f64 }
-/// How many could have come back after 1, 7 and 30 days, and how many did.
-#[derive(Deserialize)] struct Back { #[serde(default)] app: i32, platform: String, day: NaiveDate, together: u8, now: f64, before: f64, could: [u64; 3], did: [u64; 3] }
+/// When people started: all of them (no day, no week), on a day, or in a week. How many could have come back after 1, 7 and 30 days, and how many did.
+#[derive(Deserialize)] struct Start { #[serde(default)] app: i32, platform: String, day: NaiveDate, week: NaiveDate, no_day: u8, no_week: u8, people: u64, now: f64, before: f64, could: [u64; 3], did: [u64; 3], ever_could: [u64; 3], ever_did: [u64; 3], #[serde(flatten)] life: Life }
 #[derive(Deserialize)] struct Now { now: u64 }
 #[derive(Serialize, Deserialize)] struct Recent { app: i32, name: String, platform: String, at: i64 }
 #[derive(Deserialize)] struct People { people: u64 }
-#[derive(Serialize, Deserialize)] struct InApp { app: i32, people: u64, #[serde(default, skip_serializing)] each_day: u8 }
+#[derive(Serialize, Deserialize)] struct InApp { app: i32, people: u64 }
 #[derive(Serialize, Deserialize)] struct Action { app: i32, name: String, #[serde(default)] platforms: Vec<String>, people: u64, #[serde(default)] times: u64, people_before: u64, #[serde(default)] days: Vec<u64> }
 #[derive(Deserialize)] struct Times { app: i32, name: String, times: u64, platforms: Vec<String> }
-#[derive(Deserialize)] struct ActionOn { app: i32, name: String, day: NaiveDate, people: u64 }
+#[derive(Deserialize)] struct ActionOn { app: i32, name: String, day: NaiveDate, people: u64, everyone: u64 }
 #[derive(Serialize, Deserialize)] struct Version { app: i32, platform: String, version: String, people: u64 }
-#[derive(Deserialize)] struct Week { week: NaiveDate, together: u8, people: u64, could: [u64; 3], did: [u64; 3], #[serde(flatten)] life: Life }
-#[derive(Serialize, Deserialize)] struct Life { fresh: u64, known: u64, back: u64, quiet: u64 }
+#[derive(Serialize, Deserialize, Clone)] struct Life { fresh: u64, known: u64, back: u64, quiet: u64 }
 #[derive(Deserialize)] struct Reached { people: Vec<u64> }
 #[derive(Serialize, Deserialize)] struct Path { path: Vec<String>, people: u64 }
 #[derive(Serialize, Deserialize)] struct Place { place: String, people: u64 }
@@ -74,6 +73,32 @@ pub async fn days(admin: &Admin, app: i32, range: &Range) -> Result<(NaiveDate, 
 }
 
 impl Scope {
+    fn single(&self) -> bool { self.apps.len() == 1 }
+    fn both(&self) -> String { format!("{} AND day BETWEEN '{}' AND '{}'", self.all, self.before, self.today) }
+    /// `whole` is everything, each platform and, unless there is only one, each app. With one app, "all apps" and that app are the same numbers.
+    fn whole(&self) -> &str { if self.single() { "(), (platform)" } else { "(), (app), (platform)" } }
+    /// Two requests of one dashboard ask this, and the same question at the same time is counted once. So it has what both need.
+    fn people(&self) -> String {
+        let (app, both, first, whole) = (if self.single() { "" } else { "app, " }, self.both(), self.first, self.whole());
+        format!("SELECT {app}platform, uniqExactIf(visitor, day >= '{first}') AS now, uniqExactIf(visitor, day < '{first}') AS before, uniqExactIf(visitor, signed_in AND day >= '{first}') AS most FROM person_activity WHERE {both} GROUP BY GROUPING SETS ({whole})")
+    }
+    /// Who is new, still here, back or gone.
+    fn life(&self) -> String {
+        let (first, before) = (self.first, self.before);
+        format!("countIf(here AND start >= '{first}') AS fresh, countIf(here AND start < '{first}' AND earlier) AS known, countIf(here AND start < '{first}' AND NOT earlier) AS back, countIf(arrayExists(d -> d >= '{before}' AND d < '{first}', seen) AS earlier AND NOT (arrayExists(d -> d >= '{first}', seen) AS here)) AS quiet")
+    }
+    /// As `people`, both requests ask this. `could` and `did` are about this period: only people whose first, seventh or thirtieth day after the start is in it and over.
+    fn newcomers(&self) -> String {
+        let Self { first, before, today, .. } = self;
+        // In one app everybody starts once. Somebody with several apps starts in each.
+        let (a, once, by_app) = if self.single() { ("", "countIf(", "") } else { ("a AS app, ", "uniqExactIf(visitor, ", ", (day, app)") };
+        let days = |when: &dyn Fn(u8) -> String| [1, 7, 30].map(|n| format!("countIf({})", when(n))).join(", ");
+        let (now, over) = (|n: u8| format!("start + {n} >= '{first}' AND start + {n} < '{today}'"), |n: u8| format!("start + {n} < '{today}'"));
+        format!("SELECT {a}first_on AS platform, start AS day, toMonday(start) AS week, grouping(day) AS no_day, grouping(week) AS no_week, count() AS people, {once}start >= '{first}') AS now, {once}start BETWEEN '{before}' AND toDate('{first}') - 1) AS before,
+            [{}] AS could, [{}] AS did, [{}] AS ever_could, [{}] AS ever_did, {} FROM {} GROUP BY GROUPING SETS ({}, (day), (day, platform){by_app}, (week))
+            HAVING (no_day = 1 AND no_week = 1) OR day >= '{first}' OR week >= toMonday(toDate('{today}')) - 49",
+            days(&now), days(&|n| format!("{} AND has(seen, start + {n})", now(n))), days(&over), days(&|n| format!("{} AND has(seen, start + {n})", over(n))), self.life(), self.starts(), self.whole())
+    }
     fn this(&self) -> String { format!("{} AND day BETWEEN '{}' AND '{}'", self.all, self.first, self.today) }
     /// Everybody with the day and platform they started on, and all their days.
     fn starts(&self) -> String { self.starts_in("app") }
@@ -102,27 +127,19 @@ pub const PART: &str = "['', 'web', 'desktop', 'android'][part % 4 + 1] AS platf
 /// People, new people, visits and typical time: together, for each app, for each platform, and day by day.
 pub async fn overview(State(admin): State<Arc<Admin>>, member: Member, Query(range): Query<Range>) -> Result<Json<Value>, Error> {
     let Some(s) = scope(&admin, &member, &range).await? else { return Ok(Json(Value::Null)) };
-    let (this, starts, Scope { apps, first, before, today, all, .. }) = (s.this(), s.starts(), s);
-    let both = format!("{all} AND day BETWEEN '{before}' AND '{today}'");
-    // With one app, "all apps" and that app are the same numbers. They are counted once.
-    let single = apps.len() == 1;
-    let (whole, each_day) = if single { ("(), (platform)", "(day), (day, platform)") } else { ("(), (app), (platform)", "(day), (day, app), (day, platform)") };
-    let (sets, daily, started) = (format!("GROUP BY GROUPING SETS ({whole})"), format!("GROUP BY GROUPING SETS ({each_day})"), format!("GROUP BY GROUPING SETS ({whole}, {each_day})"));
-    let (app, a) = if single { ("", "") } else { ("app, ", "a AS app, ") };
+    let (this, both, single, people, newcomers) = (s.this(), s.both(), s.single(), s.people(), s.newcomers());
+    let Scope { apps, first, today, .. } = s;
+    let (app, sets, daily) = if single { ("", "GROUP BY GROUPING SETS ((), (platform))", "GROUP BY GROUPING SETS ((day), (day, platform))") } else { ("app, ", "GROUP BY GROUPING SETS ((), (app), (platform))", "GROUP BY GROUPING SETS ((day), (day, app), (day, platform))") };
     let ch = &admin.ch;
     let totals = |sql: String| async move { ch.rows::<Total>(&sql).await };
-    // In one app everybody starts once. Somebody with several apps starts in each.
-    let once = if single { "countIf(" } else { "uniqExactIf(visitor, " };
     let by_day = |sql: String| async move { ch.rows::<OnDay>(&sql).await };
     let (people, visits, spent, day_visits, back, now, recent) = tokio::try_join!(
-        totals(format!("SELECT {app}platform, uniqExactIf(visitor, day >= '{first}') AS now, uniqExactIf(visitor, day < '{first}') AS before, uniqExactIf(visitor, signed_in AND day >= '{first}') AS most FROM person_activity WHERE {both} {sets}")),
+        totals(people),
         totals(format!("SELECT {app}platform, uniqExactIf(session, day >= '{first}') AS now, uniqExactIf(session, day < '{first}') AS before FROM person_visits WHERE {both} {sets}")),
         // Each person and day is one row here, so counting rows is counting people.
         async { ch.rows::<Spent>(&format!("SELECT toInt32(intDiv(part, 4)) AS app, {PART}, day, grouping(day) AS together, countIf(day >= '{first}') AS people, quantilesExactIf(0.5, 0.9)(ms, day >= '{first}') AS typical, typical[1] / 1000 AS now, quantileExactIf(0.5)(ms, day < '{first}') / 1000 AS before, typical[2] / 1000 AS most FROM {} GROUP BY GROUPING SETS ((part), (part, day))", time(&both, !single))).await },
         by_day(format!("SELECT day, {app}platform, uniqExact(session) AS value FROM person_visits WHERE {this} {daily}")),
-        // New people, and of those who could come back in this period: only people whose first, seventh or thirtieth day after the start is in this period and over.
-        async { ch.rows::<Back>(&format!("SELECT {a}first_on AS platform, start AS day, grouping(day) AS together, {once}start >= '{first}') AS now, {once}start BETWEEN '{before}' AND toDate('{first}') - 1) AS before, [countIf(start + 1 >= '{first}' AND start + 1 < '{today}'), countIf(start + 7 >= '{first}' AND start + 7 < '{today}'), countIf(start + 30 >= '{first}' AND start + 30 < '{today}')] AS could,
-            [countIf(start + 1 >= '{first}' AND start + 1 < '{today}' AND has(seen, start + 1)), countIf(start + 7 >= '{first}' AND start + 7 < '{today}' AND has(seen, start + 7)), countIf(start + 30 >= '{first}' AND start + 30 < '{today}' AND has(seen, start + 30))] AS did FROM {starts} {started}")).await },
+        async { ch.rows::<Start>(&newcomers).await },
         async { ch.rows::<Now>(&format!("SELECT uniqExact(visitor) AS now FROM person_visits WHERE {this} AND last.1 > now() - INTERVAL 5 MINUTE")).await },
         // Without the place: one person is fewer than ten.
         async { ch.rows::<Recent>(&format!("SELECT app, name, platform, toUnixTimestamp64Milli(corrected) AS at FROM person_events WHERE {this} AND day >= today() - 2 AND corrected BETWEEN now() - INTERVAL 1 DAY AND now() ORDER BY corrected DESC LIMIT 1 BY event_id LIMIT 4")).await },
@@ -132,13 +149,13 @@ pub async fn overview(State(admin): State<Arc<Admin>>, member: Member, Query(ran
     let people_map: HashMap<_, _> = people.iter().map(|t| ((t.app, t.platform.as_str()), (t.now, t.before, t.most))).collect();
     let visits_map: HashMap<_, _> = visits.iter().map(|t| ((t.app, t.platform.as_str()), (t.now, t.before, t.most))).collect();
     let spent_map: HashMap<_, _> = whole.iter().map(|t| ((t.app, t.platform.as_str()), (t.now, t.before, t.most))).collect();
-    let back_map: HashMap<_, _> = back.iter().filter(|b| b.together == 1).map(|b| ((b.app, b.platform.as_str()), b)).collect();
+    let back_map: HashMap<_, _> = back.iter().filter(|b| b.no_day == 1 && b.no_week == 1).map(|b| ((b.app, b.platform.as_str()), b)).collect();
     fn by_day_map(list: &[OnDay]) -> HashMap<(i32, &str, NaiveDate), f64> {
         list.iter().map(|x| ((x.app, x.platform.as_str(), x.day), x.value)).collect()
     }
     let day_visits_map = by_day_map(&day_visits);
     let day_people_map: HashMap<_, _> = daily.iter().map(|t| ((t.app, t.platform.as_str(), t.day), t.people)).collect();
-    let day_fresh_map: HashMap<_, _> = back.iter().filter(|b| b.together == 0).map(|b| ((b.app, b.platform.as_str(), b.day), b.now)).collect();
+    let day_fresh_map: HashMap<_, _> = back.iter().filter(|b| b.no_day == 0).map(|b| ((b.app, b.platform.as_str(), b.day), b.now)).collect();
     let day_spent_map: HashMap<_, _> = daily.iter().map(|t| ((t.app, t.platform.as_str(), t.day), t.now)).collect();
 
     let sum = |app: i32, platform: &str| {
@@ -166,9 +183,7 @@ pub async fn overview(State(admin): State<Arc<Admin>>, member: Member, Query(ran
 /// What people do, who comes back, and which versions they have.
 pub async fn usage(State(admin): State<Arc<Admin>>, member: Member, Query(range): Query<Range>) -> Result<Json<Value>, Error> {
     let Some(s) = scope(&admin, &member, &range).await? else { return Ok(Json(Value::Null)) };
-    let (this, starts, Scope { apps, first, before, today, days, all }, ch) = (s.this(), s.starts(), &s, &admin.ch);
-    let both = format!("{all} AND day BETWEEN '{before}' AND '{today}'");
-    let life = format!("countIf(here AND start >= '{first}') AS fresh, countIf(here AND start < '{first}' AND earlier) AS known, countIf(here AND start < '{first}' AND NOT earlier) AS back, countIf(arrayExists(d -> d >= '{before}' AND d < '{first}', seen) AS earlier AND NOT (arrayExists(d -> d >= '{first}', seen) AS here)) AS quiet");
+    let (this, both, Scope { first, today, days, .. }, ch) = (s.this(), s.both(), &s, &admin.ch);
     // What somebody did is one bit for each name, 64 in a number. Putting numbers together is much faster than putting lists of names together.
     let numbers = ch.rows::<People>(&format!("SELECT uniqExact(name) AS people FROM events WHERE {both}")).await?.first().map_or(0, |n| n.people).div_ceil(64).max(1);
     let list = format!("(SELECT arraySlice(arraySort(groupUniqArray(toString(name))), 1, {numbers} * 64) FROM events WHERE {both}) AS list");
@@ -176,31 +191,37 @@ pub async fn usage(State(admin): State<Arc<Admin>>, member: Member, Query(range)
     let did = format!("arrayMap(n -> indexOf(list, n) - 1, names) AS at, {}", each(&|i| format!("arraySum(n -> if(intDiv(n, 64) = {i}, bitShiftLeft(toUInt64(1), n % 64), 0), at) AS did{i}")));
     let together = |name: &str, when: &str| each(&|i| format!("groupBitOrIf(did{i}, {when}) AS {name}{i}"));
     let count = |name: &str| format!("sumForEach(arrayMap(i -> toUInt64(bitTest([{}][intDiv(i, 64) + 1], i % 64)), range(length(list))))", each(&|i| format!("{name}{i}")));
-    let (people, mut actions, times, action_days, versions, mut weeks, mut life) = tokio::try_join!(
-        async { ch.rows::<InApp>(&format!("SELECT app, grouping(day) = 0 AS each_day, uniqExact(visitor) AS people FROM person_activity WHERE {this} GROUP BY GROUPING SETS ((), (app), (day))")).await },
+    let (people, mut actions, times, action_days, versions, starts, life, daily) = tokio::try_join!(
+        async { ch.rows::<Total>(&s.people()).await },
         async { ch.rows::<Action>(&format!("WITH {list} SELECT app, name, people, people_before FROM (SELECT app, {} AS now, {} AS old FROM (SELECT app, visitor, {}, {} FROM (SELECT app, visitor, day, {did} FROM person_visits WHERE {both}) GROUP BY app, visitor) GROUP BY app)
             ARRAY JOIN list AS name, now AS people, old AS people_before WHERE people > 0 ORDER BY people DESC, name LIMIT 100", count("now"), count("old"), together("now", &format!("day >= '{first}'")), together("old", &format!("day < '{first}'")))).await },
         // Without looking up the person, which this number does not need. An event is always in the same one of 64 parts, so they add up, and small parts are counted faster.
         async { ch.rows::<Times>(&format!("SELECT app, name, sum(n) AS times, arraySort(p -> indexOf(['web', 'desktop', 'android'], p), groupUniqArrayArray(p)) AS platforms FROM (SELECT app, name, uniqExact(event_id) AS n, groupUniqArray(platform) AS p FROM events WHERE {this} GROUP BY app, name, cityHash64(event_id) % 64) GROUP BY app, name")).await },
-        async { ch.rows::<ActionOn>(&format!("WITH {list} SELECT app, name, day, people FROM (SELECT app, day, {} AS now FROM (SELECT app, day, visitor, {} FROM (SELECT app, visitor, day, {did} FROM person_visits WHERE {this}) GROUP BY app, day, visitor) GROUP BY app, day) ARRAY JOIN list AS name, now AS people WHERE people > 0", count("now"), together("now", "true"))).await },
+        async { ch.rows::<ActionOn>(&format!("WITH {list} SELECT app, name, day, people, everyone FROM (SELECT app, day, count() AS everyone, {} AS now FROM (SELECT app, day, visitor, {} FROM (SELECT app, visitor, day, {did} FROM person_visits WHERE {this}) GROUP BY app, day, visitor) GROUP BY app, day) ARRAY JOIN list AS name, now AS people WHERE people > 0", count("now"), together("now", "true"))).await },
         // The version somebody used last.
         async { ch.rows::<Version>(&format!("SELECT app, ['web', 'desktop', 'android'][on] AS platform, version, count() AS people FROM (SELECT app, on, visitor, max(last).2 AS version FROM (SELECT app, indexOf(['web', 'desktop', 'android'], platform) AS on, visitor, last FROM person_visits WHERE {this}) GROUP BY app, on, visitor) GROUP BY app, on, version ORDER BY app, on, people DESC, version LIMIT 200")).await },
         // Always the last 8 weeks. A share counts only people for whom that day is over.
-        // The row for all weeks together says who is new, came back or is gone.
-        async { ch.rows::<Week>(&format!("SELECT toMonday(start) AS week, grouping(week) AS together, count() AS people, [countIf(start + 1 < '{today}'), countIf(start + 7 < '{today}'), countIf(start + 30 < '{today}')] AS could,
-            [countIf(start + 1 < '{today}' AND has(seen, start + 1)), countIf(start + 7 < '{today}' AND has(seen, start + 7)), countIf(start + 30 < '{today}' AND has(seen, start + 30))] AS did, {life} FROM {starts} GROUP BY GROUPING SETS ((week), ()) HAVING together = 1 OR week >= toMonday(toDate('{today}')) - 49 ORDER BY together, week")).await },
-        // Somebody with several apps is one person here.
-        async { if apps.len() == 1 { Ok(vec![]) } else { ch.rows::<Life>(&format!("SELECT {life} FROM {}", s.starts_in("0"))).await } },
+        async { ch.rows::<Start>(&s.newcomers()).await },
+        // Somebody with several apps is one person here, and so is somebody who uses several on one day.
+        async { if s.single() { Ok(vec![]) } else { ch.rows::<Life>(&format!("SELECT {} FROM {}", s.life(), s.starts_in("0"))).await } },
+        async { if s.single() { Ok(vec![]) } else { ch.rows::<People>(&format!("SELECT uniqExact(visitor) AS people FROM person_activity WHERE {this} GROUP BY day")).await } },
     )?;
     let times: std::collections::HashMap<_, _> = times.iter().map(|t| ((t.app, t.name.as_str()), t)).collect();
     for a in &mut actions { if let Some(t) = times.get(&(a.app, a.name.as_str())) { (a.times, a.platforms) = (t.times, t.platforms.clone()) } }
     actions.sort_by(|a, b| (b.people, b.times).cmp(&(a.people, a.times)).then_with(|| a.name.cmp(&b.name)));
     let by_day: std::collections::HashMap<_, _> = action_days.iter().map(|d| ((d.app, d.name.as_str(), d.day), d.people)).collect();
     for a in &mut actions { a.days = first.iter_days().take_while(|d| d <= today).map(|d| by_day.get(&(a.app, a.name.as_str(), d)).copied().unwrap_or(0)).collect() }
-    if let Some(all) = weeks.pop_if(|w| w.together == 1) && life.is_empty() { life.push(all.life) }
-    let weeks: Vec<_> = weeks.iter().map(|w| json!({ "week": w.week, "people": w.people, "back": shares(&w.could, &w.did) })).collect();
-    Ok(Json(json!({ "first": first, "last": today, "people": people.iter().find(|p| p.app == 0 && p.each_day == 0).map_or(0, |p| p.people), "app_people": people.iter().filter(|p| p.app != 0).collect::<Vec<_>>(),
-        "normal_day": people.iter().filter(|p| p.each_day == 1).map(|p| p.people).sum::<u64>() as f64 / *days as f64, "actions": actions, "versions": versions, "weeks": weeks, "life": life.first() })))
+    let mut weeks: Vec<_> = starts.iter().filter(|w| w.no_week == 0).collect();
+    weeks.sort_by_key(|w| w.week);
+    let weeks: Vec<_> = weeks.iter().map(|w| json!({ "week": w.week, "people": w.people, "back": shares(&w.ever_could, &w.ever_did) })).collect();
+    let life = life.into_iter().next().or_else(|| starts.iter().find(|w| w.no_day == 1 && w.no_week == 1 && w.platform.is_empty()).map(|w| w.life.clone()));
+    // With one app, each day is there once for each name.
+    let of_day: HashMap<_, _> = action_days.iter().map(|d| (d.day, d.everyone)).collect();
+    let each_day: u64 = if s.single() { of_day.values().sum() } else { daily.iter().map(|d| d.people).sum() };
+    let now = |app: i32| people.iter().find(|p| p.app == app && p.platform.is_empty()).map_or(0, |p| p.now as u64);
+    let app_people: Vec<_> = s.apps.iter().map(|a| InApp { app: *a, people: now(if s.single() { 0 } else { *a }) }).filter(|p| p.people > 0).collect();
+    Ok(Json(json!({ "first": first, "last": today, "people": now(0), "app_people": app_people,
+        "normal_day": each_day as f64 / *days as f64, "actions": actions, "versions": versions, "weeks": weeks, "life": life })))
 }
 
 #[derive(Deserialize)]
