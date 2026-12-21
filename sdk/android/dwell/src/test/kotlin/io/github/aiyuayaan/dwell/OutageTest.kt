@@ -274,6 +274,155 @@ class OutageTest {
         assertEquals(1, server.asked("/v1/identify").size)
     }
 
+    @Test fun a_refusal_survives_a_kill_in_the_next_moment() {
+        server.answer = { null }
+        val client = agreed()
+        client.toFront()
+        client.track("x")
+        phone.dead = true
+        client.setConsent(false)
+        phone.dead = false
+        val after = phone.client()
+        after.toFront()
+        after.track("y")
+        assertEquals(0, after.status.waiting)
+        server.answer = ::receipt
+        server.requests.clear()
+        after.networkIsBack()
+        phone.pass(60 * MINUTE)
+        assertTrue(server.batches().isEmpty())
+        after.setConsent(true)
+        assertEquals("only what came after the new yes", 1, after.status.waiting)
+    }
+
+    @Test fun a_refusal_in_another_process_wins() {
+        val client = agreed()
+        client.toFront()
+        client.track("x")
+        Refusal { folder.root }.set(true)
+        client.track("y")
+        assertEquals(0, client.status.waiting)
+        phone.pass(60 * MINUTE)
+        assertTrue(server.batches().isEmpty())
+    }
+
+    @Test fun the_last_of_two_quick_answers_counts() {
+        val client = phone.client()
+        phone.hold = true
+        client.setConsent(true)
+        client.setConsent(false)
+        phone.hold = false
+        client.track("x")
+        assertEquals(0, client.status.waiting)
+        phone.hold = true
+        client.setConsent(false)
+        client.setConsent(true)
+        phone.hold = false
+        client.track("x")
+        assertEquals(2, client.status.waiting)
+    }
+
+    @Test fun a_wait_of_no_seconds_is_not_a_reason_to_hurry() {
+        server.answer = { Reply(503, "", mapOf("retry-after" to "0")) }
+        phone.random = 0.0
+        val client = agreed()
+        client.track("x")
+        client.flush()
+        client.flush()
+        client.toFront()
+        client.networkIsBack()
+        phone.pass(999)
+        assertEquals(1, server.batches().size)
+        phone.pass(1)
+        assertEquals(2, server.batches().size)
+    }
+
+    @Test fun a_wait_of_the_server_ends_only_by_itself() {
+        server.answer = { if (it.path == "/v1/batch") Reply(429, "", mapOf("retry-after" to "600")) else receipt(it) }
+        phone.random = 0.0
+        val client = agreed()
+        client.track("x")
+        client.flush()
+        for (early in listOf<() -> Unit>(client::flush, client::toBack, client::toFront, client::networkIsBack, { client.drain(true) {} }, { client.identify(token("7")) }, { client.feedback(FeedbackKind.IDEA, null, "x") })) early()
+        phone.pass(599_999)
+        assertEquals(1, server.requests.count { it.path != "/v1/config" })
+        phone.pass(1)
+        assertTrue(server.requests.count { it.path != "/v1/config" } > 1)
+    }
+
+    @Test fun props_nested_too_deep_are_invalid() {
+        val client = agreed()
+        val itself = HashMap<String, Any?>().also { it["me"] = it }
+        val list = ArrayList<Any?>().also { it.add(it) }
+        client.track("good", nested(20))
+        client.track("array", mapOf("p" to (1 until 20).fold(1 as Any) { inside, _ -> listOf(inside) }))
+        assertEquals(0, client.status.dropped.invalid)
+        for (bad in listOf(nested(21), nested(5000), itself, mapOf("p" to list), mapOf("n" to Double.NaN))) client.track("bad", bad)
+        assertEquals(5, client.status.dropped.invalid)
+        assertEquals(3, client.status.waiting)
+    }
+
+    @Test fun damaged_rows_go_alone_and_are_counted() {
+        server.answer = { null }
+        agreed().run { repeat(10) { track("x$it") }; feedback(FeedbackKind.IDEA, null, "one"); feedback(FeedbackKind.IDEA, null, "two") }
+        SQLiteDatabase.openDatabase(File(folder.root, "queue.db").path, null, 0).use {
+            it.execSQL("UPDATE events SET body = '{\"event_id\":' WHERE seq = 1")
+            it.execSQL("UPDATE events SET body = x'00ff' WHERE seq = 2")
+            it.execSQL("UPDATE events SET body = zeroblob(3000000) WHERE seq = 3")
+            it.execSQL("UPDATE events SET ts = 'yesterday' WHERE seq = 4")
+            it.execSQL("UPDATE events SET body = replace(body, 'visitor', 'visit') WHERE seq = 5")
+            it.execSQL("UPDATE first SET ask = 'SONG' WHERE seq = 1")
+            it.execSQL("INSERT INTO first (ask, id, person, text, tries) VALUES ('FEEDBACK', 'x', '', 'x', 0)")
+        }
+        server.answer = ::receipt
+        server.requests.clear()
+        val client = phone.client()
+        client.networkIsBack()
+        assertEquals((4..9).map { "x$it" }, server.batches().flatMap { it.names })
+        assertEquals("two", server.asked("/v1/feedback").single().json.getString("message"))
+        assertEquals(DwellDropped(invalid = 7), client.status.dropped)
+        assertEquals(0, client.status.waiting)
+    }
+
+    @Test fun a_damaged_state_does_not_stop_the_library() {
+        agreed()
+        SQLiteDatabase.openDatabase(File(folder.root, "queue.db").path, null, 0).use {
+            for (name in listOf("install", "visitor", "session", "last_clock", "last_wall", "full", "sent")) it.execSQL("INSERT OR REPLACE INTO state VALUES ('$name', 'rubbish')")
+            for (name in listOf("pause", "controls_pause")) it.execSQL("INSERT OR REPLACE INTO state VALUES ('$name', '1 a b c server 99999999999999999999')")
+        }
+        val client = phone.client()
+        client.track("x")
+        client.flush()
+        val batch = server.batches().single()
+        assertEquals(listOf("app_opened", "x"), batch.names)
+        assertTrue(isId(batch.json.getString("install")))
+        assertNull(client.status.problem)
+    }
+
+    @Test fun a_damaged_database_is_replaced() {
+        agreed()
+        File(folder.root, "queue.db").writeText("this is not a database at all, but it is long enough to be read as one ".repeat(100))
+        val client = agreed()
+        client.track("x")
+        client.flush()
+        assertEquals(listOf("app_opened", "x"), server.batches().single().names)
+    }
+
+    @Test fun the_own_computer_is_not_asked_through_a_proxy() {
+        val before = listOf("http.proxyHost", "http.proxyPort", "http.nonProxyHosts").associateWith(System::getProperty)
+        System.setProperty("http.proxyHost", "127.0.0.1")
+        System.setProperty("http.proxyPort", "1")
+        System.setProperty("http.nonProxyHosts", "")
+        try {
+            val client = agreed()
+            client.track("x")
+            client.flush()
+            assertEquals(0, client.status.waiting)
+        } finally {
+            before.forEach { (name, value) -> if (value == null) System.clearProperty(name) else System.setProperty(name, value) }
+        }
+    }
+
     @Test fun reset_while_events_wait_keeps_their_visitor() {
         val client = agreed()
         client.track("before")

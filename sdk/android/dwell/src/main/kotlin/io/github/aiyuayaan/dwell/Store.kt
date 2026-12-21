@@ -1,6 +1,7 @@
 package io.github.aiyuayaan.dwell
 
 import android.database.Cursor
+import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import java.io.File
@@ -29,7 +30,12 @@ internal class Store(private val file: File, private val maxBytes: Long) {
         } catch (_: SQLiteException) {
             memory()
         }
-        rows("SELECT name, value FROM state") { state[it.getString(0)] = it.getString(1) }
+        rows("SELECT name, value FROM state") { state[it.getString(0).orEmpty()] = it.getString(1).orEmpty() }
+        // One row that cannot be read must not keep the others waiting.
+        change {
+            drop("events", "typeof(id) || typeof(name) || typeof(run) || typeof(body) <> 'texttexttexttext' OR typeof(ts) || typeof(clock) || typeof(size) <> 'integerintegerinteger' OR length(body) > 100000")
+            drop("first", "ask NOT IN ('LINK', 'FEEDBACK') OR typeof(id) || typeof(person) || typeof(text) <> 'texttexttext' OR length(text) > 100000")
+        }
         rows("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM events") { events = it.getInt(0); bytes = it.getLong(1) }
     }
 
@@ -109,7 +115,14 @@ internal class Store(private val file: File, private val maxBytes: Long) {
                 found += Event(it.getLong(0), it.getString(1), it.getString(2), it.getLong(3), it.getLong(4), it.getString(5), it.getString(6))
             }
         }
-        return found
+        // The server refuses a whole batch for one event that it cannot read, so a damaged one goes alone and is counted.
+        val (good, damaged) = found.partition { event ->
+            parse(event.body).let { it != null && it.opt("event_id") == event.id && isId(event.id) && isId(it.optString("visitor")) && isId(it.optString("session")) && it.optJSONObject("props") != null }
+        }
+        if (damaged.isEmpty()) return good
+        delete(damaged)
+        count(INVALID, damaged.size)
+        return good.ifEmpty { batch(run, most, mostBytes) }
     }
 
     /** Some may be gone already, when consent was withdrawn while they were on their way. */
@@ -128,7 +141,14 @@ internal class Store(private val file: File, private val maxBytes: Long) {
     fun addFirst(ask: Ask, id: String, person: String, text: String, tries: Int = 0) =
         db.execSQL("INSERT INTO first (ask, id, person, text, tries) VALUES (?, ?, ?, ?, ?)", arrayOf<Any>(ask.name, id, person, text, tries))
 
-    fun first(): First? = firsts("ORDER BY seq LIMIT 1").firstOrNull()
+    fun first(): First? {
+        while (true) {
+            val row = firsts("ORDER BY seq LIMIT 1").firstOrNull() ?: return null
+            if (isId(row.id) && (row.ask == Ask.LINK || parse(row.text)?.opt("id") == row.id)) return row
+            delete(row)
+            count(INVALID, 1)
+        }
+    }
 
     fun link(visitor: String): First? = firsts("WHERE ask = 'LINK' AND id = '$visitor'").firstOrNull()
 
@@ -145,6 +165,11 @@ internal class Store(private val file: File, private val maxBytes: Long) {
             found += First(it.getLong(0), Ask.valueOf(it.getString(1)), it.getString(2), it.getString(3), it.getString(4), it.getInt(5))
         }
         return found
+    }
+
+    private fun drop(table: String, damaged: String) {
+        count(INVALID, DatabaseUtils.longForQuery(db, "SELECT COUNT(*) FROM $table WHERE $damaged", null).toInt())
+        db.execSQL("DELETE FROM $table WHERE $damaged")
     }
 
     private fun rows(sql: String, each: (Cursor) -> Unit) = db.rawQuery(sql, null).use { while (it.moveToNext()) each(it) }
