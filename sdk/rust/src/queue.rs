@@ -1,91 +1,146 @@
 //! The events waiting on a device. They survive a crash at any moment.
 use dwell_contract::Event;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Error, Read, Result, Write};
 use std::path::{Path, PathBuf};
 
-/// Append-only file: [length u32][crc32 u32][JSON event], repeated.
+/// Dead records may take this much before the file is written again without them.
+const DEAD_BYTES: u64 = 1 << 20;
+
+/// Append-only file: [length u32][crc32 u32][JSON], repeated. The JSON is an event, or a number: so many of the oldest are gone.
+// shortcut: all waiting events are also in memory, read them from the file when 50 MB of memory is too much
 pub struct Queue {
-    path: PathBuf,
-    file: File,
+    path: Option<PathBuf>,
+    /// None: the storage failed, or belongs to another process. Everything goes on in memory.
+    file: Option<File>,
+    file_bytes: u64,
     max_bytes: u64,
-    waiting: Vec<(Event, u64)>,
+    waiting: VecDeque<Waiting>,
+    live_bytes: u64,
+    /// Events lost because the queue was full.
     pub dropped: u64,
+    /// Why the storage failed.
+    pub problem: Option<String>,
+}
+
+pub struct Waiting {
+    pub event: Event,
+    pub bytes: u64,
+    /// The clock that only counts forward, when it was recorded. None for events of an earlier process, whose clock was another.
+    pub forward: Option<i64>,
 }
 
 impl Queue {
-    pub fn open(path: &Path, max_bytes: u64) -> std::io::Result<Self> {
+    pub fn in_memory(max_bytes: u64) -> Self {
+        Self { path: None, file: None, file_bytes: 0, max_bytes, waiting: VecDeque::new(), live_bytes: 0, dropped: 0, problem: None }
+    }
+
+    pub fn open(path: &Path, max_bytes: u64) -> Result<Self> {
         let mut file = OpenOptions::new().read(true).append(true).create(true).open(path)?;
         let mut raw = Vec::new();
         file.read_to_end(&mut raw)?;
-        let (mut at, mut waiting) = (0usize, Vec::new());
+        let mut queue = Self { path: Some(path.into()), ..Self::in_memory(max_bytes) };
+        let mut at = 0usize;
         while let Some(head) = raw.get(at..at + 8) {
             let len = u32::from_le_bytes(head[..4].try_into().unwrap()) as usize;
             let crc = u32::from_le_bytes(head[4..].try_into().unwrap());
             let Some(body) = raw.get(at + 8..at + 8 + len) else { break };
             if crc32fast::hash(body) != crc { break }
-            let Ok(event) = serde_json::from_slice(body) else { break };
+            let bytes = 8 + len as u64;
+            if let Ok(gone) = serde_json::from_slice::<usize>(body) { queue.forget(gone) }
+            else if let Ok(event) = serde_json::from_slice(body) { queue.add(Waiting { event, bytes, forward: None }) }
+            else { break }
             at += 8 + len;
-            waiting.push((event, 8 + len as u64));
         }
         // A record cut short by a crash is removed, so new records do not follow garbage.
         file.set_len(at as u64)?;
-        Ok(Self { path: path.into(), file, max_bytes, waiting, dropped: 0 })
+        queue.file = Some(file);
+        queue.file_bytes = at as u64;
+        Ok(queue)
     }
 
     pub fn len(&self) -> usize { self.waiting.len() }
-    pub fn is_empty(&self) -> bool { self.waiting.is_empty() }
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Waiting> { self.waiting.iter() }
+    pub fn on_disk(&self) -> bool { self.file.is_some() }
 
-    // shortcut: `dropped` is lost on restart, save it before the first release
-    pub fn push(&mut self, event: Event) -> std::io::Result<()> {
-        let record = record(&event)?;
-        self.file.write_all(&record)?;
-        self.waiting.push((event, record.len() as u64));
-        let mut size: u64 = self.waiting.iter().map(|(_, n)| n).sum();
-        if size > self.max_bytes {
-            let mut cut = 0;
-            while size > self.max_bytes { size -= self.waiting[cut].1; cut += 1; }
-            self.dropped += cut as u64;
-            self.waiting.drain(..cut);
-            self.rewrite()?;
-        }
-        Ok(())
+    /// Never fails: when the disk does, the event waits in memory.
+    pub fn push(&mut self, event: Event, forward: i64) {
+        let record = record(&event);
+        let bytes = record.len() as u64;
+        self.add(Waiting { event, bytes, forward: Some(forward) });
+        self.append(&record);
+        if self.live_bytes > self.max_bytes {
+            // A little more goes than needed, so that a full queue is not written again for each event.
+            while self.live_bytes > self.max_bytes - self.max_bytes / 32 {
+                // A lost report about lost events is not itself a lost event.
+                if self.waiting[0].event.name != crate::DROPPED { self.dropped += 1 }
+                self.forget(1);
+            }
+            self.rewrite();
+        } else if self.file_bytes > self.max_bytes { self.rewrite() }
     }
 
-    pub fn next_batch(&self, n: usize) -> Vec<Event> {
-        self.waiting.iter().take(n).map(|(e, _)| e.clone()).collect()
-    }
+    pub fn next_batch(&self, n: usize) -> Vec<Event> { self.iter().take(n).map(|w| w.event.clone()).collect() }
 
     /// Removes the events a receipt confirmed, found by ID: a full queue may have dropped some while they were on the way.
-    pub fn confirm(&mut self, sent: &[Event]) -> std::io::Result<()> {
-        let ids: HashSet<_> = sent.iter().map(|e| e.event_id).collect();
-        let before = self.waiting.len();
-        self.waiting.retain(|(e, _)| !ids.contains(&e.event_id));
-        if self.waiting.len() < before { self.rewrite()?; }
-        Ok(())
+    pub fn confirm(&mut self, sent: &HashSet<uuid::Uuid>) {
+        // Batches are taken from the front and nothing is added there, so what is left of them is there too.
+        let gone = self.iter().take_while(|w| sent.contains(&w.event.event_id)).count();
+        self.forget(gone);
+        let dead = self.file_bytes.saturating_sub(self.live_bytes);
+        if self.waiting.is_empty() || !self.on_disk() || dead > DEAD_BYTES.max(self.live_bytes) { self.rewrite() }
+        else if gone > 0 { self.append(&frame(gone.to_string().as_bytes())) }
+    }
+
+    pub fn clear(&mut self) {
+        self.waiting.clear();
+        self.live_bytes = 0;
+        // Even when nothing can be written, what somebody took back should not stay.
+        if let Some(path) = &self.path { let _ = std::fs::remove_file(path); }
+        self.rewrite();
+    }
+
+    fn add(&mut self, w: Waiting) { self.live_bytes += w.bytes; self.waiting.push_back(w) }
+    fn forget(&mut self, n: usize) { for w in self.waiting.drain(..n.min(self.waiting.len())) { self.live_bytes -= w.bytes } }
+
+    fn append(&mut self, record: &[u8]) {
+        let Some(file) = &mut self.file else { return };
+        match file.write_all(record) {
+            Ok(()) => self.file_bytes += record.len() as u64,
+            Err(e) => self.fail(e),
+        }
+    }
+
+    fn fail(&mut self, e: Error) {
+        self.file = None;
+        self.problem = Some(format!("events wait in memory only: {e}"));
     }
 
     // A new file replaces the old one in one step, so a crash leaves one of the two, never half.
-    // shortcut: rewrites the whole file, use segments when queues are larger than a few MB
-    fn rewrite(&mut self) -> std::io::Result<()> {
-        let mut raw = Vec::new();
-        for (event, _) in &self.waiting { raw.extend(record(event)?); }
-        let next = self.path.with_extension("next");
-        let mut file = File::create(&next)?;
-        file.write_all(&raw)?;
-        file.sync_all()?;
-        std::fs::rename(&next, &self.path)?;
-        self.file = OpenOptions::new().append(true).open(&self.path)?;
-        Ok(())
+    fn rewrite(&mut self) {
+        let Some(path) = &self.path else { return };
+        let write = || {
+            let next = path.with_extension("next");
+            let mut file = std::io::BufWriter::new(File::create(&next)?);
+            for w in &self.waiting { file.write_all(&record(&w.event))? }
+            file.into_inner()?.sync_all()?;
+            std::fs::rename(&next, path)?;
+            OpenOptions::new().append(true).open(path)
+        };
+        match write() {
+            Ok(file) => { self.file = Some(file); self.file_bytes = self.live_bytes; self.problem = None }
+            Err(e) => self.fail(e),
+        }
     }
 }
 
-fn record(event: &Event) -> std::io::Result<Vec<u8>> {
-    let body = serde_json::to_vec(event)?;
+fn record(event: &Event) -> Vec<u8> { frame(&serde_json::to_vec(event).unwrap_or_default()) }
+
+fn frame(body: &[u8]) -> Vec<u8> {
     let mut record = Vec::with_capacity(body.len() + 8);
     record.extend((body.len() as u32).to_le_bytes());
-    record.extend(crc32fast::hash(&body).to_le_bytes());
-    record.extend(&body);
-    Ok(record)
+    record.extend(crc32fast::hash(body).to_le_bytes());
+    record.extend(body);
+    record
 }
