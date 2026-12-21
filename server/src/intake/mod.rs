@@ -92,10 +92,12 @@ async fn batch(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInfo
 /// The values for one install. They are public: anyone with the app can ask for them.
 async fn config(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(ask): Json<ConfigRequest>) -> Response {
     let app = match intake.app(&headers) { Ok(app) => app, Err(answer) => return answer };
+    if ask.details.len() > 100 { return StatusCode::UNPROCESSABLE_ENTITY.into_response() }
     let place = intake.place(peer, &headers, &app);
-    let who = Who { platform: ask.platform, version: &ask.version, country: place.country.as_deref().unwrap_or(""), install: ask.install };
+    let country = place.country.as_deref().unwrap_or("");
+    let who = Who { language: &ask.language, system: &ask.system, system_version: &ask.system_version, details: Some(&ask.details), ..Who::seen(ask.platform, &ask.version, country) };
     let controls = intake.controls.read().unwrap();
-    let values = controls.get(&app.id).into_iter().flatten().map(|c| (c.key.clone(), c.setting.value_for(&c.key, &who))).collect();
+    let values = controls.get(&app.id).into_iter().flatten().map(|c| (c.key.clone(), c.setting.value_for(&c.key, &who, ask.install))).collect();
     Json(Config { values }).into_response()
 }
 

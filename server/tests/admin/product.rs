@@ -137,7 +137,7 @@ async fn numbers_match_a_hand_count() {
     let preview = owner.json(Method::POST, &format!("/api/apps/{id}/controls/beta/preview"), half.clone()).await;
     let control: dwell_server::controls::Setting = serde_json::from_value(half).unwrap();
     let installs: Vec<Uuid> = ch.query(&format!("SELECT DISTINCT install FROM events WHERE app = {id} AND platform = 'web' FORMAT TSV")).await.unwrap().lines().map(|l| l.parse().unwrap()).collect();
-    let on = installs.iter().filter(|i| control.value_for("beta", &dwell_server::controls::Who { platform: dwell_contract::Platform::Web, version: "2", country: "", install: **i }) == json!(true)).count();
+    let on = installs.iter().filter(|i| control.value_for("beta", &dwell_server::controls::Who::seen(dwell_contract::Platform::Web, "2", ""), **i) == json!(true)).count();
     let sum = |v: bool| preview.as_array().unwrap().iter().filter(|p| p["value"] == json!(v)).map(|p| p["people"].as_u64().unwrap()).sum::<u64>() as usize;
     assert_eq!((sum(true), sum(false)), (on, installs.len() - on));
     let one_country = json!({ "name": "Beta", "value": false, "rules": [{ "countries": ["DE"], "percent": 100, "value": true }] });

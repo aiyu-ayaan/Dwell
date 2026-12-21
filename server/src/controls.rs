@@ -1,7 +1,8 @@
 //! Controls: values that change an app without an update. The server applies the rules, apps get final values.
+use chrono::{DateTime, Utc};
 use dwell_contract::Platform;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgExecutor, PgPool, types::Json};
 use std::{cmp::Ordering, collections::HashMap};
@@ -27,10 +28,44 @@ pub struct Rule {
     /// Two letters each. Empty: all, also when the country is not known.
     #[serde(default)]
     pub countries: Vec<String>,
+    /// "pt" is also for "pt-BR", but not the other way round.
+    #[serde(default)]
+    pub languages: Vec<String>,
+    /// Some of SYSTEMS.
+    #[serde(default)]
+    pub systems: Vec<String>,
+    #[serde(default)]
+    pub system_from: Option<String>,
+    #[serde(default)]
+    pub system_below: Option<String>,
+    /// By the clock of the server, because a device can have a wrong one.
+    #[serde(default)]
+    pub starts: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub ends: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub details: Vec<Detail>,
     /// Share of the people for whom the rest fits.
     pub percent: u8,
     pub value: Value,
 }
+
+pub const SYSTEMS: [&str; 6] = ["windows", "macos", "linux", "android", "ios", "chromeos"];
+
+/// Something the app says about itself or the person, for example plan is "pro".
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Detail {
+    pub name: String,
+    pub how: How,
+    /// One of them is enough.
+    pub values: Vec<String>,
+}
+
+/// From and Below compare numbers, or versions when the app sends text.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum How { Is, Contains, From, Below }
 
 /// What the team can change and undo.
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize, FromRow)]
@@ -61,26 +96,60 @@ pub struct Control {
     pub setting: Setting,
 }
 
-pub struct Who<'a> { pub platform: Platform, pub version: &'a str, pub country: &'a str, pub install: uuid::Uuid }
+/// What is known about a device. An empty text means not known, and then no line that asks for it fits.
+#[derive(Clone, Copy)]
+pub struct Who<'a> { pub platform: Platform, pub version: &'a str, pub country: &'a str, pub language: &'a str, pub system: &'a str, pub system_version: &'a str, pub details: Option<&'a Map<String, Value>>, pub now: DateTime<Utc> }
+
+impl<'a> Who<'a> {
+    /// With what events tell about a device.
+    pub fn seen(platform: Platform, version: &'a str, country: &'a str) -> Self { Self { platform, version, country, language: "", system: "", system_version: "", details: None, now: Utc::now() } }
+}
 
 impl Setting {
-    pub fn value_for(&self, key: &str, who: &Who) -> Value { self.value_at(who.platform, who.version, who.country, place_in(key, who.install)) }
+    pub fn value_for(&self, key: &str, who: &Who, install: uuid::Uuid) -> Value { self.value_at(who, place_in(key, install)) }
 
     /// `place` is where an install stands in the order of place_in().
-    pub fn value_at(&self, platform: Platform, version: &str, country: &str, place: u8) -> Value {
+    pub fn value_at(&self, who: &Who, place: u8) -> Value {
         if self.off { return Value::Bool(false) }
-        self.rules.iter().find(|r| r.fits(platform, version, country, place)).map_or(&self.value, |r| &r.value).clone()
+        self.rules.iter().find(|r| r.fits(who, place)).map_or(&self.value, |r| &r.value).clone()
     }
 }
 
 impl Rule {
-    fn fits(&self, platform: Platform, version: &str, country: &str, place: u8) -> bool {
-        (self.platforms.is_empty() || self.platforms.contains(&platform))
-            && self.from.as_deref().is_none_or(|v| compare(version, v).is_some_and(Ordering::is_ge))
-            && self.below.as_deref().is_none_or(|v| compare(version, v).is_some_and(Ordering::is_lt))
-            && (self.countries.is_empty() || self.countries.iter().any(|c| c == country))
+    fn fits(&self, who: &Who, place: u8) -> bool {
+        let between = |version: &str, from: &Option<String>, below: &Option<String>| {
+            from.as_deref().is_none_or(|v| compare(version, v).is_some_and(Ordering::is_ge)) && below.as_deref().is_none_or(|v| compare(version, v).is_some_and(Ordering::is_lt))
+        };
+        (self.platforms.is_empty() || self.platforms.contains(&who.platform))
+            && between(who.version, &self.from, &self.below)
+            && (self.countries.is_empty() || self.countries.iter().any(|c| c == who.country))
+            && (self.languages.is_empty() || self.languages.iter().any(|l| speaks(who.language, l)))
+            && (self.systems.is_empty() || self.systems.iter().any(|s| s.eq_ignore_ascii_case(who.system)))
+            && between(who.system_version, &self.system_from, &self.system_below)
+            && self.starts.is_none_or(|t| who.now >= t)
+            && self.ends.is_none_or(|t| who.now < t)
+            && self.details.iter().all(|d| who.details.and_then(|all| all.get(&d.name)).is_some_and(|v| d.fits(v)))
             && place < self.percent
     }
+}
+
+impl Detail {
+    fn fits(&self, sent: &Value) -> bool {
+        let text = match sent { Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(), Value::Number(n) => n.to_string(), _ => return false };
+        let order = |v: &str| match sent { Value::Number(n) => n.as_f64()?.partial_cmp(&v.parse().ok()?), _ => compare(&text, v) };
+        self.values.iter().any(|v| match self.how {
+            How::Is => *v == text || sent.is_number() && order(v) == Some(Ordering::Equal),
+            How::Contains => text.contains(v.as_str()),
+            How::From => order(v).is_some_and(Ordering::is_ge),
+            How::Below => order(v).is_some_and(Ordering::is_lt),
+        })
+    }
+}
+
+/// Android writes pt_BR, browsers pt-BR.
+fn speaks(device: &str, wanted: &str) -> bool {
+    let (device, wanted) = (device.replace('_', "-").to_lowercase(), wanted.to_lowercase());
+    device.strip_prefix(&wanted).is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
 }
 
 /// 0 to 99, always the same for an install and a control. So a higher percentage only adds people and takes nobody out.
@@ -101,7 +170,9 @@ impl Setting {
     /// The reason is shown to the person who wrote it.
     pub fn check(&self, kind: Kind, platforms: &[String]) -> Result<(), &'static str> {
         let fits = |v: &Value| match kind { Kind::Switch => v.is_boolean(), Kind::Number => v.is_number(), Kind::Text => v.is_string(), Kind::Json => true };
-        let version = |v: &Option<String>| v.as_ref().is_none_or(|v| v.len() <= 50 && !v.is_empty() && v.split('.').all(|p| !p.is_empty() && p.len() < 10 && p.bytes().all(|b| b.is_ascii_digit())));
+        let numbers = |v: &str| v.len() <= 50 && v.split('.').all(|p| !p.is_empty() && p.len() < 10 && p.bytes().all(|b| b.is_ascii_digit()));
+        let version = |v: &Option<String>| v.as_deref().is_none_or(numbers);
+        let language = |l: &String| l.len() <= 35 && l.split('-').enumerate().all(|(i, p)| (if i == 0 { 2..=3 } else { 1..=8 }).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()));
         if self.name.trim().is_empty() || self.name.chars().count() > 100 { return Err("The control needs a name of up to 100 characters") }
         if self.about.chars().count() > 300 || self.unit.chars().count() > 20 { return Err("The description can have 300 characters and the unit 20") }
         if self.off && kind != Kind::Switch { return Err("Only an on or off control can be switched off for everyone") }
@@ -115,6 +186,18 @@ impl Setting {
             // Web 5.1 and Android 2.3 have nothing to do with each other.
             if (r.from.is_some() || r.below.is_some()) && r.platforms.len() != 1 && platforms.len() != 1 { return Err("A rule with a version needs exactly one kind of device") }
             if !r.countries.iter().all(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase())) { return Err("Write countries with two letters, for example DE") }
+            if !r.languages.iter().all(language) { return Err("Write languages with two letters, for example de or pt-BR") }
+            if !r.systems.iter().all(|s| SYSTEMS.contains(&s.as_str())) { return Err("Dwell does not know one of these systems") }
+            if !version(&r.system_from) || !version(&r.system_below) { return Err("Write the version of a system with numbers and dots, for example 10.0") }
+            // Windows 11 and Android 15 have nothing to do with each other.
+            if (r.system_from.is_some() || r.system_below.is_some()) && r.systems.len() != 1 { return Err("A line with the version of a system needs exactly one system") }
+            if r.starts.zip(r.ends).is_some_and(|(a, b)| a >= b) { return Err("The end has to be after the start") }
+            if r.details.len() > 20 { return Err("A line can ask for up to 20 details") }
+            for d in &r.details {
+                if d.name.is_empty() || d.name.chars().count() > 100 { return Err("A detail needs the name that the app sends, up to 100 characters") }
+                if d.values.is_empty() || d.values.len() > 100 || d.values.iter().any(|v| v.is_empty() || v.chars().count() > 500) { return Err("A detail needs 1 to 100 values of up to 500 characters") }
+                if matches!(d.how, How::From | How::Below) && !(d.values.len() == 1 && (numbers(&d.values[0]) || d.values[0].parse().is_ok_and(f64::is_finite))) { return Err("At least and less than need one number or version") }
+            }
         }
         Ok(())
     }
@@ -148,7 +231,7 @@ mod tests {
     use uuid::Uuid;
 
     fn control(rules: Value) -> Setting { Setting { name: "PDF".into(), value: json!(false), rules: serde_json::from_value(rules).unwrap(), ..Default::default() } }
-    fn who(platform: Platform, version: &'static str, country: &'static str) -> Who<'static> { Who { platform, version, country, install: Uuid::nil() } }
+    fn who(platform: Platform, version: &'static str, country: &'static str) -> Who<'static> { Who::seen(platform, version, country) }
 
     #[test]
     fn the_first_rule_that_fits_decides() {
@@ -157,17 +240,45 @@ mod tests {
             { "platforms": ["android", "desktop"], "percent": 100, "value": true },
             { "countries": ["DE"], "percent": 100, "value": true }]));
         for (platform, version, country, value) in [(Platform::Android, "2.3.9", "DE", false), (Platform::Android, "2.4", "", true), (Platform::Android, "2.10.0-beta", "", true), (Platform::Web, "9", "FR", false), (Platform::Web, "9", "", false), (Platform::Web, "9", "DE", true)] {
-            assert_eq!(c.value_for("pdf_export", &who(platform, version, country)), json!(value), "{platform:?} {version} {country}");
+            assert_eq!(c.value_for("pdf_export", &who(platform, version, country), Uuid::nil()), json!(value), "{platform:?} {version} {country}");
         }
-        for version in ["", "dev", "2.x", "99999999999999999999"] { assert_eq!(control(json!([{ "below": "9", "percent": 100, "value": true }])).value_for("pdf_export", &who(Platform::Web, version, "")), json!(false), "{version}"); }
+        for version in ["", "dev", "2.x", "99999999999999999999"] { assert_eq!(control(json!([{ "below": "9", "percent": 100, "value": true }])).value_for("pdf_export", &who(Platform::Web, version, ""), Uuid::nil()), json!(false), "{version}"); }
         c.off = true;
-        assert_eq!(c.value_for("pdf_export", &who(Platform::Desktop, "1", "")), json!(false));
+        assert_eq!(c.value_for("pdf_export", &who(Platform::Desktop, "1", ""), Uuid::nil()), json!(false));
+    }
+
+    #[test]
+    fn a_line_asks_for_language_system_details_and_time() {
+        let details = json!({ "plan": "pro", "seats": 5, "beta": true, "engine": "2.10", "gone": null, "list": ["pro"] });
+        let start: DateTime<Utc> = "2027-01-01T00:00:00Z".parse().unwrap();
+        let at = |rule: Value, now| {
+            let mut rule = rule; rule["percent"] = json!(100); rule["value"] = json!(true);
+            let c = control(json!([rule]));
+            assert_eq!(c.check(Kind::Switch, &["web".into()]), Ok(()), "{rule}");
+            c.value_at(&Who { language: "pt_BR", system: "Windows", system_version: "10.0.22631", details: details.as_object(), now, ..who(Platform::Web, "1", "") }, 0) == json!(true)
+        };
+        let fits = |rule: Value| at(rule, start);
+        let detail = |name: &str, how: &str, values: Value| json!({ "details": [{ "name": name, "how": how, "values": values }] });
+        for yes in [json!({ "languages": ["de", "pt"] }), json!({ "languages": ["pt-br"] }), json!({ "systems": ["windows"], "system_from": "10.0.22000", "system_below": "11" }),
+            detail("plan", "is", json!(["free", "pro"])), detail("plan", "contains", json!(["r"])), detail("seats", "is", json!(["5.0"])), detail("seats", "from", json!(["5"])), detail("seats", "below", json!(["5.5"])),
+            detail("beta", "is", json!(["true"])), detail("engine", "from", json!(["2.9"]))] { assert!(fits(yes.clone()), "{yes}"); }
+        for no in [json!({ "languages": ["pt-PT"] }), json!({ "languages": ["pt-BR-x"] }), json!({ "systems": ["linux"] }), json!({ "systems": ["windows"], "system_from": "11" }),
+            detail("plan", "is", json!(["Pro"])), detail("seats", "below", json!(["5"])), detail("plan", "from", json!(["1"])), detail("gone", "is", json!(["null"])), detail("list", "contains", json!(["pro"])), detail("missing", "below", json!(["9"])),
+            json!({ "details": [{ "name": "plan", "how": "is", "values": ["pro"] }, { "name": "seats", "how": "is", "values": ["6"] }] })] { assert!(!fits(no.clone()), "{no}"); }
+        let week = json!({ "starts": "2027-01-01T00:00:00Z", "ends": "2027-01-08T01:00:00+01:00" });
+        let second = chrono::Duration::seconds(1);
+        for (now, on) in [(start - second, false), (start, true), (start + chrono::Duration::days(7) - second, true), (start + chrono::Duration::days(7), false)] { assert_eq!(at(week.clone(), now), on, "{now}"); }
+        // A device that says nothing about itself: no line about it fits, also not "less than".
+        for rule in [json!({ "languages": ["de"] }), json!({ "systems": ["windows"], "system_below": "99" }), detail("seats", "below", json!(["9"]))] {
+            let mut rule = rule; rule["percent"] = json!(100); rule["value"] = json!(true);
+            assert_eq!(control(json!([rule])).value_at(&who(Platform::Web, "1", ""), 0), json!(false));
+        }
     }
 
     #[test]
     fn a_higher_share_only_adds_people() {
         let people: Vec<Uuid> = (0..10_000).map(|_| Uuid::new_v4()).collect();
-        let on = |percent: u8| people.iter().filter(|p| control(json!([{ "percent": percent, "value": true }])).value_for("pdf_export", &Who { install: **p, ..who(Platform::Web, "1", "") }) == json!(true)).collect::<Vec<_>>();
+        let on = |percent: u8| people.iter().filter(|p| control(json!([{ "percent": percent, "value": true }])).value_for("pdf_export", &who(Platform::Web, "1", ""), **p) == json!(true)).collect::<Vec<_>>();
         let (none, some, more, every) = (on(0), on(20), on(50), on(100));
         assert!(none.is_empty() && every.len() == people.len() && some.iter().all(|p| more.contains(p)));
         assert!((1_700..2_300).contains(&some.len()) && (4_600..5_400).contains(&more.len()), "{} {}", some.len(), more.len());
@@ -182,6 +293,10 @@ mod tests {
             (Kind::Switch, json!("yes"), Value::Null), (Kind::Number, json!("5"), Value::Null), (Kind::Text, json!("a\0"), Value::Null), (Kind::Number, json!(5), json!({ "percent": 5, "value": "6" })),
             (Kind::Switch, json!(true), json!({ "percent": 101, "value": true })), (Kind::Switch, json!(true), json!({ "platforms": ["desktop"], "percent": 1, "value": true })),
             (Kind::Switch, json!(true), json!({ "from": "2.0", "percent": 1, "value": true })), (Kind::Switch, json!(true), json!({ "platforms": ["web"], "from": "two", "percent": 1, "value": true })),
-            (Kind::Switch, json!(true), json!({ "countries": ["de"], "percent": 1, "value": true }))] { assert!(check(kind, value.clone(), rule.clone()).is_err(), "{value} {rule}"); }
+            (Kind::Switch, json!(true), json!({ "countries": ["de"], "percent": 1, "value": true })),
+            (Kind::Switch, json!(true), json!({ "languages": ["german"], "percent": 1, "value": true })), (Kind::Switch, json!(true), json!({ "systems": ["beos"], "percent": 1, "value": true })),
+            (Kind::Switch, json!(true), json!({ "systems": ["windows", "linux"], "system_from": "10", "percent": 1, "value": true })), (Kind::Switch, json!(true), json!({ "starts": "2027-01-02T00:00:00Z", "ends": "2027-01-01T00:00:00Z", "percent": 1, "value": true })),
+            (Kind::Switch, json!(true), json!({ "details": [{ "name": "", "how": "is", "values": ["a"] }], "percent": 1, "value": true })), (Kind::Switch, json!(true), json!({ "details": [{ "name": "a", "how": "is", "values": [] }], "percent": 1, "value": true })),
+            (Kind::Switch, json!(true), json!({ "details": [{ "name": "a", "how": "from", "values": ["NaN"] }], "percent": 1, "value": true }))] { assert!(check(kind, value.clone(), rule.clone()).is_err(), "{value} {rule}"); }
     }
 }

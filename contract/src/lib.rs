@@ -46,7 +46,23 @@ pub struct Receipt {
 
 /// Asks which values the controls have for this install.
 #[derive(Serialize, Deserialize, Debug)]
-pub struct ConfigRequest { pub install: uuid::Uuid, pub platform: Platform, pub version: String }
+pub struct ConfigRequest {
+    pub install: uuid::Uuid,
+    pub platform: Platform,
+    pub version: String,
+    /// As the system gives it, for example "de" or "pt-BR".
+    #[serde(default)]
+    pub language: String,
+    /// windows, macos, linux, android, ios or chromeos.
+    #[serde(default)]
+    pub system: String,
+    /// The version of the system, for example "15" or "10.0.22631".
+    #[serde(default)]
+    pub system_version: String,
+    /// What the app itself knows, for example {"plan": "pro"}. Text, numbers, true and false. Used for this answer and never stored.
+    #[serde(default)]
+    pub details: serde_json::Map<String, serde_json::Value>,
+}
 
 /// Final values. The rules stay on the server.
 #[derive(Serialize, Deserialize, Debug)]

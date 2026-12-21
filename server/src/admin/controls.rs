@@ -1,7 +1,7 @@
 //! Controls of an app: reading, changing, history. Undo in the app saves an older setting again.
 use super::{Admin, access::{Member, Permission}, audit, error::Error, reports::SMALL};
 use dwell_contract::Platform;
-use crate::controls::{self, Control, Kind, Setting};
+use crate::controls::{self, Control, Kind, Setting, Who};
 use axum::{Json, extract::{Path, State}, http::StatusCode, response::IntoResponse};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -80,7 +80,7 @@ pub async fn preview(State(admin): State<Arc<Admin>>, member: Member, Path((app,
     let mut sums: Vec<(String, Value, u64)> = vec![];
     for g in groups {
         let platform = match g.platform.as_str() { "web" => Platform::Web, "desktop" => Platform::Desktop, _ => Platform::Android };
-        let value = setting.value_at(platform, &g.version, &g.country, g.place);
+        let value = setting.value_at(&Who::seen(platform, &g.version, &g.country), g.place);
         match sums.iter_mut().find(|s| s.0 == g.platform && s.1 == value) { Some(s) => s.2 += g.people, None => sums.push((g.platform, value, g.people)) }
     }
     sums.sort_by_key(|s| std::cmp::Reverse(s.2));
@@ -93,5 +93,6 @@ pub async fn history(State(admin): State<Arc<Admin>>, member: Member, Path((app,
     member.require_in(Permission::ReadApp, app)?;
     let rows: Vec<(i64, chrono::DateTime<chrono::Utc>, Option<String>, Value)> = sqlx::query_as(
         "SELECT c.id, c.at, m.name, c.setting FROM control_change c LEFT JOIN team_member m ON m.id = c.member_id WHERE c.app_id = $1 AND c.key = $2 ORDER BY c.id DESC LIMIT 50").bind(app).bind(key).fetch_all(&admin.pg).await?;
-    Ok(Json(rows.into_iter().map(|(id, at, by, setting)| json!({ "id": id, "at": at.to_rfc3339(), "by": by, "setting": setting })).collect()))
+    // Read and written again, so an old one also has the parts that came later.
+    Ok(Json(rows.into_iter().filter_map(|(id, at, by, setting)| Some(json!({ "id": id, "at": at.to_rfc3339(), "by": by, "setting": serde_json::from_value::<Setting>(setting).ok()? }))).collect()))
 }
