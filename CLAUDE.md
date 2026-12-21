@@ -2,7 +2,7 @@
 
 Dwell is an open-source admin app that a product company hosts itself. Its team sees how people use the company's web, desktop and Android apps, changes those apps remotely, collects feedback, sends notifications, and imports data from Google Analytics, Search Console and other services with APIs.
 
-**Status:** phase 0, experiments only. Do not start phase 1 until the owner asks for it. `experiments/` is throwaway code, not a base for the product.
+**Status:** phase 1, started on 2026-12-21. Product code lives in `server/`, `sdk/` and `contract/`; there is no `experiments/` folder. Phase 0 still has open tasks in `development/TODO.md`.
 
 ## Track work in TODO.md
 
@@ -40,7 +40,7 @@ Proposed unless marked as decided.
 - **Backend:** Rust (decided). Axum. PostgreSQL with SQLx for settings and people, ClickHouse for events and imported metrics, Valkey for the queue and cache. Confirmed by the phase 0 test.
 - **Admin app:** the same as `../learn` (decided): Astro, Svelte 5, TypeScript, plain CSS variables, pnpm. The Rust server serves the built files.
 - **SDKs:** Rust, TypeScript and Kotlin, with REST for other platforms (decided).
-- **Planned folders:** `server/`, `sdk/`, `admin/`, `contract/`, `development/`.
+- **Folders:** `server/`, `sdk/{rust,web,android}/`, `admin/`, `contract/`, `development/`. Rust crates are one Cargo workspace; on NTFS set `CARGO_TARGET_DIR` to a Linux disk.
 
 ## Rules
 

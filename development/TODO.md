@@ -1,14 +1,14 @@
 # TODO
 
-Status on 2026-12-21: phase 0. Only experiments are written, no product code. Documents: [docs/README.md](docs/README.md).
+Status on 2026-12-21: phase 1 has started. Some phase 0 checks are still open. Documents: [docs/README.md](docs/README.md).
 
 This file tracks all work on Dwell. Tick a task when it is done and checked, add new tasks to their phase, and update the status line and "Now" with every change.
 
 ## Now
 
-- **Doing:** phase 0. Storage, outage and [location](docs/11-location.md) tests are done. Mockups for several apps, places and live data are made.
+- **Doing:** phase 1. The folders are set up; the Rust SDK offline queue and server [location](docs/11-location.md) lookup are in.
 - **Waiting for the owner:** approval of the [mockups](mockups) and chart colours.
-- **Next:** mockups of the last six pages, the full SDK design, usage time in a Tauri app, one person on three platforms.
+- **Next:** API contract, event intake in the server, then sending from the Rust SDK.
 - **Blocked:** comparing the admin screens waits for "Plan deck".
 
 ## Decisions needed from you
@@ -60,7 +60,7 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 
 ## Phase 0: Prove the risky parts
 
-Small throwaway experiments.
+Small throwaway experiments. Their code was removed on 2026-12-21 and is in git history.
 
 - [x] Storage test from [06-storage.md](docs/06-storage.md): ClickHouse against PostgreSQL alone, 100 million events, writes and reports together
 - [x] Storage failures: stop each store, count lost and repeated events
@@ -69,7 +69,7 @@ Small throwaway experiments.
 - [x] Offline test with shortened times: break each part, compare sent and stored totals
 - [ ] Offline test in a real browser with Claude in Chrome, and one full-day outage
 - [ ] Import one week from Search Console and Google Analytics with a service account
-- [x] Location test: true address behind proxies, known answers, 22 real addresses ([experiment](../experiments/location))
+- [x] Location test: true address behind proxies, known answers, 22 real addresses (now in [server](../server))
 - [ ] Live connections: memory for 10,000 and 100,000, all returning at once, a lost hint ([10](docs/10-live-data.md))
 - [ ] Location of home and mobile connections, with addresses whose place is known
 - [ ] Write the full SDK design for Rust, TypeScript and Kotlin: functions, setup, packages, format, errors, tests, live connection
@@ -88,7 +88,7 @@ Small throwaway experiments.
 - [ ] Install, visitor, user and session IDs; `reset` at sign-out; signed `identify`
 - [ ] Privacy modes and consent state
 - [ ] Receipts that name the batch; waiting times for full queues
-- [ ] Rust SDK with offline queue and dropped-event count
+- [ ] Rust SDK with offline queue and dropped-event count (queue done; sending and saving the dropped count are open)
 - [ ] TypeScript SDK for web, Tauri and Electron, with the same queue rules
 - [ ] Clock correction and events up to 90 days late
 - [ ] Outage tests from [07](docs/07-client-libraries.md)

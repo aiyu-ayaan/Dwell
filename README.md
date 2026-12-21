@@ -2,7 +2,7 @@
 
 An admin app that a product company hosts itself, to run its web, desktop and Android apps after they are installed.
 
-**Status: planning.** There is no product code yet, only [experiments](experiments/phase-0).
+**Status: early development.** Phase 1 has started. So far: the offline queue of the [Rust SDK](sdk/rust) and location lookup in the [server](server). Nothing can be run as a product yet.
 
 ## What it will do
 

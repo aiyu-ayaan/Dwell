@@ -50,13 +50,13 @@ Learn is a static site with little live data. Dwell is the opposite, so one thin
 
 ```text
 Dwell/
-├── server/            Rust: ingest, config, imports, admin API
+├── server/            Rust: ingest, config, imports, admin API (AGPL-3.0-only)
 ├── sdk/
 │   ├── rust/          crate `dwell`
 │   ├── web/           npm `dwell-sdk`
 │   └── android/       Kotlin: `dwell` and `dwell-push`
 ├── admin/             Astro and Svelte
-├── contract/          OpenAPI file and shared test cases for all SDKs
+├── contract/          Shared event types, later the OpenAPI file and test cases for all SDKs
 └── development/       research, decisions, TODO
 ```
 

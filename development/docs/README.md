@@ -2,7 +2,7 @@
 
 Dwell is an open-source admin app that a product company hosts itself. It shows how people use the company's web, desktop and Android apps, changes those apps remotely, asks users for feedback, sends them notifications, and imports data from services such as Google Analytics and Search Console.
 
-No product code is written yet, only phase 0 experiments. Research was done on 2026-12-21.
+Phase 1 started on 2026-12-21. Research was done the same day.
 
 | Document | Answers |
 | --- | --- |
@@ -53,6 +53,7 @@ No product code is written yet, only phase 0 experiments. Research was done on 2
 | 2026-12-21 | Country, region and city, shown on a world map |
 | 2026-12-21 | Live data as much as possible, over WebSocket |
 | 2026-12-21 | TypeScript for all new web code, no JavaScript |
+| 2026-12-21 | Start phase 1 and the product folder structure; remove the experiment code |
 | 2026-12-21 | AGPL-3.0-only for the server and admin app, MIT for the libraries and the API contract |
 
 ## Not planned

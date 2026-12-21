@@ -1,6 +1,6 @@
 # Location
 
-Status: country, region and city were decided by the owner on 2026-12-21. The method was tried in an [experiment](../../experiments/location). The rest is proposed.
+Status: country, region and city were decided by the owner on 2026-12-21. The code is in [server/src/location](../../server/src/location), and `server/scripts/test.sh` tests it. The rest is proposed.
 
 ## How it works
 

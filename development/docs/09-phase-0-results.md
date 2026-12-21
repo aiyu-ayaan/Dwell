@@ -1,6 +1,6 @@
 # Phase 0 results: storage and offline delivery
 
-Date: 2026-12-21. Code: [experiments/phase-0](../../experiments/phase-0). The other phase 0 tasks are not done, see [TODO](../TODO.md).
+Date: 2026-12-21. The test code was removed when phase 1 started; it is in [git history](https://github.com/aiyu-ayaan/Dwell/tree/35370d2/experiments/phase-0). The other phase 0 tasks are not done, see [TODO](../TODO.md).
 
 ## Answers
 
