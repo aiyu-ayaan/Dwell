@@ -14,11 +14,12 @@ app=$(dc run --rm -T migrate create-app "Test $(date +%s)" web 2>/dev/null); ech
 id=${app#app }; id=${id%%,*}; key=${app##* }
 sent=0
 
-# send <expected status>: one batch with one event
+# send <expected status>: one batch with one event. Like an app it tries again after 503, and only then
 send() {
   local now event status; now=$(date +%s%3N); event=$(uuidgen)
   body='{"batch":"'$(uuidgen)'","sent_at":'$now',"install":"'$(uuidgen)'","platform":"web","events":[{"event_id":"'$event'","ts":'$now',"visitor":"'$(uuidgen)'","session":"'$(uuidgen)'","name":"open","version":"1"}]}'
   status=$(post)
+  for _ in $(seq 20); do [ "$1 $status" = '200 503' ] || break; sleep 0.5; status=$(post); done
   [ "$status" = "$1" ] || fail "expected $1, got $status"
   [ "$1" != 200 ] || sent=$((sent + 1))
 }
@@ -47,7 +48,27 @@ dc up -d --wait intake 2>/dev/null; stored "one of two intakes killed"
 
 [ "$(curl -s -o /dev/null -w '%{http_code}' http://${DWELL_LISTEN_HTTP:-127.0.0.1:8080}/v1/batch)" = 301 ] || fail "HTTP is not sent to HTTPS"
 ! curl -s --tls-max 1.1 $url/health >/dev/null || fail "old TLS is accepted"; echo "ok: only HTTPS"
+
+api() { curl -s -m 20 -b "$jar" -c "$jar" -H "origin: $DWELL_PUBLIC_URL" -H 'content-type: application/json' "$@"; }
+status() { api -o /dev/null -w '%{http_code}' "$@"; }
+jar=$(mktemp); trap 'rm -f "$jar"' EXIT
+link=$(dc run --rm -T migrate invite-owner test@dwell.example 2>/dev/null)
+password=$(uuidgen)
+[ "$(status $url/api/me)" = 401 ] || fail "the admin API is open"
+[ "$(status -d '{"token":"'"${link#*#}"'","name":"Test","password":"'$password'"}' $url/api/invites/accept)" = 204 ] || fail "invite"
+[ "$(status -X POST $url/api/sign-out)" = 204 ] && [ "$(status $url/api/me)" = 401 ] || fail "sign-out"
+[ "$(status -d '{"email":"test@dwell.example","password":"'$password'"}' $url/api/sign-in)" = 204 ] || fail "sign-in"
+key=$(api -d '{"name":"Made in the API","platforms":["web"]}' $url/api/apps | grep -o 'app_[0-9a-f]*'); sleep 11
+send 200; sent=$((sent - 1)); echo "ok: owner signs in, adds an app, and its key works"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H 'origin: https://evil.example' -X POST $url/api/apps)" = 403 ] || fail "another website can use the cookie"
+echo "ok: other websites are refused"
+
+# The admin service comes back first and takes the address of an intake. No app may ever be told that its key is refused.
+dc rm -sf intake admin >/dev/null 2>&1; dc up -d --no-deps admin 2>/dev/null; dc up -d --no-deps intake 2>/dev/null
+for _ in $(seq 40); do code=$(post); [[ $code = 200 || $code = 503 ]] || fail "apps got $code while services were replaced"; sleep 0.25; done
+[ "$code" = 200 ] || fail "no intake after replacing it"; echo "ok: services replaced, apps wait and nothing worse"
+
 codes=$(body='{}'; for _ in $(seq 600); do echo "url = $url/v1/batch"; echo 'output = /dev/null'; done | curl -s -Z --parallel-max 50 -d '{}' -w '%{http_code}\n' -K - | sort | uniq -c)
 grep -q 429 <<<"$codes" || fail "no request limit: $codes"; echo "ok: request limit"
-! dc logs nginx intake writer 2>&1 | grep -E '\b(172|192)\.[0-9]+\.[0-9]+\.[0-9]+' || fail "an address is in the logs"
+! dc logs nginx intake admin writer 2>&1 | grep -E '\b(172|192)\.[0-9]+\.[0-9]+\.[0-9]+' || fail "an address is in the logs"
 echo "ok: no address in the logs"
