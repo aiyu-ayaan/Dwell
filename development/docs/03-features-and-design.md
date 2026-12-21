@@ -69,7 +69,7 @@ Imported data appears on the same time axis as Dwell's own data, always labelled
 | Screen | Shows |
 | --- | --- |
 | Overview | What happens right now, people, who comes back, time, latest feedback, imported totals, import errors |
-| Reports | Events, retention, funnels, versions, usage time |
+| Reports | Five plain questions with a short answer each: what people do, whether they come back, where they stop, whether they update, how long they stay. The details follow below, for each app on its own. Names for developers only on request |
 | Custom fields | The details that apps send with events: names, values, numbers |
 | Devices | Platform mix, order, moves, features compared |
 | Places | World map, countries, regions and cities. See [11-location.md](11-location.md) |

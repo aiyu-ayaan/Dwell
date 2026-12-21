@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { change, dayName, duration, keyFor, newest, percent, rulesFor, say, sayEvent, sayField, sayRule } from './words.ts';
+import { change, dayName, duration, keyFor, newest, outOf, percent, rulesFor, say, sayEvent, sayField, sayRule } from './words.ts';
 import { csv } from './csv.ts';
 import { moves, sets } from './paths.ts';
 
@@ -36,4 +36,7 @@ test('people who use several', () => {
   const paths = [{ path: ['web', 'desktop'], people: 3 }, { path: ['desktop', 'web'], people: 2 }, { path: ['web'], people: 9 }, { path: ['web', 'desktop', 'android'], people: 1 }];
   assert.deepEqual(sets(paths, ['web', 'desktop', 'android']), [{ path: ['web'], people: 9 }, { path: ['web', 'desktop'], people: 5 }, { path: ['web', 'desktop', 'android'], people: 1 }]);
   assert.deepEqual(moves(paths), [{ path: ['web', 'desktop'], people: 4 }, { path: ['desktop', 'web'], people: 2 }, { path: ['desktop', 'android'], people: 1 }]);
+});
+test('a share in words', () => {
+  assert.deepEqual([outOf(94, 100), outOf(1, 500), outOf(0, 0)], ['94 of 100', 'Under 1 of 100', '0 of 100']);
 });

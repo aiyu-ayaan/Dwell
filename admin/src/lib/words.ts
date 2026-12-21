@@ -8,6 +8,8 @@ export const PLATFORMS = Object.keys(PLATFORM) as Platform[];
 
 export const number = (n: number) => Math.round(n).toLocaleString('en');
 export const percent = (part: number, all: number) => { const p = all ? part / all * 100 : 0; return p > 0 && p < 1 ? 'under 1%' : `${Math.round(p)}%`; };
+/** A share without the percent sign: "94 of 100". */
+export const outOf = (part: number, all: number) => { const p = all ? part / all * 100 : 0; return p > 0 && p < 1 ? 'Under 1 of 100' : `${Math.round(p)} of 100`; };
 /** Seconds in words: 40 sec, 5 min, 1 h 20 min. */
 export function duration(seconds: number): string {
   if (seconds < 60) return `${Math.round(seconds)} sec`;
