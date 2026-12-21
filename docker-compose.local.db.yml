@@ -15,7 +15,7 @@ services:
     restart: "no"
     environment: { CLICKHOUSE_USER: dwell, CLICKHOUSE_PASSWORD: dwell-dev, CLICKHOUSE_DB: dwell }
     ports: ["127.0.0.1:18123:8123"]
-    volumes: ["clickhouse:/var/lib/clickhouse"]
+    volumes: ["clickhouse:/var/lib/clickhouse", "./deploy/clickhouse.xml:/etc/clickhouse-server/config.d/dwell.xml:ro"]
     ulimits: { nofile: 262144 }
     mem_limit: 4g
     healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"], interval: 2s, retries: 30 }

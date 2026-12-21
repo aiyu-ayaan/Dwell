@@ -1,0 +1,18 @@
+<!-- ClickHouse writes about itself all the time and keeps it forever. Dwell reads none of it, so only the list of queries stays, for a week. -->
+<!-- The profiler behind trace_log also hung in 26.12 and kept one processor core busy with nothing to do. -->
+<clickhouse>
+  <logger><level>warning</level></logger>
+  <query_log><ttl>event_date + INTERVAL 7 DAY DELETE</ttl></query_log>
+  <trace_log remove="1"/>
+  <text_log remove="1"/>
+  <processors_profile_log remove="1"/>
+  <metric_log remove="1"/>
+  <query_metric_log remove="1"/>
+  <asynchronous_metric_log remove="1"/>
+  <background_schedule_pool_log remove="1"/>
+  <query_thread_log remove="1"/>
+  <query_views_log remove="1"/>
+  <part_log remove="1"/>
+  <opentelemetry_span_log remove="1"/>
+  <asynchronous_insert_log remove="1"/>
+</clickhouse>
