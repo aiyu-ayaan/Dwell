@@ -3,7 +3,7 @@ use super::{Admin, access::{Member, Permission}, audit, error::Error, reports};
 use axum::{Json, extract::{Path, Query, State}, http::StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 const LONGEST: usize = 100;
 
@@ -17,17 +17,24 @@ pub async fn described(admin: &Admin, app: i32) -> sqlx::Result<Vec<(String, Str
 /// The fields that arrived in the last 90 days, most people first, then those that are only described.
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>) -> Result<Json<Value>, Error> {
     member.require_in(Permission::ReadApp, app)?;
-    let mut names = described(&admin, app).await?;
-    let found: Vec<Found> = admin.ch.rows(&format!("SELECT kv.1 AS key, arraySort(groupUniqArray(100)(name)) AS events, uniqExact(visitor) AS people, groupUniqArray(multiIf(startsWith(kv.2, '\"'), 'text', kv.2 IN ('true', 'false'), 'switch', match(kv.2, '^[-0-9]'), 'number', 'json')) AS kinds
-        FROM (SELECT name, visitor, arrayJoin(JSONExtractKeysAndValuesRaw(props)) AS kv FROM person_events WHERE app = {app} AND day > today() - 90 AND props != '{{}}')
-        WHERE kv.2 != 'null' AND lengthUTF8(kv.1) BETWEEN 1 AND {LONGEST} GROUP BY key ORDER BY people DESC, key LIMIT 200")).await?;
+    let (names, found) = tokio::try_join!(
+        async { described(&admin, app).await.map_err(Error::from) },
+        async {
+            admin.ch.rows::<Found>(&format!("SELECT kv.1 AS key, arraySort(groupUniqArray(100)(name)) AS events, uniqExact(visitor) AS people, groupUniqArray(multiIf(startsWith(kv.2, '\"'), 'text', kv.2 IN ('true', 'false'), 'switch', match(kv.2, '^[-0-9]'), 'number', 'json')) AS kinds
+                FROM (SELECT name, visitor, arrayJoin(JSONExtractKeysAndValuesRaw(props)) AS kv FROM person_events WHERE app = {app} AND day > today() - 90 AND props != '{{}}')
+                WHERE kv.2 != 'null' AND lengthUTF8(kv.1) BETWEEN 1 AND {LONGEST} GROUP BY key ORDER BY people DESC, key LIMIT 200")).await.map_err(Error::from)
+        },
+    )?;
+    let mut slots: Vec<Option<(String, String, String, String)>> = names.into_iter().map(Some).collect();
+    let index: HashMap<String, usize> = slots.iter().enumerate().filter_map(|(i, n)| n.as_ref().map(|n| (n.0.clone(), i))).collect();
     let mut all: Vec<Value> = found.into_iter().map(|f| {
-        let own = names.iter().position(|n| n.0 == f.key).map(|i| names.remove(i));
+        let own = index.get(&f.key).and_then(|&i| slots[i].take());
         let kind = if let [one] = f.kinds.as_slice() { one } else { "mixed" };
-        let (_, name, about, unit) = own.clone().unwrap_or_default();
-        json!({ "key": f.key, "described": own.is_some(), "name": name, "about": about, "unit": unit, "kind": kind, "events": f.events, "people": f.people })
+        let described = own.is_some();
+        let (_, name, about, unit) = own.unwrap_or_default();
+        json!({ "key": f.key, "described": described, "name": name, "about": about, "unit": unit, "kind": kind, "events": f.events, "people": f.people })
     }).collect();
-    all.extend(names.into_iter().map(|(key, name, about, unit)| json!({ "key": key, "described": true, "name": name, "about": about, "unit": unit, "kind": null, "events": [], "people": 0 })));
+    all.extend(slots.into_iter().flatten().map(|(key, name, about, unit)| json!({ "key": key, "described": true, "name": name, "about": about, "unit": unit, "kind": null, "events": [], "people": 0 })));
     Ok(Json(json!(all)))
 }
 

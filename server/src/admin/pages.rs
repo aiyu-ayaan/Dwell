@@ -5,7 +5,9 @@ use std::{path::Path, sync::Arc};
 use tower_http::services::ServeDir;
 
 pub fn service(admin: Arc<Admin>, files: &Path) -> Router {
-    Router::new().fallback_service(ServeDir::new(files)).layer(from_fn_with_state(admin, guard))
+    Router::new()
+        .fallback_service(ServeDir::new(files).precompressed_br().precompressed_gzip())
+        .layer(from_fn_with_state(admin, guard))
 }
 
 /// A list of what is open, so that a new page is closed without anybody thinking of it. Compared before "%2e" and

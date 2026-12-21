@@ -16,13 +16,14 @@ pub enum Error {
 
 impl ClickHouse {
     pub fn from_env() -> Self {
+        let max_reads = env("CLICKHOUSE_MAX_READS", "8").parse::<usize>().ok().filter(|&n| n > 0).unwrap_or(8);
         Self {
             http: reqwest::Client::new(),
             url: env("CLICKHOUSE_URL", "http://127.0.0.1:18123"),
             user: env("CLICKHOUSE_USER", "dwell"),
             password: env("CLICKHOUSE_PASSWORD", "dwell-dev"),
-            // One page asks for more than ten numbers. All at once they need more memory than ClickHouse has.
-            reads: Arc::new(Semaphore::new(2)),
+            // Caps concurrent ClickHouse reads so dashboard pages run in parallel without exhausting memory.
+            reads: Arc::new(Semaphore::new(max_reads)),
             wait: Duration::from_secs(30),
         }
     }

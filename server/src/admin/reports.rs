@@ -7,7 +7,7 @@ use chrono::{Days, NaiveDate, Utc};
 use dwell_contract::Platform;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 /// A place with fewer people is not named.
 pub const SMALL: u64 = 10;
@@ -120,20 +120,30 @@ pub async fn overview(State(admin): State<Arc<Admin>>, member: Member, Query(ran
     )?;
 
     let (whole, daily): (Vec<_>, Vec<_>) = spent.into_iter().partition(|t| t.together == 1);
-    let spent: Vec<_> = whole.into_iter().map(|t| Total { app: t.app, platform: t.platform, now: t.now, before: t.before, most: t.most }).collect();
-    let day_spent: Vec<_> = daily.into_iter().map(|t| OnDay { app: t.app, platform: t.platform, day: t.day, value: t.now }).collect();
+    let people_map: HashMap<_, _> = people.iter().map(|t| ((t.app, t.platform.as_str()), (t.now, t.before, t.most))).collect();
+    let visits_map: HashMap<_, _> = visits.iter().map(|t| ((t.app, t.platform.as_str()), (t.now, t.before, t.most))).collect();
+    let spent_map: HashMap<_, _> = whole.iter().map(|t| ((t.app, t.platform.as_str()), (t.now, t.before, t.most))).collect();
+    let back_map: HashMap<_, _> = back.iter().map(|b| ((b.app, b.platform.as_str()), b)).collect();
+    fn by_day_map(list: &[OnDay]) -> HashMap<(i32, &str, NaiveDate), f64> {
+        list.iter().map(|x| ((x.app, x.platform.as_str(), x.day), x.value)).collect()
+    }
+    let (day_people_map, day_fresh_map, day_visits_map) = (by_day_map(&day_people), by_day_map(&day_fresh), by_day_map(&day_visits));
+    let day_spent_map: HashMap<_, _> = daily.iter().map(|t| ((t.app, t.platform.as_str(), t.day), t.now)).collect();
 
     let sum = |app: i32, platform: &str| {
-        let find = |list: &[Total]| list.iter().find(|t| t.app == app && t.platform == platform).map_or((0.0, 0.0, 0.0), |t| (t.now, t.before, t.most));
-        let (p, v, t) = (find(&people), find(&visits), find(&spent));
-        let started = back.iter().find(|b| b.app == app && b.platform == platform);
+        let (p, v, t) = (
+            people_map.get(&(app, platform)).copied().unwrap_or((0.0, 0.0, 0.0)),
+            visits_map.get(&(app, platform)).copied().unwrap_or((0.0, 0.0, 0.0)),
+            spent_map.get(&(app, platform)).copied().unwrap_or((0.0, 0.0, 0.0)),
+        );
+        let started = back_map.get(&(app, platform)).copied();
         let (f, back) = (started.map_or((0.0, 0.0), |b| (b.now, b.before)), started.map_or([None; 3], |b| shares(&b.could, &b.did)));
         json!({ "people": p.0, "signed_in": p.2, "fresh": f.0, "visits": v.0, "time": t.0, "most_time": t.2, "back": back, "before": { "people": p.1, "fresh": f.1, "visits": v.1, "time": t.1 } })
     };
     let days: Vec<NaiveDate> = first.iter_days().take_while(|d| *d <= today).collect();
     let line = |app: i32, platform: &str| {
-        let values = |list: &[OnDay]| days.iter().map(|d| list.iter().find(|x| x.app == app && x.platform == platform && x.day == *d).map_or(0.0, |x| x.value)).collect::<Vec<_>>();
-        json!({ "people": values(&day_people), "fresh": values(&day_fresh), "visits": values(&day_visits), "time": values(&day_spent) })
+        let values = |map: &HashMap<(i32, &str, NaiveDate), f64>| days.iter().map(|d| map.get(&(app, platform, *d)).copied().unwrap_or(0.0)).collect::<Vec<_>>();
+        json!({ "people": values(&day_people_map), "fresh": values(&day_fresh_map), "visits": values(&day_visits_map), "time": values(&day_spent_map) })
     };
     let part = |app: i32, platform: &str| json!({ "app": app, "platform": platform, "sum": sum(app, platform), "days": line(app, platform) });
     let on: Vec<_> = ["web", "desktop", "android"].into_iter().filter(|p| people.iter().any(|t| t.platform == *p)).map(|p| part(0, p)).collect();
@@ -195,16 +205,19 @@ pub async fn event(State(admin): State<Arc<Admin>>, member: Member, Query(range)
                 GROUP BY GROUPING SETS ((raw), (raw, day)) ORDER BY together DESC, people DESC, times DESC, raw"), &values).await
         },
     )?;
+    let sums_map: HashMap<&str, &Done> = sums.iter().map(|x| (x.platform.as_str(), x)).collect();
+    let daily_map: HashMap<(&str, NaiveDate), &DoneOn> = daily.iter().map(|x| ((x.platform.as_str(), x.day), x)).collect();
+    let sent_day_map: HashMap<(&str, NaiveDate), &SentOn> = sent.iter().filter(|x| x.together == 0).map(|x| ((x.raw.as_str(), x.day), x)).collect();
     let days: Vec<NaiveDate> = first.iter_days().take_while(|d| d <= today).collect();
     let part = |platform: &str| {
-        let sum = sums.iter().find(|x| x.platform == platform);
-        let line = |of: fn(&DoneOn) -> u64| days.iter().map(|d| daily.iter().find(|x| x.platform == platform && x.day == *d).map_or(0, of)).collect::<Vec<_>>();
+        let sum = sums_map.get(platform).copied();
+        let line = |of: fn(&DoneOn) -> u64| days.iter().map(|d| daily_map.get(&(platform, *d)).copied().map_or(0, of)).collect::<Vec<_>>();
         json!({ "platform": platform, "people": sum.map_or(0, |x| x.people), "times": sum.map_or(0, |x| x.times), "before": { "people": sum.map_or(0, |x| x.people_before), "times": sum.map_or(0, |x| x.times_before) },
             "days": { "people": line(|x| x.people), "times": line(|x| x.times) } })
     };
-    let on: Vec<_> = ["web", "desktop", "android"].into_iter().filter(|p| sums.iter().any(|x| x.platform == *p && x.people > 0)).map(part).collect();
+    let on: Vec<_> = ["web", "desktop", "android"].into_iter().filter(|p| sums_map.get(*p).is_some_and(|x| x.people > 0)).map(part).collect();
     let split: Vec<_> = sent.iter().filter(|x| x.together == 1).map(|v| {
-        let line = |of: fn(&SentOn) -> u64| days.iter().map(|d| sent.iter().find(|x| x.together == 0 && x.raw == v.raw && x.day == *d).map_or(0, of)).collect::<Vec<_>>();
+        let line = |of: fn(&SentOn) -> u64| days.iter().map(|d| sent_day_map.get(&(v.raw.as_str(), *d)).copied().map_or(0, of)).collect::<Vec<_>>();
         json!({ "value": serde_json::from_str(&v.raw).unwrap_or(Value::String(v.raw.clone())), "people": v.people, "times": v.times, "days": { "people": line(|x| x.people), "times": line(|x| x.times) } })
     }).collect();
     Ok(Json(json!({ "days": days, "everyone": everyone.first().map_or(0, |p| p.people), "all": part(""), "platforms": on, "values": split })))

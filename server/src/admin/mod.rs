@@ -21,6 +21,7 @@ use redis::aio::ConnectionManager;
 use sqlx::PgPool;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
+use tower_http::compression::CompressionLayer;
 
 pub struct Admin {
     pg: PgPool,
@@ -101,6 +102,7 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/{*unknown}", any(|| async { Error::NotFound }))
         .layer(from_fn_with_state(admin.clone(), protect))
         .fallback_service(pages::service(admin.clone(), files.as_ref()))
+        .layer(CompressionLayer::new())
         .with_state(admin)
 }
 

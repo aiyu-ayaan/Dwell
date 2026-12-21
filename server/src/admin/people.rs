@@ -1,12 +1,13 @@
 //! Single people: a list, one page for each, export and deletion. Who looks at a person is written down.
 //! Somebody who signed in has all their devices on one page. Everybody else is one visitor on one device.
 use super::{Admin, access::{Member, Permission}, apps::{Typed, forget}, audit, error::Error, fields, reports};
-use crate::controls::{self, Who};
+use crate::controls::{Control, Rule, Setting, Who};
 use axum::{Json, extract::{Path, Query, State}, http::StatusCode};
 use dwell_contract::Platform;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::sync::Arc;
+use sqlx::types::Json as Column;
+use std::{collections::HashMap, sync::Arc};
 use uuid::Uuid;
 
 #[derive(Serialize, Deserialize)] struct Known { app: i32, visitor: Uuid, #[serde(default)] user: Option<String>, platforms: Vec<String>, version: String, country: String, days: u64, visits: u64, last: i64 }
@@ -30,9 +31,13 @@ pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Query(range):
     }
     let mut people: Vec<Known> = admin.ch.rows(&format!("SELECT app, visitor, arraySort(p -> indexOf(['web', 'desktop', 'android'], p), groupUniqArray(platform)) AS platforms, max(l).2 AS version, max(l).3 AS country, uniqExact(day) AS days, uniqExact(session) AS visits, toUnixTimestamp64Milli(max(l).1) AS last
         FROM (SELECT app, visitor, platform, day, session, last AS l FROM person_visits WHERE {this}{only}) GROUP BY app, visitor ORDER BY last DESC, visitor LIMIT 200")).await?;
-    let keys: Vec<Uuid> = people.iter().map(|p| p.visitor).collect();
-    let users: Vec<(i32, Uuid, String)> = sqlx::query_as("SELECT app_id, key, user_id FROM person WHERE key = ANY($1)").bind(&keys).fetch_all(&admin.pg).await?;
-    for p in &mut people { p.user = users.iter().find(|u| u.0 == p.app && u.1 == p.visitor).map(|u| u.2.clone()) }
+    if !people.is_empty() {
+        let keys: Vec<Uuid> = people.iter().map(|p| p.visitor).collect();
+        let users: HashMap<(i32, Uuid), String> = sqlx::query_as::<_, (i32, Uuid, String)>("SELECT app_id, key, user_id FROM person WHERE key = ANY($1)")
+            .bind(&keys).fetch_all(&admin.pg).await?
+            .into_iter().map(|(app, key, user)| ((app, key), user)).collect();
+        for p in &mut people { p.user = users.get(&(p.app, p.visitor)).cloned() }
+    }
     Ok(Json(json!(people)))
 }
 
@@ -58,13 +63,19 @@ async fn devices(admin: &Admin, who: &str) -> anyhow::Result<Vec<Device>> {
         FROM (SELECT install, platform AS p, version AS v, country AS c, region AS r, city AS i, corrected AS t FROM events WHERE {who}) GROUP BY install, p ORDER BY last DESC")).await
 }
 
+async fn app_controls(admin: &Admin, app: i32) -> sqlx::Result<Vec<Control>> {
+    let rows: Vec<(String, String, Value, Column<Vec<Rule>>, bool)> =
+        sqlx::query_as("SELECT key, name, value, rules, off FROM control WHERE app_id = $1").bind(app).fetch_all(&admin.pg).await?;
+    Ok(rows.into_iter().map(|(key, name, value, Column(rules), off)| Control { key, setting: Setting { name, value, rules, off, ..Default::default() } }).collect())
+}
+
 type Said = (Uuid, String, Option<i16>, String, String, String, chrono::DateTime<chrono::Utc>);
-async fn feedback(admin: &Admin, app: i32, installs: &[Uuid]) -> sqlx::Result<Vec<Value>> {
-    let rows: Vec<Said> = sqlx::query_as("SELECT id, kind, score, message, platform, version, received_at FROM feedback WHERE app_id = $1 AND install = ANY($2) ORDER BY received_at DESC").bind(app).bind(installs).fetch_all(&admin.pg).await?;
+async fn feedback(admin: &Admin, app: i32, installs: &[Uuid], limit: Option<i64>) -> sqlx::Result<Vec<Value>> {
+    let rows: Vec<Said> = sqlx::query_as("SELECT id, kind, score, message, platform, version, received_at FROM feedback WHERE app_id = $1 AND install = ANY($2) ORDER BY received_at DESC LIMIT $3").bind(app).bind(installs).bind(limit).fetch_all(&admin.pg).await?;
     Ok(rows.into_iter().map(|(id, kind, score, message, platform, version, at)| json!({ "id": id, "kind": kind, "score": score, "message": message, "platform": platform, "version": version, "at": at.to_rfc3339() })).collect())
 }
-async fn consent(admin: &Admin, app: i32, installs: &[Uuid]) -> sqlx::Result<Vec<Value>> {
-    let rows: Vec<(String, bool, chrono::DateTime<chrono::Utc>)> = sqlx::query_as("SELECT purpose, agreed, changed_at FROM consent WHERE app_id = $1 AND install_id = ANY($2) ORDER BY changed_at DESC").bind(app).bind(installs).fetch_all(&admin.pg).await?;
+async fn consent(admin: &Admin, app: i32, installs: &[Uuid], limit: Option<i64>) -> sqlx::Result<Vec<Value>> {
+    let rows: Vec<(String, bool, chrono::DateTime<chrono::Utc>)> = sqlx::query_as("SELECT purpose, agreed, changed_at FROM consent WHERE app_id = $1 AND install_id = ANY($2) ORDER BY changed_at DESC LIMIT $3").bind(app).bind(installs).bind(limit).fetch_all(&admin.pg).await?;
     Ok(rows.into_iter().map(|(purpose, agreed, at)| json!({ "purpose": purpose, "agreed": agreed, "at": at.to_rfc3339() })).collect())
 }
 
@@ -84,18 +95,23 @@ pub async fn show(State(admin): State<Arc<Admin>>, member: Member, Path((app, vi
     )?;
     let Some(span) = span.first() else { return Err(Error::NotFound) };
     let installs: Vec<Uuid> = devices.iter().map(|d| d.install).collect();
-    let mut gets = vec![];
-    if let Some(d) = devices.first() {
+    let (controls, described, _, said, agreed) = tokio::try_join!(
+        async { if devices.is_empty() { Ok(vec![]) } else { app_controls(&admin, app).await } },
+        fields::described(&admin, app),
+        audit(&admin.pg, member.id, Some(app), "person.view", json!({})),
+        feedback(&admin, app, &installs, Some(200)),
+        consent(&admin, app, &installs, Some(200)),
+    )?;
+    let gets: Vec<_> = devices.first().map(|d| {
         let platform = match d.platform.as_str() { "web" => Platform::Web, "desktop" => Platform::Desktop, _ => Platform::Android };
         let who = Who { platform, version: &d.version, country: &d.country, install: d.install };
-        for c in controls::load(&admin.pg).await?.remove(&app).into_iter().flatten() { gets.push(json!({ "key": c.key, "name": c.setting.name, "value": c.value_for(&who) })) }
-    }
-    let names: Vec<_> = fields::described(&admin, app).await?.into_iter().map(|(key, name, _, unit)| json!({ "key": key, "name": name, "unit": unit })).collect();
+        controls.into_iter().map(|c| json!({ "key": c.key, "name": c.setting.name, "value": c.value_for(&who) })).collect()
+    }).unwrap_or_default();
+    let names: Vec<_> = described.into_iter().map(|(key, name, _, unit)| json!({ "key": key, "name": name, "unit": unit })).collect();
     // Platform "" is the whole day: two devices at the same time count once.
     let (whole, days): (Vec<_>, Vec<_>) = days.into_iter().partition(|d| d.platform.is_empty());
-    audit(&admin.pg, member.id, Some(app), "person.view", json!({})).await?;
     Ok(Json(json!({ "user": someone.user, "minutes": whole.iter().map(|d| d.minutes).sum::<f64>(), "first": span.first, "last": span.last, "from": first, "to": today, "days": days, "events": events, "fields": names, "controls": gets,
-        "feedback": feedback(&admin, app, &installs).await?, "consent": consent(&admin, app, &installs).await?, "devices": devices })))
+        "feedback": said, "consent": agreed, "devices": devices })))
 }
 
 /// Everything Dwell has about this person, as JSON.
@@ -107,8 +123,12 @@ pub async fn export(State(admin): State<Arc<Admin>>, member: Member, Path((app, 
     if events.is_empty() { return Err(Error::NotFound) }
     let devices = devices(&admin, &who).await?;
     let installs: Vec<Uuid> = devices.iter().map(|d| d.install).collect();
-    audit(&admin.pg, member.id, Some(app), "person.export", json!({})).await?;
-    Ok(Json(json!({ "visitor": someone.key, "user": someone.user, "events": events, "devices": devices, "feedback": feedback(&admin, app, &installs).await?, "consent": consent(&admin, app, &installs).await? })))
+    let (_, said, agreed) = tokio::try_join!(
+        audit(&admin.pg, member.id, Some(app), "person.export", json!({})),
+        feedback(&admin, app, &installs, None),
+        consent(&admin, app, &installs, None),
+    )?;
+    Ok(Json(json!({ "visitor": someone.key, "user": someone.user, "events": events, "devices": devices, "feedback": said, "consent": agreed })))
 }
 
 /// Events, feedback and consent of the devices. If the app is used on them again, it begins from nothing.

@@ -2,7 +2,8 @@
 use super::{Admin, access::{Member, Role}, error::Error};
 use crate::secret;
 use axum::{extract::{FromRequestParts, State}, http::{HeaderMap, StatusCode, header, request::Parts}, response::{AppendHeaders, IntoResponse}};
-use std::sync::Arc;
+use sqlx::types::Json as Column;
+use std::{collections::BTreeMap, sync::Arc};
 
 // "__Host-": the browser takes it only over HTTPS and only from this host.
 const COOKIE: &str = "__Host-dwell";
@@ -37,13 +38,13 @@ impl FromRequestParts<Arc<Admin>> for Member {
 
     async fn from_request_parts(parts: &mut Parts, admin: &Arc<Admin>) -> Result<Self, Error> {
         let token = secret::hash(&cookie(&parts.headers, COOKIE).ok_or(Error::NotSignedIn)?);
-        let (id, name, email, role, must_change_password, old): (i32, String, String, Option<Role>, bool, bool) = sqlx::query_as(
-            "SELECT m.id, m.name, m.email, m.role, m.must_change_password, s.last_used < now() - interval '1 hour' FROM session s JOIN team_member m ON m.id = s.member_id
+        let (id, name, email, role, Column(apps), must_change_password, old): (i32, String, String, Option<Role>, Column<BTreeMap<i32, Role>>, bool, bool) = sqlx::query_as(
+            "SELECT m.id, m.name, m.email, m.role, coalesce((SELECT jsonb_object_agg(app_id, role) FROM app_role WHERE member_id = m.id), '{}'), m.must_change_password, s.last_used < now() - interval '1 hour'
+             FROM session s JOIN team_member m ON m.id = s.member_id
              WHERE s.token_hash = $1 AND s.created_at > now() - interval '30 days' AND s.last_used > now() - interval '7 days'")
             .bind(&token).fetch_optional(&admin.pg).await?.ok_or(Error::NotSignedIn)?;
         if old { sqlx::query("UPDATE session SET last_used = now() WHERE token_hash = $1").bind(&token).execute(&admin.pg).await?; }
         if must_change_password && !BEFORE_OWN_PASSWORD.contains(&parts.uri.path()) { return Err(Error::ChangePassword) }
-        let apps: Vec<(i32, Role)> = sqlx::query_as("SELECT app_id, role FROM app_role WHERE member_id = $1").bind(id).fetch_all(&admin.pg).await?;
-        Ok(Self { id, name, email, role, apps: apps.into_iter().collect(), must_change_password })
+        Ok(Self { id, name, email, role, apps, must_change_password })
     }
 }

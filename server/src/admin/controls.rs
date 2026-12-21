@@ -12,8 +12,16 @@ type Row = (i32, String, Kind, String, Value, Column<Vec<Rule>>, bool, i32, Stri
 
 /// Of every app the person may see.
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Value>, Error> {
-    let rows: Vec<Row> = sqlx::query_as("SELECT app_id, key, kind, name, value, rules, off, version, about, unit FROM control ORDER BY lower(name), app_id").fetch_all(&admin.pg).await?;
-    Ok(Json(rows.into_iter().filter(|r| member.role_in(r.0).is_some())
+    let rows: Vec<Row> = if member.role.is_some() {
+        sqlx::query_as("SELECT app_id, key, kind, name, value, rules, off, version, about, unit FROM control ORDER BY lower(name), app_id").fetch_all(&admin.pg).await?
+    } else if member.apps.is_empty() {
+        vec![]
+    } else {
+        let apps: Vec<i32> = member.apps.keys().copied().collect();
+        sqlx::query_as("SELECT app_id, key, kind, name, value, rules, off, version, about, unit FROM control WHERE app_id = ANY($1) ORDER BY lower(name), app_id")
+            .bind(&apps).fetch_all(&admin.pg).await?
+    };
+    Ok(Json(rows.into_iter()
         .map(|(app, key, kind, name, value, rules, off, version, about, unit)| json!({ "about": about, "unit": unit, "app": app, "key": key, "kind": kind, "version": version, "name": name, "value": value, "rules": rules, "off": off })).collect()))
 }
 
