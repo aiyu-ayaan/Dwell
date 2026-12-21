@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Config, Dwell mockup</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"></head>
+<body>
+<div class="app"><main>
+  <div class="head"><div><h1>Config</h1><p class="soft">Change your apps without a new release. Never store secrets here, anyone with the app can read the values.</p></div><div class="actions"><button class="button" data-new>New key</button></div></div>
+  <div data-ready><div class="cfg">
+    <nav aria-label="Keys" class="card"><details class="pickkey" open><summary>Key: <code>pdf_export</code></summary><div class="in"><label><span class="sr">Find a key</span><input type="search" id="find" placeholder="Find a key" style="width:100%"></label><ul class="keys" id="keys"></ul><p class="soft small" id="none" hidden>No key matches.</p></div></details></nav>
+    <div class="stack">
+      <section class="card" aria-labelledby="c1">
+        <header><div><h2 id="c1" style="font-size:1.0625rem"><code>pdf_export</code></h2><p>Shows the “Export to PDF” button</p></div><button class="button danger" id="kill">Switch off for everyone</button></header>
+        <div class="in stack" style="gap:.75rem"><div class="notice" id="killed" hidden></div>
+        <div class="stack" style="gap:.6rem" id="rulebox"><p class="soft small">The first rule that fits decides.</p>
+        <ol class="rules">
+          <li><div class="body"><div class="conds"><span class="chip android" data-ic="android">Android</span><span class="chip">Version below 2.4.0</span></div><span class="soft small">Older versions crash when they export.</span></div><span class="chip off" data-ic="off">Off</span></li>
+          <li><div class="body"><div class="conds"><span class="chip web" data-ic="web">Web</span><span class="chip"><span id="pctword"></span> of people</span></div><label class="slide"><span class="sr">Share of people on the web</span><input type="range" id="pct" min="0" max="100" step="5"><output id="pctout"></output></label><span class="soft small">After signing in, a person keeps the same value in every browser.</span></div><span class="chip on" data-ic="check">On</span></li>
+          <li><div class="body"><div class="conds"><span class="chip desktop" data-ic="desktop">Desktop</span><span class="soft">or</span><span class="chip android" data-ic="android">Android</span></div></div><span class="chip on" data-ic="check">On</span></li>
+          <li><div class="body"><strong>Everyone else</strong><span class="soft small">The default, also used when an app cannot reach Dwell on its first start.</span></div><span class="chip off" data-ic="off">Off</span></li>
+        </ol></div></div>
+      </section>
+      <section class="card" aria-labelledby="c2"><header><div><h2 id="c2">Who gets it</h2><p id="getsum" aria-live="polite"></p></div></header><div class="in"><div class="gets" id="gets"></div></div></section>
+      <section class="card" aria-labelledby="c3"><header><h2 id="c3">History</h2></header><div class="in"><ul class="rows hist" id="hist"></ul></div></section>
+      <div class="savebar" id="save" hidden><span><strong id="what"></strong><br><span class="soft small">Apps get it the next time they open or refresh.</span></span><div class="actions"><button class="button" id="discard">Discard</button><button class="button main" id="publish">Publish</button></div></div>
+    </div>
+  </div></div>
+  <dialog id="kd" aria-labelledby="kt"><form method="dialog"><h2 id="kt">Switch off <code>pdf_export</code> for everyone?</h2><p id="kp"></p><p class="soft small">Your rules stay saved. You can switch it on again at any time.</p><div class="actions"><button class="button" value="cancel">Keep it on</button><button class="button main" value="off">Switch off for everyone</button></div></form></dialog>
+</main></div>
+<script src="mock.js"></script>
+<script>
+frame('config', { empty: ['No keys yet', 'A key is one value your apps ask for, such as whether a button is shown. Create one, then add rules for who gets which value.', 'Create the first key'], error: ['Config did not load', 'Dwell cannot reach its database. Your apps keep using the last values they received.'] }, ['Fieldnote', 'Config', 'pdf_export']);
+$$('[data-ic]').forEach(e => e.insertAdjacentHTML('afterbegin', icon(e.dataset.ic)));
+const keys = [['pdf_export', 'Yes or no, 4 rules'], ['max_upload_mb', 'Number, 50'], ['min_version', 'Text, differs by platform'], ['maintenance_notice', 'Text, empty'], ['new_editor', 'Yes or no, 2 rules'], ['onboarding_steps', 'JSON, 1 rule']];
+$('#keys').innerHTML = keys.map(([k, d], i) => `<li><button ${i ? '' : 'aria-current="true"'}><code>${k}</code><span class="soft small">${d}</span></button></li>`).join('');
+$$('#keys button').slice(1).forEach(b => b.onclick = () => toast('Only pdf_export is worked out in this mockup'));
+const wide = matchMedia('(min-width: 72.01rem)'), fold = () => ($('.pickkey').open = wide.matches); wide.onchange = fold; fold();
+$('#find').oninput = e => { let n = 0; $$('#keys li').forEach((li, i) => { li.hidden = !keys[i][0].includes(e.target.value.trim().toLowerCase()); n += !li.hidden; }); $('#none').hidden = n > 0; };
+$('[data-new]').onclick = () => toast('Creating a key is not part of this mockup');
+
+const people = { web: 3902, desktop: 2287, android: 2129 }; // the same as on Overview
+let live = { pct: 50, off: false }, draft = 50;
+const history = [['Web from 25% to 50% of people', 'Mira', '18 December, 10:14'], ['Android below 2.4.0 switched off', 'Jonas', '16 December, 17:52'], ['Web from 0% to 25% of people', 'Mira', '15 December, 09:30'], ['Key created', 'Jonas', '11 December, 14:05']];
+const share = p => live.off ? 0 : { web: draft, desktop: 100, android: 58 }[p]; // 58% of Android people run 2.4.0 or later
+function draw() {
+  $('#pct').value = draft; $('#pct').disabled = live.off; $('#pctout').textContent = $('#pctword').textContent = draft + '%';
+  const about = q => Math.round(people[q] * share(q) / 100), shown = Object.keys(P).filter(p => ['all', p].includes(document.body.dataset.platform));
+  $('#gets').innerHTML = shown.map(p => { const s = share(p); return `<div class="row">${plat(p)}<div class="split ${p}" aria-hidden="true"><span style="width:${s}%"></span></div><strong>${s ? `On ${s}%` : 'Off'}</strong><span class="soft small">${fmt(about(p))} people</span></div>`; }).join('');
+  $('#getsum').textContent = (draft !== live.pct ? 'After you publish' : 'Now') + ', counted from people active in the last 30 days';
+  $('#save').hidden = draft === live.pct || live.off; $('#what').textContent = `Web from ${live.pct}% to ${draft}% of people`;
+  $('#kill').hidden = live.off; $('#killed').hidden = !live.off; $('#rulebox').style.opacity = live.off ? .55 : 1;
+  $('#hist').innerHTML = history.map(([t, w, d], i) => `<li><span class="face tiny" aria-hidden="true">${w[0]}</span><div>${t}<div class="meta"><span>${w}</span><span>${d}</span></div></div>${i < history.length - 1 && !live.off ? `<button class="link" data-undo="${i}">Undo</button>` : ''}</li>`).join('');
+  $$('[data-undo]').forEach(b => b.onclick = () => undo(+b.dataset.undo));
+}
+const log = t => history.unshift([t, 'You', 'just now']);
+function undo(i) {
+  const m = history[i][0].match(/Web from (\d+)%/);
+  if (!m) return toast('Only changes to the web share can be undone in this mockup');
+  const from = live.pct; live.pct = draft = +m[1]; if (from !== live.pct) log(`Web from ${from}% to ${live.pct}% of people`); draw(); toast(`Web is at ${live.pct}% again`);
+}
+$('#pct').oninput = e => { draft = +e.target.value; draw(); };
+$('#discard').onclick = () => { draft = live.pct; draw(); $('#pct').focus(); };
+$('#publish').onclick = () => { log(`Web from ${live.pct}% to ${draft}% of people`); live.pct = draft; draw(); $('#pct').focus(); toast('Published', () => undo(0)); };
+$('#kill').onclick = () => { $('#kp').textContent = `About ${fmt(people.web * live.pct / 100)} people on the web, ${fmt(people.desktop)} on desktop and ${fmt(people.android * .58)} on Android lose the button the next time their app refreshes.`; $('#kd').showModal(); };
+$('#kd').onclose = e => { if (e.target.returnValue === 'off') { live.off = true; draft = live.pct; log('Switched off for everyone'); $('#killed').innerHTML = `${icon('off')}<p><strong>Off for everyone.</strong> <span class="soft">The rules below are saved but not used.</span></p><button class="button" id="again">Switch on again</button>`; draw(); $('#again').onclick = () => { live.off = false; log('Switched on again'); draw(); $('#kill').focus(); toast('On again, with the same rules'); }; $('#again').focus(); } e.target.returnValue = ''; };
+document.addEventListener('platform', draw); draw();
+</script>
+</body></html>

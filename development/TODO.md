@@ -7,7 +7,8 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 ## Now
 
 - **Doing:** phase 0. Storage and outage tests are done, see [results](docs/09-phase-0-results.md).
-- **Next:** usage time in a Tauri app, one person on three platforms, mockups.
+- **Waiting for the owner:** approval of the [mockups](mockups) and chart colours.
+- **Next:** usage time in a Tauri app, one person on three platforms.
 - **Blocked:** comparing the admin screens waits for "Plan deck".
 
 ## Decisions needed from you
@@ -62,7 +63,7 @@ Small throwaway experiments.
 - [x] Offline test with shortened times: break each part, compare sent and stored totals
 - [ ] Offline test in a real browser with Claude in Chrome, and one full-day outage
 - [ ] Import one week from Search Console and Google Analytics with a service account
-- [ ] Mock up Overview, a user page and Config in Learn's style, with `/ui-ux-pro-max` and `/frontend-design:frontend-design`
+- [ ] Mock up Overview, a user page and Config in Learn's style, with `/ui-ux-pro-max` and `/frontend-design:frontend-design`. Made in [mockups](mockups), waiting for the owner's approval
 - [ ] Choose chart colours, checked for contrast and colour blindness
 
 **Done when:** the databases are confirmed or changed, and you have approved the mockups.

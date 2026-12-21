@@ -83,13 +83,15 @@ A project switcher, a platform filter and a date range stay at the top of every 
 
 ## Visual direction
 
-The look is Learn's, so the two apps read as one family.
+The look uses Learn's colours and type, laid out as a dense product dashboard. Mockups: [../mockups](../mockups). They wait for the owner's approval.
 
-- **Colours:** the neutral greys and text colours from `learn/src/styles/global.css`: page `#1d1e22`, panel `#282a30`, raised `#34363e`, ink `#f4f4f2`, soft `#bcbec8`, focus `#8cbcff`, good `#6fd69a`.
-- **Type:** Mona Sans for text with wide headings. Atkinson Hyperlegible Mono for IDs, keys and event names.
+- **Colours:** the neutral greys and text colours from `learn/src/styles/global.css`: page `#15161a`, card `#1d1e22`, raised `#282a30`, hover `#34363e`, ink `#f4f4f2`, soft `#a9acb8`, focus `#8cbcff`, good `#6fd69a`.
+- **Type:** Mona Sans at normal width. Learn's wide, heavy headings looked clumsy at dashboard size. Atkinson Hyperlegible Mono for IDs, keys and event names.
 - **Not copied:** course colours and the memory-drawing colours. They have a meaning in Learn that does not exist here.
-- **Different:** tighter spacing and smaller headings, because an admin app shows more at once. Numbers use equal-width digits.
-- **Charts:** need their own small set of colours, checked for contrast and colour blindness. Not chosen yet.
+- **Different:** tighter spacing and smaller headings, because an admin app shows more at once. Equal-width digits only in long tables.
+- **Main idea:** three platform lanes, always in the order web, desktop, Android. They show the overlap on Overview, the devices on a person's page, and who gets a value in Config.
+- **Charts, proposed:** web `#338ced`, desktop `#e76624`, Android `#00a888`, everyone in ink. The set passes the contrast and red-green checks on the card colour. Blue and green are close for the rare blue-yellow colour blindness, so a platform always has its icon and name too.
+- **Shares and heat tables** use greys, because each colour already means a platform.
 
 **Skills for UI work.** Every mockup and screen is made with two skills, loaded before the work starts:
 

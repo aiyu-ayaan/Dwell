@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Overview, Dwell mockup</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"></head>
+<body>
+<div class="app"><main>
+  <div class="head"><div><h1>Overview</h1></div><p class="soft small">22 November to 21 December 2026, compared with the 30 days before</p></div>
+  <div data-ready class="stack">
+    <div class="notice" data-ontime><span id="w1"></span><p><strong>Google Play stopped importing on 19 December.</strong> <span class="soft">Dwell lost access to the account. Your own data is complete.</span></p><button class="button" data-fix>Give access again</button></div>
+    <div class="notice" data-late><span id="w2"></span><p><strong>Search Console and Google Analytics are one day late.</strong> <span class="soft">Their numbers end on 17 December. Dwell tries again every hour. Your own data is complete.</span></p></div>
+
+    <section class="card" aria-label="Key numbers">
+      <div class="kpis" role="tablist" aria-label="Number shown in the chart" id="kpis"></div>
+      <header><div class="legend" id="legend"></div><button class="link" id="t1">Show as table</button></header>
+      <div class="in" id="chartpanel" role="tabpanel"><div class="chart" id="active"></div><div class="scroll dense" id="activetable"></div></div>
+    </section>
+
+    <div class="row32">
+      <section class="card" aria-labelledby="a2"><header><div><h2 id="a2">Platforms used by one person</h2><p>1,773 people use more than one</p></div></header>
+        <div class="in"><ul class="mix" id="mix"></ul></div>
+        <footer>Linked only by signing in. 62% of active people were signed in, so the real overlap is probably higher.</footer></section>
+      <section class="card" aria-labelledby="a3"><header><div><h2 id="a3">Retention</h2><p>Share of new people who came back</p></div></header>
+        <div class="in"><div class="heatgrid" id="ret"></div></div>
+        <footer>“Any platform” also counts a person who moved from web to desktop.</footer></section>
+    </div>
+
+    <div class="row3">
+      <section class="card" aria-labelledby="a4"><header><div><h2 id="a4">Time per person</h2><p>On a day they use the app, median</p></div></header><div class="in"><div class="span" id="usage"></div></div></section>
+      <section class="card" aria-labelledby="a6"><header><div><h2 id="a6">Latest feedback</h2><p>12 new this week</p></div><button class="link" data-all="Feedback">View all</button></header><div class="in"><ul class="rows" id="fb"></ul></div></section>
+      <section class="card" aria-labelledby="a5"><header><div><h2 id="a5">Other services</h2><p>Counted their own way, never added to yours</p></div></header><div class="in"><ul class="rows" id="svc"></ul></div></section>
+    </div>
+  </div>
+</main></div>
+<script src="mock.js"></script>
+<script>
+frame('overview', { empty: ['No events yet', 'Add the Dwell library to your web, desktop or Android app. The first event appears here a few seconds after you open it.', 'Set up an app'], error: ['The numbers did not load', 'Dwell cannot reach its reporting database. New events are still being saved and will appear later.'] }, ['Fieldnote', 'Overview']);
+$('#w1').innerHTML = $('#w2').innerHTML = icon('warn');
+$('[data-fix]').onclick = () => toast('Connections is not part of this mockup');
+$('[data-all]').onclick = () => toast('Feedback is not part of this mockup');
+
+const only = { 'web': 2340, 'desktop': 1003, 'android': 1098, 'web desktop': 742, 'web android': 489, 'desktop android': 211, 'web desktop android': 331 };
+const has = p => Object.entries(only).filter(([k]) => k.split(' ').includes(p)).reduce((a, [, n]) => a + n, 0), total = Object.values(only).reduce((a, b) => a + b);
+
+// Weekends: less desktop, more Android.
+const wave = (base, grow, weekend, seed, dp = 0) => Array.from({ length: 30 }, (_, i) => { const d = day(i).getUTCDay(); return +(base * (1 + grow * i / 29) * (d === 0 || d === 6 ? weekend : 1) * (1 + .035 * Math.sin(i * 2.3 + seed))).toFixed(dp); });
+const mix = (a, f) => a[0].map((_, i) => Math.round(a.reduce((s, v) => s + v[i], 0) * f));
+const three = (b, g) => [wave(b[0], g[0], .8, 1), wave(b[1], g[1], .42, 2), wave(b[2], g[2], 1.18, 3)];
+const active = three([1080, 700, 400], [.12, .16, .22]), fresh = three([31, 9, 11], [.2, .25, .3]), visits = three([1500, 1180, 760], [.1, .15, .2]);
+const sum = a => a.reduce((x, y) => x + y, 0), mins = m => m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`;
+// value: all, web, desktop, android
+const metrics = [
+  { name: 'Active people', value: [total, has('web'), has('desktop'), has('android')], delta: [8, 6, 9, 14], data: [mix(active, .85), ...active], show: fmt, note: 'per day' },
+  { name: 'New people', value: [sum(mix(fresh, 1)), ...fresh.map(sum)], delta: [12, 10, 13, 17], data: [mix(fresh, 1), ...fresh], show: fmt, note: 'per day' },
+  { name: 'Sessions', value: [sum(mix(visits, 1)), ...visits.map(sum)], delta: [5, 3, 8, 9], data: [mix(visits, 1), ...visits], show: fmt, note: 'per day' },
+  { name: 'Time per person, median', value: [14, 6, 31, 4], delta: [-3, -5, 2, 0], data: [wave(14, 0, .7, 4), wave(6, 0, 1, 5, 1), wave(31, 0, .8, 6), wave(4, 0, 1.2, 7, 1)], show: mins, note: 'on an active day' } ];
+let m = 0, where = 'all';
+const setChart = lineChart($('#active')), ids = ['all', ...Object.keys(P)];
+function draw() {
+  const q = metrics[m], w = ids.indexOf(where);
+  $('#kpis').innerHTML = metrics.map((k, i) => { const d = k.delta[w]; return `<button role="tab" aria-selected="${i === m}" aria-controls="chartpanel" tabindex="${i === m ? 0 : -1}"><span class="name">${k.name}</span><span class="line"><span class="big" ${i ? '' : 'id="hero"'}>${k.show(k.value[w])}</span><span class="delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d)}%</span></span></button>`; }).join('');
+  $$('#kpis button').forEach((b, i, all) => { b.onclick = () => { m = i; draw(); $$('#kpis button')[i].focus(); }; b.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) all[(i + d + all.length) % all.length].click(); }; });
+  const series = ids.map((key, i) => ({ key: i ? key : '', label: i ? P[key] : 'Everyone', color: i ? `var(--${key})` : 'var(--ink)', values: q.data[i] })).filter((s, i) => where === 'all' || i === w);
+  $('#legend').innerHTML = series.map(s => `<span class="${s.key}"><i></i>${s.key ? icon(s.key) : ''}${s.label}</span>`).join('') + `<span>${q.note}</span>`;
+  setChart(series, q.show, `${q.name} ${q.note}, 30 days. Use the arrow keys to read a day, or show the table.`);
+  $('#activetable').innerHTML = `<table><thead><tr><th>Day</th>${series.map(s => `<th class="r">${s.label}</th>`).join('')}</tr></thead><tbody>${series[0].values.map((_, i) => `<tr><td>${dayName(i, { weekday: 'short', day: 'numeric', month: 'short' })}</td>${series.map(s => `<td class="r">${q.show(s.values[i])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+document.addEventListener('platform', e => { where = e.detail; draw(); }); draw();
+tableToggle($('#t1'), $('#active'), $('#activetable'));
+
+const top1 = Math.max(...Object.values(only));
+$('#mix').innerHTML = Object.entries(only).sort((a, b) => b[1] - a[1]).map(([k, n]) => { const on = k.split(' '), name = on.length === 3 ? 'All three' : on.map(p => P[p]).join(' and ') + (on.length === 1 ? ' only' : ''); return `<li data-has="${k}"><span class="fill" style="width:${n / top1 * 100}%"></span><span class="cells" aria-hidden="true">${Object.keys(P).map(p => on.includes(p) ? `<span class="${p}">${icon(p)}</span>` : '<i></i>').join('')}</span><span>${name}</span><b>${fmt(n)}</b><span>${Math.round(n / total * 100)}%</span></li>`; }).join('');
+
+// Lighter means more people came back. Grey, because each colour already means a platform.
+const heat = v => { const t = Math.min(1, v / 55), c = [40, 42, 48].map((a, i) => Math.round(a + ([214, 216, 222][i] - a) * t ** 1.3)); return `background:rgb(${c});color:${c[0] > 118 ? '#111216' : '#fff'}`; };
+$('#ret').innerHTML = '<span></span>' + ['Day 1', 'Day 7', 'Day 30'].map(d => `<span class="colh">${d}</span>`).join('') + [['Any platform', 41, 27, 18], ['web', 34, 18, 9], ['desktop', 52, 38, 29], ['android', 38, 22, 13]].map(([n, ...v]) => `<span>${P[n] ? plat(n) : n}</span>` + v.map(x => `<span class="heat" style="${heat(x)}">${x}%</span>`).join('')).join('');
+
+$('#usage').innerHTML = [['desktop', 31, 52, 134], ['web', 6, 14, 38], ['android', 4, 7, 16]].map(([p, md, a, x]) => `<div class="${p}" data-has="${p}"><div class="top">${plat(p)}<b>${mins(md)}</b></div><div class="track" aria-hidden="true"><span class="reach" style="width:${x / 1.4}%"></span><span class="mid" style="left:${md / 1.4}%"></span></div><div class="meta"><span>Average ${mins(a)}</span><span>9 of 10 below ${mins(x)}</span></div></div>`).join('');
+$('#fb').innerHTML = [['desktop', '2.8.1', '3 hours ago', 'Export to PDF loses my page breaks. Everything else about it is great.'], ['android', '2.3.7', 'yesterday', 'Search is slow with many notes. It takes about five seconds.'], ['web', '5.1', '19 December', 'I moved from paper to this in a week.']].map(([p, v, t, text]) => `<li data-has="${p}"><p>${text}</p><div class="meta">${plat(p, `${P[p]} ${v}`)}<span>${t}</span></div></li>`).join('');
+$('#svc').innerHTML = [['Search Console', 'Clicks', '18,240', '18 Dec', 1], ['Google Analytics', 'Sessions', '41,706', '20 Dec', 1], ['Google Play', 'Average rating', '4.4', '19 Dec', 0]].map(([n, w, v, t, good]) => `<li class="pair"><div><strong>${n}</strong><div class="soft small">${w}</div></div><div class="r"><strong>${v}</strong><div class="small ${good ? 'soft' : 'late'}">${good ? `<span data-ontime>Until ${t}</span><span data-late class="late">Until 17 Dec</span>` : `<span class="status">${icon('warn')}Stopped ${t}</span>`}</div></div></li>`).join('');
+$('#state').dispatchEvent(new Event('change'));
+</script>
+</body></html>
