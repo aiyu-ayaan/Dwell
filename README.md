@@ -11,11 +11,17 @@
 
 <p align="center">
   <a href="https://github.com/aiyu-ayaan/Dwell/commits/master"><img src="https://img.shields.io/github/last-commit/aiyu-ayaan/Dwell/master" alt="Last commit" /></a>
+  <a href="https://github.com/aiyu-ayaan/Dwell"><img src="https://img.shields.io/github/repo-size/aiyu-ayaan/Dwell" alt="Repo size" /></a>
+  <a href="https://github.com/aiyu-ayaan/Dwell/stargazers"><img src="https://img.shields.io/github/stars/aiyu-ayaan/Dwell?style=flat" alt="GitHub stars" /></a>
+  <img src="https://img.shields.io/badge/license-AGPL--3.0%20%2F%20MIT-282a30" alt="AGPL-3.0 and MIT" />
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Backend-Rust%20(Axum%20%2B%20SQLx)-B7410E?logo=rust&logoColor=white" alt="Rust Backend" />
   <img src="https://img.shields.io/badge/Admin-Astro%20%2B%20Svelte%205-FF3E00?logo=svelte&logoColor=white" alt="Astro and Svelte 5" />
   <img src="https://img.shields.io/badge/Storage-ClickHouse%20%7C%20PostgreSQL%20%7C%20Valkey-338ced" alt="ClickHouse, PostgreSQL, Valkey" />
+  <img src="https://img.shields.io/badge/Platforms-Web%20%7C%20Desktop%20%7C%20Android-e76624" alt="Web, Desktop, Android" />
   <img src="https://img.shields.io/badge/Deploy-Docker%20Compose%20%2B%20nginx-00a888?logo=docker&logoColor=white" alt="Docker Compose" />
-  <img src="https://img.shields.io/badge/license-AGPL--3.0%20%2F%20MIT-282a30" alt="AGPL-3.0 and MIT" />
 </p>
 
 ---
