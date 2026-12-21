@@ -25,7 +25,7 @@ pub struct Range { days: Option<u64>, platform: Option<Platform>, app: Option<i3
 #[derive(Deserialize)] struct Now { now: u64 }
 #[derive(Serialize, Deserialize)] struct Recent { app: i32, name: String, platform: String, at: i64 }
 #[derive(Deserialize)] struct People { people: u64 }
-#[derive(Serialize, Deserialize)] struct InApp { app: i32, people: u64 }
+#[derive(Serialize, Deserialize)] struct InApp { app: i32, people: u64, #[serde(default, skip_serializing)] each_day: u8 }
 #[derive(Serialize, Deserialize)] struct Action { app: i32, name: String, platforms: Vec<String>, people: u64, #[serde(default)] times: u64, people_before: u64, #[serde(default)] days: Vec<u64> }
 #[derive(Deserialize)] struct Times { app: i32, name: String, times: u64 }
 #[derive(Deserialize)] struct ActionOn { app: i32, name: String, day: NaiveDate, people: u64 }
@@ -161,14 +161,13 @@ pub async fn overview(State(admin): State<Arc<Admin>>, member: Member, Query(ran
 pub async fn usage(State(admin): State<Arc<Admin>>, member: Member, Query(range): Query<Range>) -> Result<Json<Value>, Error> {
     let Some(s) = scope(&admin, &member, &range).await? else { return Ok(Json(Value::Null)) };
     let (this, starts, Scope { first, before, today, days, all, .. }, ch) = (s.this(), s.starts(), &s, &admin.ch);
-    let (people, daily, mut actions, times, action_days, versions, weeks, life) = tokio::try_join!(
-        async { ch.rows::<InApp>(&format!("SELECT app, uniqExact(visitor) AS people FROM person_activity WHERE {this} GROUP BY GROUPING SETS ((), (app))")).await },
-        async { ch.rows::<People>(&format!("SELECT sum(n) AS people FROM (SELECT day, uniqExact(visitor) AS n FROM person_activity WHERE {this} GROUP BY day)")).await },
-        async { ch.rows::<Action>(&format!("SELECT app, name, arraySort(p -> indexOf(['web', 'desktop', 'android'], p), groupUniqArrayIf(platform, day >= '{first}')) AS platforms, uniqExactIf(visitor, day >= '{first}') AS people, uniqExactIf(visitor, day < '{first}') AS people_before
-            FROM person_events WHERE {all} AND day BETWEEN '{before}' AND '{today}' GROUP BY app, name HAVING people > 0 ORDER BY people DESC, name LIMIT 100")).await },
-        // Without looking up the person, which this number does not need.
-        async { ch.rows::<Times>(&format!("SELECT app, name, uniqExact(event_id) AS times FROM events WHERE {this} GROUP BY app, name")).await },
-        async { ch.rows::<ActionOn>(&format!("SELECT app, name, day, uniqExact(visitor) AS people FROM person_events WHERE {this} GROUP BY app, name, day")).await },
+    let (people, mut actions, times, action_days, versions, weeks, life) = tokio::try_join!(
+        async { ch.rows::<InApp>(&format!("SELECT app, grouping(day) = 0 AS each_day, uniqExact(visitor) AS people FROM person_activity WHERE {this} GROUP BY GROUPING SETS ((), (app), (day))")).await },
+        async { ch.rows::<Action>(&format!("SELECT app, arrayJoin(names) AS name, arraySort(p -> indexOf(['web', 'desktop', 'android'], p), groupUniqArrayIf(platform, day >= '{first}')) AS platforms, uniqExactIf(visitor, day >= '{first}') AS people, uniqExactIf(visitor, day < '{first}') AS people_before
+            FROM person_visits WHERE {all} AND day BETWEEN '{before}' AND '{today}' GROUP BY app, name HAVING people > 0 ORDER BY people DESC, name LIMIT 100")).await },
+        // Without looking up the person, which this number does not need. An event is always in the same one of 64 parts, so they add up, and small parts are counted faster.
+        async { ch.rows::<Times>(&format!("SELECT app, name, sum(n) AS times FROM (SELECT app, name, uniqExact(event_id) AS n FROM events WHERE {this} GROUP BY app, name, cityHash64(event_id) % 64) GROUP BY app, name")).await },
+        async { ch.rows::<ActionOn>(&format!("SELECT app, arrayJoin(names) AS name, day, uniqExact(visitor) AS people FROM person_visits WHERE {this} GROUP BY app, name, day")).await },
         // The version somebody used last.
         async { ch.rows::<Version>(&format!("SELECT app, platform, version, count() AS people FROM (SELECT app, platform, visitor, max(last).2 AS version FROM person_visits WHERE {this} GROUP BY app, platform, visitor) GROUP BY app, platform, version ORDER BY app, indexOf(['web', 'desktop', 'android'], platform), people DESC, version LIMIT 200")).await },
         // Always the last 8 weeks. A share counts only people for whom that day is over.
@@ -183,8 +182,8 @@ pub async fn usage(State(admin): State<Arc<Admin>>, member: Member, Query(range)
     let by_day: std::collections::HashMap<_, _> = action_days.iter().map(|d| ((d.app, d.name.as_str(), d.day), d.people)).collect();
     for a in &mut actions { a.days = first.iter_days().take_while(|d| d <= today).map(|d| by_day.get(&(a.app, a.name.as_str(), d)).copied().unwrap_or(0)).collect() }
     let weeks: Vec<_> = weeks.iter().map(|w| json!({ "week": w.week, "people": w.people, "back": shares(&w.could, &w.did) })).collect();
-    Ok(Json(json!({ "first": first, "last": today, "people": people.iter().find(|p| p.app == 0).map_or(0, |p| p.people), "app_people": people.iter().filter(|p| p.app != 0).collect::<Vec<_>>(),
-        "normal_day": daily.first().map_or(0, |d| d.people) as f64 / *days as f64, "actions": actions, "versions": versions, "weeks": weeks, "life": life.first() })))
+    Ok(Json(json!({ "first": first, "last": today, "people": people.iter().find(|p| p.app == 0 && p.each_day == 0).map_or(0, |p| p.people), "app_people": people.iter().filter(|p| p.app != 0).collect::<Vec<_>>(),
+        "normal_day": people.iter().filter(|p| p.each_day == 1).map(|p| p.people).sum::<u64>() as f64 / *days as f64, "actions": actions, "versions": versions, "weeks": weeks, "life": life.first() })))
 }
 
 #[derive(Deserialize)]
@@ -243,8 +242,8 @@ pub async fn funnel(State(admin): State<Arc<Admin>>, member: Member, Query(q): Q
     let Some(s) = scope(&admin, &member, &Range { days: q.days, platform: q.platform, app: Some(q.app) }).await? else { return Err(Error::NotFound) };
     let names: Vec<String> = (0..steps.len()).map(|i| format!("param_s{i}")).collect();
     let values: Vec<(&str, &str)> = names.iter().map(String::as_str).zip(steps.iter().map(String::as_str)).collect();
-    let names = (0..steps.len()).map(|i| format!("{{s{i}:String}}")).collect::<Vec<_>>().join(", ");
     let conditions = (0..steps.len()).map(|i| format!("name = {{s{i}:String}}")).collect::<Vec<_>>().join(", ");
+    let names = (0..steps.len()).map(|i| format!("{{s{i}:String}}")).collect::<Vec<_>>().join(", ");
     let counts = (1..=steps.len()).map(|i| format!("countIf(level >= {i})")).collect::<Vec<_>>().join(", ");
     // strict_increase: the same event is never two steps.
     let reached = admin.ch.rows_with::<Reached>(&format!("SELECT [{counts}] AS people FROM (SELECT visitor, windowFunnel({}, 'strict_increase')(toUInt64(toUnixTimestamp64Milli(corrected)), {conditions}) AS level FROM person_events WHERE {} AND name IN ({names}) GROUP BY app, visitor)", u64::from(q.hours) * 3_600_000, s.this()), &values).await?;

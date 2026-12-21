@@ -3,8 +3,8 @@ use crate::clickhouse::ClickHouse;
 use sqlx::PgPool;
 
 // A released file is never changed. Add a new one.
-const CLICKHOUSE: [(&str, &str); 3] = [("0001_events", include_str!("../migrations/clickhouse/0001_events.sql")), ("0002_people", include_str!("../migrations/clickhouse/0002_people.sql")),
-    ("0003_visits", include_str!("../migrations/clickhouse/0003_visits.sql"))];
+const CLICKHOUSE: [(&str, &str); 4] = [("0001_events", include_str!("../migrations/clickhouse/0001_events.sql")), ("0002_people", include_str!("../migrations/clickhouse/0002_people.sql")),
+    ("0003_visits", include_str!("../migrations/clickhouse/0003_visits.sql")), ("0004_visit_names", include_str!("../migrations/clickhouse/0004_visit_names.sql"))];
 
 pub async fn run(pg: &PgPool, ch: &ClickHouse) -> anyhow::Result<()> {
     postgres(pg).await?;
