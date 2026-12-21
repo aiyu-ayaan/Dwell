@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "strict": true, "target": "ES2022", "module": "NodeNext", "lib": ["ES2024", "DOM", "DOM.Iterable"], "types": ["node"], "skipLibCheck": true,
+    "rootDir": "src", "outDir": "dist", "paths": { "/sdk/*": ["./node_modules/dwell-sdk/dist/*"] }
+  },
+  "include": ["src"]
+}

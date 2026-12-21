@@ -11,3 +11,4 @@ node_modules/
 /sdk/android/**/build/
 /sdk/android/local.properties
 /sdk/web/dist/
+/sdk/web/example/electron/dist/

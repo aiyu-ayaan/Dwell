@@ -1,0 +1,21 @@
+{
+  "name": "dwell-electron-example",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "check": "pnpm --dir ../.. build && tsc --noEmit",
+    "start": "pnpm --dir ../.. build && tsc && electron ."
+  },
+  "dependencies": {
+    "dwell-sdk": "link:../.."
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "electron": "^45.0.0",
+    "typescript": "^6.0.3"
+  },
+  "packageManager": "pnpm@12.4.2"
+}

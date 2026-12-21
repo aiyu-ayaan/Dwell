@@ -1,0 +1,6 @@
+:root { color-scheme: light dark; }
+body { margin: 0; padding: 1.5rem; font: 1rem/1.5 system-ui, sans-serif; color: light-dark(#15161a, #f4f4f2); background: light-dark(#fff, #15161a); }
+h1 { margin: 0; font-size: 1.75rem; }
+button { min-height: 2.75rem; padding: 0 .875rem; font: inherit; color: inherit; background: light-dark(#eceef2, #282a30); border: 0; border-radius: 6px; }
+pre { white-space: pre-wrap; }
+:focus-visible { outline: 2px solid light-dark(#1d6fe8, #8cbcff); outline-offset: 2px; }

@@ -33,7 +33,7 @@ class WebCore extends Core {
   }
 }
 
-/** Gives a working client in any case. On a server that renders pages it does nothing. */
+/** Gives a working client in any case. On a server that renders pages it does nothing. `inside` replaces parts of the platform, for tests. */
 export function createDwell(options: Options, inside?: Partial<Platform>): Dwell {
   return new WebCore(options, typeof document === 'undefined' && !inside ? nowhere() : { ...browser(), ...inside });
 }

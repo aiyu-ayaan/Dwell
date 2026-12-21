@@ -137,6 +137,7 @@ class NodeCore extends Core implements NodeDwell {
   }
 }
 
+/** `inside` replaces parts of the platform, for tests. */
 export function createDwell(options: NodeOptions, inside: Partial<Platform> = {}): NodeDwell {
   return new NodeCore(options, {
     name: 'desktop', store: inside.store ?? new FileStore(options.folder), fetch: (...args) => fetch(...args), random: Math.random, alone: run => run(), about: () => about(options.language),
