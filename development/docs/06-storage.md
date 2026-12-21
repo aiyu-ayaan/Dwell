@@ -55,11 +55,26 @@ PostgreSQL ── links between IDs ── copied ──────────
 
 1. The server checks a batch, puts it in the queue and answers. ClickHouse can restart without losing events.
 2. The writer sends large groups. It removes a group from the queue only after ClickHouse has confirmed it.
-3. If the queue is full, or more than 1,000 requests are being handled, the server answers "try later" before reading the body. SDKs keep the events on the device. Without the second limit, many returning devices stop the server.
+3. If more than 1,000 requests are being handled, the server answers "try later" before reading the body. Without this limit, many returning devices stop the server. If Valkey is full or down, the answer is the same after reading it. SDKs keep the events on the device.
+4. Several writers can run. What a stopped writer had taken is taken over by another after a minute, so an event can arrive twice, which reports ignore.
 
 **Saving:** Valkey writes to disk before it confirms (`appendfsync always`). The faster mode saves every second and may lose what came after ([Redis](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)). In our test it lost 46 confirmed events when Valkey was killed. The safe mode still took about 54,000 events a second. Survey answers, consent and deletions go straight to PostgreSQL and never through the queue.
 
 **Sending twice:** a retry can store an event twice. ClickHouse's `ReplacingMergeTree` removes copies later but does not guarantee it ([ClickHouse](https://clickhouse.com/docs/engines/table-engines/mergetree-family/replacingmergetree)), so reports must also ignore repeated event IDs with `FINAL`. That took 4 s. After a nightly job merges each changed month into one part, it took 0.37 s, with each month handled apart (`do_not_merge_across_partitions_select_final`).
+
+## Tables
+
+Files: [server/migrations](../../server/migrations). Built so far:
+
+| Store | Table | Notes |
+| --- | --- | --- |
+| PostgreSQL | `app`, `app_platform`, `app_key` | Time zone, detail of the place, shared accounts |
+| PostgreSQL | `person`, `install`, `visitor`, `consent`, `deletion` | Nothing fills them yet. Keys of two columns keep every link inside one app |
+| PostgreSQL | `team_member`, `audit_entry` | Nothing fills them yet |
+| ClickHouse | `events` | Copies of an event share the device time and ID, so they are merged |
+| ClickHouse | `activity` | Who was active on which day. Filled from `events` by ClickHouse |
+
+`day` is the corrected time in the app's time zone when the event arrives. A later change of the time zone does not change old days.
 
 ## Path of a config read
 
@@ -95,7 +110,7 @@ Raw events also expire after a period the company chooses. Dropping a whole mont
 
 ## What it costs
 
-Dwell is now four programs instead of one, so "one file to deploy" is no longer an advantage over OpenPanel. The answer is a single Docker Compose file, safe defaults and tuned ClickHouse settings for small servers. ClickHouse needs about 4 GB of memory for 100 million events. The smallest whole server was not tested.
+Dwell is now four programs instead of one, so "one file to deploy" is no longer an advantage over OpenPanel. The answer is one Docker Compose command, safe defaults and tuned ClickHouse settings for small servers. ClickHouse needs about 4 GB of memory for 100 million events. The smallest whole server was not tested.
 
 **Growing:** more Rust servers first, then ClickHouse on its own machine, then copies of ClickHouse. No change in design is needed for the first two.
 

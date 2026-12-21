@@ -1,10 +1,10 @@
 # Architecture
 
-Status: proposed. Nothing is built.
+Status: events are taken in and stored since 2026-12-21. Everything else is proposed. How to run it: [deploy/README.md](../../deploy/README.md).
 
 ## Summary
 
-One Rust program receives events, serves config, runs the imports and serves the admin app. Three stores stand behind it.
+The server is split into services behind nginx: one takes in events, one writes them to ClickHouse, and later ones serve config, imports and the admin app. All are the same Rust program, started with a different command. Three stores stand behind them.
 
 ```text
  YOUR APPS                        DWELL                                  TEAM
@@ -24,12 +24,14 @@ One Rust program receives events, serves config, runs the imports and serves the
 
 | Part | Choice | Why |
 | --- | --- | --- |
-| Server | Axum | Also the API choice in Learn's plan |
+| HTTP | Axum | Also the API choice in Learn's plan |
 | Settings, people and accounts | PostgreSQL with SQLx | Exact, and safe with many changes at once |
 | Team sign-in | `tower-sessions`, `axum-login` | Also Learn's choice |
 | Events and imported metrics | ClickHouse | Made for reports over many rows |
 | Queue, cache, live counts | Valkey, or Redis | Takes in bursts and sends ClickHouse large groups |
-| Setup | One Docker Compose file | Four programs, one command |
+| Services | One program, one command for each service | Each can be stopped, updated and multiplied alone, with one image to build |
+| Entrance | nginx | Spreads requests over copies, limits them, and is the only open port |
+| Setup | Docker Compose | All programs, one command |
 | Admin app | Astro, Svelte 5, TypeScript, CSS variables, pnpm | The same as Learn |
 | API types | `ts-rs`: Rust types are the source | Also Learn's plan |
 | API description | One OpenAPI file | For REST users and SDK authors |
@@ -50,7 +52,8 @@ Learn is a static site with little live data. Dwell is the opposite, so one thin
 
 ```text
 Dwell/
-├── server/            Rust: ingest, config, imports, admin API (AGPL-3.0-only)
+├── server/            Rust: all services and the tables (AGPL-3.0-only)
+├── deploy/            nginx, settings and the test of the whole product
 ├── sdk/
 │   ├── rust/          crate `dwell`
 │   ├── web/           npm `dwell-sdk`

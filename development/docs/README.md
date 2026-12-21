@@ -54,6 +54,7 @@ Phase 1 started on 2026-12-21. Research was done the same day.
 | 2026-12-21 | Live data as much as possible, over WebSocket |
 | 2026-12-21 | TypeScript for all new web code, no JavaScript |
 | 2026-12-21 | Start phase 1 and the product folder structure; remove the experiment code |
+| 2026-12-21 | Services behind nginx, which spreads the load; three Compose files: databases only, local build, released images |
 | 2026-12-21 | AGPL-3.0-only for the server and admin app, MIT for the libraries and the API contract |
 
 ## Not planned

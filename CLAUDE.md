@@ -2,7 +2,7 @@
 
 Dwell is an open-source admin app that a product company hosts itself. Its team sees how people use the company's web, desktop and Android apps, changes those apps remotely, collects feedback, sends notifications, and imports data from Google Analytics, Search Console and other services with APIs.
 
-**Status:** phase 1, started on 2026-12-21. Product code lives in `server/`, `sdk/` and `contract/`; there is no `experiments/` folder. Phase 0 still has open tasks in `development/TODO.md`.
+**Status:** phase 1, started on 2026-12-21. Product code lives in `server/`, `sdk/`, `contract/` and `deploy/`; events are taken in and stored, reports and the admin app are not built; there is no `experiments/` folder. Phase 0 still has open tasks in `development/TODO.md`.
 
 ## Track work in TODO.md
 
@@ -18,6 +18,8 @@ Dwell is an open-source admin app that a product company hosts itself. Its team 
 
 | Read | For |
 | --- | --- |
+| `deploy/README.md` | Compose files, services, commands, settings |
+| `contract/README.md` | The request apps send, and every answer |
 | `development/docs/README.md` | The plan in short, and what is decided |
 | `development/docs/01-research.md` | Audience, competitors, privacy, name, risks |
 | `development/docs/02-architecture.md` | Stack, data model, platforms, API, security, tests |
@@ -37,10 +39,19 @@ When a decision changes, update the document and the "Decided" table in the same
 
 Proposed unless marked as decided.
 
+- **Services (decided):** nginx in front, then one Rust program started once for each service (`intake`, `writer`, `migrate`). A new service is a new command, not a new crate.
+
 - **Backend:** Rust (decided). Axum. PostgreSQL with SQLx for settings and people, ClickHouse for events and imported metrics, Valkey for the queue and cache. Confirmed by the phase 0 test.
 - **Admin app:** the same as `../learn` (decided): Astro, Svelte 5, TypeScript, plain CSS variables, pnpm. The Rust server serves the built files.
 - **SDKs:** Rust, TypeScript and Kotlin, with REST for other platforms (decided).
-- **Folders:** `server/`, `sdk/{rust,web,android}/`, `admin/`, `contract/`, `development/`. Rust crates are one Cargo workspace; on NTFS set `CARGO_TARGET_DIR` to a Linux disk.
+- **Folders:** `server/`, `deploy/`, `sdk/{rust,web,android}/`, `admin/`, `contract/`, `development/`. Rust crates are one Cargo workspace; on NTFS set `CARGO_TARGET_DIR` to a Linux disk.
+
+## Run and check
+
+- Databases only: `docker compose -f docker-compose.local.db.yml up -d --wait`, then `cargo run -p dwell-server -- <migrate|create-app|intake|writer>`.
+- Whole product: needs `.env` in the repository root, from `.env.example`. `docker compose -f docker-compose.local.yml up -d --build --wait`, then `./deploy/test.sh`.
+- Before a commit: `cargo clippy --workspace --all-targets` and `cargo test --workspace`. The location tests need `server/scripts/fetch.sh` once.
+- Commit each small finished step on its own.
 
 ## Rules
 
@@ -60,7 +71,7 @@ Proposed unless marked as decided.
 - Click rate is opened divided by shown, never by sent.
 - Settings and controls belong to one app. "All apps" compares them and never edits several at once.
 - Show live data wherever the source allows it, and say clearly when a page is not live. Events still go in batches with a receipt, never only over the WebSocket.
-- Use a visitor's address only to find the place, then drop it. Never store or log it. A place with fewer than 10 people is not named.
+- Use a visitor's address only to find the place, then drop it. Never store or log it, also not in nginx. A place with fewer than 10 people is not named.
 - Screens use everyday words. The developer's name for a thing comes second, in small letters.
 - App keys are public. They must never read analytics or user data.
 - Imported data stays separate from events and always shows its source. Never add its totals to Dwell's own.

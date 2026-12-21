@@ -6,9 +6,9 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 
 ## Now
 
-- **Doing:** phase 1. The folders are set up; the Rust SDK offline queue and server [location](docs/11-location.md) lookup are in.
+- **Doing:** phase 1. Events go through nginx, intake, Valkey and writer into ClickHouse ([how to run](../deploy/README.md)). The Rust SDK offline queue is in, but it does not send yet.
 - **Waiting for the owner:** approval of the [mockups](mockups) and chart colours.
-- **Next:** API contract, event intake in the server, then sending from the Rust SDK.
+- **Next:** sending from the Rust SDK, then signed `identify` and consent (new service that writes to PostgreSQL), then reports.
 - **Blocked:** comparing the admin screens waits for "Plan deck".
 
 ## Decisions needed from you
@@ -30,6 +30,7 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 - [x] **Location.** Country, region and city, on a world map
 - [x] **TypeScript.** All new web code, no JavaScript
 - [x] **Live data.** As much as possible, over WebSocket
+- [ ] **HTTPS.** Dwell speaks HTTP and expects a proxy with HTTPS in front. Proposed: keep it so, and offer certificates in nginx later
 - [ ] **Live connection on phones.** Proposed: off at first on Android, because it costs battery
 - [x] **GitHub repository.** Public, `aiyu-ayaan/Dwell`. Phases are also on the dev board
 - [x] **Integrations.** Google Analytics, Search Console, and others with APIs
@@ -82,22 +83,25 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 
 ## Phase 1: Analytics
 
-- [ ] API contract and shared test cases
-- [ ] Server: projects, keys, event intake, duplicate check, limits
-- [ ] PostgreSQL, Valkey queue, ClickHouse writer, Docker Compose file
+- [ ] API contract and shared test cases (sending events is described in [contract](../contract/README.md); test cases are open)
+- [x] Server: apps, keys, event intake, duplicate check, limits
+- [x] PostgreSQL, Valkey queue, ClickHouse writer, nginx, Docker Compose files
+- [ ] Publish the server image, which `docker-compose.yml` needs
+- [ ] Fill `install`, `visitor` and `consent`; refuse late events of deleted people
+- [ ] Load test of the new server through nginx, as in phase 0
 - [ ] Install, visitor, user and session IDs; `reset` at sign-out; signed `identify`
 - [ ] Privacy modes and consent state
-- [ ] Receipts that name the batch; waiting times for full queues
+- [x] Receipts that name the batch; waiting times for full queues
 - [ ] Rust SDK with offline queue and dropped-event count (queue done; sending and saving the dropped count are open)
 - [ ] TypeScript SDK for web, Tauri and Electron, with the same queue rules
-- [ ] Clock correction and events up to 90 days late
+- [ ] Clock correction and events up to 90 days late (done in the server; a clock that changes while events wait needs the SDK's second clock)
 - [ ] Outage tests from [07](docs/07-client-libraries.md)
 - [ ] Active users, usage time, retention, versions, in total and per platform
 - [ ] Shared event list with warnings
 - [ ] User export and delete in the API
 - [ ] Admin app: sign-in, Overview, Analytics, with the two UI skills
 - [ ] Nightly merge of changed months, daily removal of deleted people, also from the daily table
-- [ ] Limit on active requests
+- [x] Limit on active requests
 - [ ] Backup and restore
 - [ ] CI
 
