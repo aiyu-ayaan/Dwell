@@ -7,17 +7,22 @@ publish.workspace = true
 
 [dependencies]
 anyhow = "1.0.105"
+argon2 = "0.6.0"
 axum = "0.8"
+base64 = "0.23.1"
+chacha20poly1305 = "0.11.0"
 chrono = "0.4.46"
 chrono-tz = "0.10.4"
 dwell-contract = { version = "0.0.0", path = "../contract" }
+getrandom = "0.4.4"
 ipnet = "2"
 maxminddb = "0.34"
 redis = { version = "1", features = ["tokio-comp", "connection-manager", "streams"] }
-reqwest = { version = "0.13.5", default-features = false, features = ["query"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "query", "rustls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "uuid"] }
+sha2 = "0.11.3"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "uuid", "chrono", "json"] }
 thiserror = "2.0.21"
 tokio = { version = "1.55.0", features = ["full"] }
 tower-http = { version = "0.6", features = ["cors"] }
