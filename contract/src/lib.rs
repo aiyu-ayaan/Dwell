@@ -6,14 +6,27 @@ pub struct Event {
     pub event_id: uuid::Uuid,
     /// Milliseconds since 1970 on the device clock. Never changes on a retry.
     pub ts: i64,
+    /// Kept with the event, so events that wait after a sign-out stay with the visitor they belong to.
     pub visitor: uuid::Uuid,
+    pub session: uuid::Uuid,
     pub name: String,
+    /// The app's version when the event happened, which can be older than the version that sends it.
+    pub version: String,
+    #[serde(default)]
+    pub props: serde_json::Map<String, serde_json::Value>,
 }
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Platform { Web, Desktop, Android }
 
 #[derive(Serialize, Deserialize)]
 pub struct Batch {
     pub batch: uuid::Uuid,
+    /// The device clock when sending. The server compares it with its own clock.
     pub sent_at: i64,
+    pub install: uuid::Uuid,
+    pub platform: Platform,
     pub events: Vec<Event>,
 }
 
@@ -22,4 +35,7 @@ pub struct Batch {
 pub struct Receipt {
     pub batch: uuid::Uuid,
     pub accepted: usize,
+    /// These will never be valid. The device deletes and counts them.
+    #[serde(default)]
+    pub refused: Vec<uuid::Uuid>,
 }

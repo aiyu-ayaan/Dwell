@@ -2,7 +2,7 @@ use dwell_contract::Event;
 use dwell::queue::Queue;
 
 fn event(i: i64) -> Event {
-    Event { event_id: uuid::Uuid::now_v7(), ts: i, visitor: uuid::Uuid::nil(), name: "x".into() }
+    Event { event_id: uuid::Uuid::now_v7(), ts: i, visitor: uuid::Uuid::nil(), session: uuid::Uuid::nil(), name: "x".into(), version: "1".into(), props: Default::default() }
 }
 fn path(name: &str) -> std::path::PathBuf {
     let p = std::env::temp_dir().join(format!("dwell-{name}-{}", uuid::Uuid::new_v4()));
