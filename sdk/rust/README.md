@@ -43,6 +43,7 @@ dwell.set_consent(false);  // or not, or changed their mind
 ```
 
 - The answer is remembered, so ask once and have a switch in your settings. `dwell.status().consent` says what counts now.
+- `set_consent` returns when the answer is on the disk. That takes a moment, and at most a second.
 - What happens before a yes is not kept for later.
 - A no deletes events and sign-in links that still wait on the device. It does not delete what the server already has.
 
@@ -54,7 +55,8 @@ dwell.set_in_use(true);   // the window is in front
 dwell.set_in_use(false);  // it is not, or there was no input for 5 minutes
 ```
 
-- `track` returns at once. An event with an empty name, a name over 100 characters, more than 8 KB of fields, or fields nested more than 20 levels is not saved, and counts as `invalid`.
+- `track` returns at once. It hands the event to the thread of the library, which writes it to the disk right after. **A program that is killed in that moment loses its last events**, and nobody counts them. `close` and dropping the last clone wait for the disk.
+- An event with an empty name, a name over 100 characters, more than 8 KB of fields, or fields nested more than 20 levels is not saved, and counts as `invalid`.
 - Never put names, email addresses or passwords in fields.
 - **Call `set_in_use`.** A library cannot see windows, and time of use is measured from it. It also keeps controls fresh. Without it a visit is only as long as the time between its events.
 - The library records `app_opened`, `app_active` (every 4 quiet minutes in use), `app_closed`, and `events_dropped` when events were lost.

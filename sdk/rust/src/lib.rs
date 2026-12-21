@@ -27,7 +27,8 @@ pub use state::Dropped;
 use core::{Core, Shared};
 use dwell_contract::Feedback;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc::channel};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc::{Receiver, channel}};
+use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 use world::{Real, World};
@@ -80,14 +81,14 @@ impl Config {
     pub fn controls(self, controls: ControlSettings) -> Self { Self { controls, ..self } }
 }
 
-/// How long the end of the app may wait for the disk.
+/// How long a call may wait for the disk.
 const LAST_SAVE: Duration = Duration::from_secs(1);
 
-/// The library, running. Clones are the same one. Nothing here fails, and only [`close`](Self::close) and [`Controls::refresh`] wait.
+/// The library, running. Clones are the same one. Nothing here fails, and only [`close`](Self::close) and [`Controls::refresh`] wait, and [`set_consent`](Self::set_consent) for the disk.
 #[derive(Clone)]
 pub struct Dwell(Arc<Inner>);
 
-struct Inner { shared: Arc<Shared>, world: Arc<dyn World>, install: Uuid, platform: Platform, version: String }
+struct Inner { shared: Arc<Shared>, world: Arc<dyn World>, install: Uuid, platform: Platform, version: String, thread: OnceLock<ThreadId> }
 
 impl Dwell {
     /// Always gives a working object. If the folder cannot be used it works from memory, and [`status`](Self::status) says so.
@@ -97,21 +98,25 @@ impl Dwell {
         let (jobs, work) = channel();
         let core = Core::new(config, world.clone(), jobs);
         let dwell = Self::of(&core, world);
-        if let Err(e) = std::thread::Builder::new().name("dwell".into()).spawn(move || run::run(core, work)) {
-            let mut status = lock(&dwell.0.shared.status);
-            (status.saved, status.problem) = (false, Some(format!("nothing is recorded: {e}")));
+        match std::thread::Builder::new().name("dwell".into()).spawn(move || run::run(core, work)) {
+            Ok(thread) => { let _ = dwell.0.thread.set(thread.thread().id()); }
+            Err(e) => {
+                let mut status = lock(&dwell.0.shared.status);
+                (status.saved, status.problem) = (false, Some(format!("nothing is recorded: {e}")));
+            }
         }
         dwell
     }
 
     fn of(core: &Core, world: Arc<dyn World>) -> Self {
-        Self(Arc::new(Inner { shared: core.shared.clone(), world, install: core.state.install, platform: core.config.platform, version: core.config.version.clone() }))
+        Self(Arc::new(Inner { shared: core.shared.clone(), world, install: core.state.install, platform: core.config.platform, version: core.config.version.clone(), thread: OnceLock::new() }))
     }
 
-    /// Remembered. Before the first `true` no event is kept or sent. `false` deletes what waits.
+    /// Remembered: it is on the disk when this returns, which takes a moment and at most a second. Before the first `true` no event is kept or sent. `false` deletes what waits.
     pub fn set_consent(&self, analytics: bool) {
-        let at = self.0.world.at();
-        self.0.tell(move |core| core.consent(at, analytics));
+        let (at, (tell, told)) = (self.0.world.at(), channel());
+        self.0.tell(move |core| { core.consent(at, analytics); core.settle(); drop(tell) });
+        self.0.wait(told, LAST_SAVE);
     }
 
     /// Something a person did. `props` are custom fields, up to 8 KB and 20 levels. Never put names, email addresses or passwords in them.
@@ -168,7 +173,12 @@ impl Inner {
         let wait = wait.min(Duration::from_secs(3600));
         let (at, until, (tell, told)) = (self.world.at(), Instant::now() + wait, channel());
         self.tell(move |core| core.close(at, until, tell));
-        let _ = told.recv_timeout(wait + LAST_SAVE);
+        self.wait(told, wait + LAST_SAVE);
+    }
+
+    /// Until the thread is done. In a listener this is that thread, which cannot wait for itself.
+    fn wait(&self, told: Receiver<()>, most: Duration) {
+        if self.thread.get() != Some(&std::thread::current().id()) { let _ = told.recv_timeout(most); }
     }
 }
 

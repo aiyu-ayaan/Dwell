@@ -5,6 +5,7 @@ use super::server::{Server, good};
 use crate::{Config, Dwell, FeedbackKind};
 use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
 fn config(url: &str, folder: &Path) -> Config { Config::new(url, "app_x", "1.0", folder) }
@@ -146,4 +147,29 @@ fn what_is_not_encrypted_never_goes_through_a_proxy() {
     assert!(ended.status.success());
     assert!(seen.join().unwrap().starts_with("CONNECT dwell.invalid:443"), "only the encrypted one, and through a tunnel");
     assert!(server.paths().contains(&"/v1/feedback".into()));
+}
+
+#[test]
+fn an_answer_about_consent_is_on_the_disk_when_the_call_returns() {
+    let folder = folder("saved");
+    let settings = crate::ControlSettings { apply: crate::Apply::AtOnce, ..Default::default() };
+    let ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let open = ready.clone();
+    let server = Server::start(move |a| if a.path == "/v1/config" { while !open.load(Relaxed) { std::thread::sleep(Duration::from_millis(2)) } super::server::answer(200, "", "{\"values\":{\"a\":1}}") } else { good(a) });
+    let dwell = Dwell::start(config(&server.url, &folder).controls(settings));
+    let saved = || serde_json::from_slice::<Value>(&std::fs::read(folder.join("dwell/state.json")).unwrap()).unwrap()["analytics"].clone();
+    let (tell, told) = std::sync::mpsc::channel();
+    let again = dwell.clone();
+    let stop = dwell.config().on_change(move |_| { let start = Instant::now(); again.set_consent(false); let _ = tell.send(start.elapsed()); });
+    for i in 0..40 {
+        let yes = i % 2 == 0;
+        dwell.track("a", props! {});
+        dwell.set_consent(yes);
+        assert_eq!(saved(), json!(yes), "{i}");
+    }
+    dwell.set_consent(true);
+    ready.store(true, Relaxed);
+    assert!(told.recv_timeout(Duration::from_secs(5)).unwrap() < Duration::from_millis(500), "a listener does not wait for its own thread");
+    until("the no of the listener", || saved() == json!(false));
+    stop();
 }

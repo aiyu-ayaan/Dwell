@@ -117,12 +117,11 @@ impl Core {
         if yes == self.state.analytics && (yes || self.queue.len() + self.state.links.len() == 0) { return }
         self.state.analytics = yes;
         self.dirty = true;
+        if !yes { self.state.links.clear(); self.state.session = None; self.save() }
         if yes {
             if self.in_use && !self.opened { self.record(at, Uuid::now_v7(), OPENED, Props::new()) }
         } else {
-            self.state.session = None;
             self.opened = false;
-            self.state.links.clear();
             self.queue.clear();
             if let Some(Busy::Batch(sent)) = &mut self.busy { sent.ids.clear() }
         }
