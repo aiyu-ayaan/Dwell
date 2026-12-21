@@ -2,7 +2,7 @@
 
 An admin app that a product company hosts itself, to run its web, desktop and Android apps after they are installed.
 
-**Status: early development.** Phase 1 has started. So far: the offline queue of the [Rust SDK](sdk/rust) and location lookup in the [server](server). Nothing can be run as a product yet.
+**Status: early development.** Phase 1 has started. The [server](server) takes in events and stores them, and the [Rust SDK](sdk/rust) has its offline queue. There are no reports and no admin app yet.
 
 ## What it will do
 
@@ -18,6 +18,7 @@ Backend in Rust. Admin app in Astro and Svelte. Libraries for Rust, TypeScript a
 ## Documents
 
 - [Plan and decisions](development/docs/README.md)
+- [Run it](deploy/README.md)
 - [Tasks](development/TODO.md)
 
 ## Licence
