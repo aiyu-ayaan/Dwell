@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 /// Dead records may take this much before the file is written again without them.
 const DEAD_BYTES: u64 = 1 << 20;
+/// Longer than any event the library saves.
+const LONGEST: usize = 1 << 16;
 
 /// Append-only file: [length u32][crc32 u32][JSON], repeated. The JSON is an event, or a number: so many of the oldest are gone.
 // shortcut: all waiting events are also in memory, read them from the file when 50 MB of memory is too much
@@ -20,6 +22,8 @@ pub struct Queue {
     live_bytes: u64,
     /// Events lost because the queue was full.
     pub dropped: u64,
+    /// The file has damaged records, and so many events are lost.
+    pub damaged: Option<u64>,
     /// Why the storage failed.
     pub problem: Option<String>,
 }
@@ -33,7 +37,7 @@ pub struct Waiting {
 
 impl Queue {
     pub fn in_memory(max_bytes: u64) -> Self {
-        Self { path: None, file: None, file_bytes: 0, max_bytes, waiting: VecDeque::new(), live_bytes: 0, dropped: 0, problem: None }
+        Self { path: None, file: None, file_bytes: 0, max_bytes, waiting: VecDeque::new(), live_bytes: 0, dropped: 0, damaged: None, problem: None }
     }
 
     pub fn open(path: &Path, max_bytes: u64) -> Result<Self> {
@@ -41,23 +45,41 @@ impl Queue {
         let mut raw = Vec::new();
         file.read_to_end(&mut raw)?;
         let mut queue = Self { path: Some(path.into()), ..Self::in_memory(max_bytes) };
-        let mut at = 0usize;
-        while let Some(head) = raw.get(at..at + 8) {
-            let len = u32::from_le_bytes(head[..4].try_into().unwrap()) as usize;
-            let crc = u32::from_le_bytes(head[4..].try_into().unwrap());
-            let Some(body) = raw.get(at + 8..at + 8 + len) else { break };
-            if crc32fast::hash(body) != crc { break }
-            let bytes = 8 + len as u64;
-            if let Ok(gone) = serde_json::from_slice::<usize>(body) { queue.forget(gone) }
-            else if let Ok(event) = serde_json::from_slice(body) { queue.add(Waiting { event, bytes, forward: None }) }
-            else { break }
-            at += 8 + len;
+        // None: a damaged event. It keeps its place, because a later record can say that the oldest events are gone, and this may be one of them.
+        let mut found: VecDeque<Option<Waiting>> = VecDeque::new();
+        let (mut at, mut lost, mut damaged) = (0, 0, false);
+        while at < raw.len() {
+            if let Some(body) = valid(&raw, at) {
+                at += 8 + body.len();
+                if let Ok(gone) = serde_json::from_slice::<usize>(body) { found.drain(..gone.min(found.len())); continue }
+                let event = serde_json::from_slice(body).ok();
+                damaged |= event.is_none();
+                found.push_back(event.map(|event| Waiting { event, bytes: 8 + body.len() as u64, forward: None }));
+                continue;
+            }
+            let next = (at + 1..raw.len()).find(|i| valid(&raw, *i).is_some());
+            // A record cut short by a crash. It was never there.
+            if next.is_none() && half_written(&raw[at..]) { break }
+            let end = next.unwrap_or(raw.len());
+            let events = events_in(&raw[at..end]);
+            found.extend((0..events).map(|_| None));
+            // Only a record about sent events was damaged. They come back, and repeats count once.
+            if events == 0 { lost += 1 }
+            (at, damaged) = (end, true);
         }
-        // A record cut short by a crash is removed, so new records do not follow garbage.
-        file.set_len(at as u64)?;
+        for w in found { match w { Some(w) => queue.add(w), None => lost += 1 } }
+        if damaged { queue.damaged = Some(lost) }
+        // New records must not follow garbage.
+        else { file.set_len(at as u64)? }
         queue.file = Some(file);
         queue.file_bytes = at as u64;
         Ok(queue)
+    }
+
+    /// Writes the file again without what was damaged. Called after the count is saved.
+    pub fn repair(&mut self) {
+        self.damaged = None;
+        self.rewrite();
     }
 
     pub fn len(&self) -> usize { self.waiting.len() }
@@ -136,6 +158,29 @@ impl Queue {
 }
 
 fn record(event: &Event) -> Vec<u8> { frame(&serde_json::to_vec(event).unwrap_or_default()) }
+
+fn length(raw: &[u8]) -> usize { u32::from_le_bytes(raw[..4].try_into().unwrap()) as usize }
+fn checksum(raw: &[u8]) -> u32 { u32::from_le_bytes(raw[4..8].try_into().unwrap()) }
+
+/// The JSON of the record that starts here, if one does.
+fn valid(raw: &[u8], at: usize) -> Option<&[u8]> {
+    let head = raw.get(at..at + 8)?;
+    // Zeros, as a power cut leaves them, would be a valid record of no length.
+    let body = raw.get(at + 8..at + 8 + Some(length(head)).filter(|n| (1..=LONGEST).contains(n))?)?;
+    (crc32fast::hash(body) == checksum(head)).then_some(body)
+}
+
+/// Whether the end of the file is the start of a record. If its text is complete, only its length is damaged.
+fn half_written(end: &[u8]) -> bool {
+    end.len() < 8 || (end.len() - 8 < length(end) && length(end) <= LONGEST && crc32fast::hash(&end[8..]) != checksum(end))
+}
+
+/// How many events a damaged stretch had. A record whose first letters are damaged is known by its length: three IDs alone are longer.
+fn events_in(raw: &[u8]) -> usize {
+    const START: &[u8] = b"{\"event_id\"";
+    let first_is_damaged = raw.len() >= 150 && !raw[8..].starts_with(START);
+    raw.windows(START.len()).filter(|w| *w == START).count() + usize::from(first_is_damaged)
+}
 
 fn frame(body: &[u8]) -> Vec<u8> {
     let mut record = Vec::with_capacity(body.len() + 8);

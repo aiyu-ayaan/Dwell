@@ -100,6 +100,12 @@ impl Core {
             Ok(queue) => self.queue = queue,
             Err(e) => self.queue.problem = Some(format!("events wait in memory only: {e}")),
         }
+        if let Some(lost) = self.queue.damaged {
+            self.state.dropped.invalid += lost;
+            // The count first. A crash in between counts twice, but loses nothing silently.
+            self.save();
+            self.queue.repair();
+        }
         // The state is not saved with each event, so the last event knows better.
         if let Some(w) = self.queue.iter().next_back().filter(|w| w.event.visitor == self.state.visitor) {
             self.state.session = Some(w.event.session);

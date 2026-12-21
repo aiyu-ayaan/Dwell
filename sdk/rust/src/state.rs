@@ -41,7 +41,7 @@ pub struct Dropped {
     pub full: u64,
     /// The server says they will never be valid.
     pub refused: u64,
-    /// `track` was called with something the server would refuse.
+    /// `track` was called with something the server would refuse, or the file on the device was damaged.
     pub invalid: u64,
 }
 

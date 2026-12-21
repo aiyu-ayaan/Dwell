@@ -113,3 +113,61 @@ fn a_storage_that_fails_does_not_lose_the_running_app() {
     drop(q);
     assert_eq!(Queue::open(&p, 2_000).unwrap().len(), left);
 }
+
+/// Five events, of which the first two were sent, with a receipt in the middle of the file.
+fn damaged_app(name: &str) -> (super::fake::App, Vec<u8>) {
+    let mut app = super::fake::App::new(name);
+    app.consent(true);
+    for i in 0..3 { app.track_with("a", crate::props! { "i" => i, "text" => "yyyyyyyy" }); }
+    app.core.queue.confirm(&ids(&app.core.queue.next_batch(2)));
+    for i in 3..5 { app.track_with("a", crate::props! { "i" => i, "text" => "yyyyyyyy" }); }
+    let raw = std::fs::read(app.folder().join("events")).unwrap();
+    (app, raw)
+}
+fn numbers(app: &super::fake::App) -> Vec<i64> {
+    app.core.queue.iter().map(|w| { assert!(w.event.name != "a" || w.event.props["text"] == "yyyyyyyy", "a changed event came back"); w.event.props.get("i").map_or(-1, |i| i.as_i64().unwrap()) }).collect()
+}
+
+#[test]
+fn one_damaged_byte_takes_no_other_event_along_and_is_counted() {
+    let (mut app, whole) = damaged_app("byte");
+    let file = app.folder().join("events");
+    for at in 0..whole.len() {
+        for bit in [1, 0x80] {
+            app = app.again(super::fake::START);
+            app.core.state.dropped = Default::default();
+            app.core.save();
+            let mut raw = whole.clone();
+            raw[at] ^= bit;
+            std::fs::write(&file, raw).unwrap();
+            app = app.again(super::fake::START);
+            app.core.settle();
+            let (left, lost) = (numbers(&app), app.status().dropped.invalid);
+            let missing = [1, 2, 3, 4].iter().filter(|i| !left.contains(i)).count() as u64;
+            assert!(missing <= 1 && lost <= 1 && lost >= missing, "byte {at}: {left:?} left, {lost} counted");
+            app = app.again(super::fake::START);
+            app.core.settle();
+            assert_eq!((numbers(&app), app.status().dropped.invalid), (left, lost), "counted once");
+        }
+    }
+}
+
+#[test]
+fn a_damaged_stretch_and_a_record_that_makes_no_sense_are_skipped() {
+    let (mut app, whole) = damaged_app("stretch");
+    let file = app.folder().join("events");
+    // As after a power cut: zeros over everything up to the last event. Then a good checksum over something else.
+    let last = whole.windows(11).rposition(|w| w == b"{\"event_id\"").unwrap() - 8;
+    let mut raw = vec![0; last];
+    raw.extend(&whole[last..]);
+    let strange = b"{\"later\":\"version\"}";
+    raw.extend((strange.len() as u32).to_le_bytes());
+    raw.extend(crc32fast::hash(strange).to_le_bytes());
+    raw.extend(strange);
+    raw.extend(&whole[last..]);
+    app.core.settle();
+    std::fs::write(&file, raw).unwrap();
+    app = app.again(super::fake::START);
+    app.core.settle();
+    assert_eq!((numbers(&app), app.status().dropped.invalid), (vec![4, 4], 2));
+}
