@@ -26,7 +26,7 @@ dc exec -T nginx nginx -s reload 2>/dev/null # it reads its file only when told
 # send <expected status>: one batch with one event. Like an app it tries again after 503, and only then
 send() {
   local now event status; now=$(date +%s%3N); event=$(uuidgen)
-  body='{"batch":"'$(uuidgen)'","sent_at":'$now',"install":"'$(uuidgen)'","platform":"web","events":[{"event_id":"'$event'","ts":'$now',"visitor":"'$(uuidgen)'","session":"'$(uuidgen)'","name":"open","version":"1"}]}'
+  body='{"batch":"'$(uuidgen)'","sent_at":'$now',"install":"'$(uuidgen)'","platform":"web","events":[{"event_id":"'$event'","ts":'$now',"visitor":"'$(uuidgen)'","session":"'$(uuidgen)'","name":"open","version":"1","props":{"pages":7}}]}'
   status=$(post)
   for _ in $(seq 20); do [ "$1 $status" = '200 503' ] || break; sleep 0.5; status=$(post); done
   [ "$status" = "$1" ] || fail "expected $1, got $status"
@@ -77,6 +77,8 @@ app() { curl -s -m 20 -H "x-app-key: $key" -H 'content-type: application/json' -
 [ "$(app config '{"install":"'$(uuidgen)'","platform":"web","version":"1"}')" = '{"values":{"pdf_export":true}}' ] || fail "the app does not get its control"
 note=$(uuidgen); for _ in 1 2; do app feedback '{"id":"'$note'","install":"'$note'","platform":"web","version":"1","kind":"idea","message":"Hello"}' | grep -q "$note" || fail "feedback"; done
 [ "$(api $url/api/feedback?app=$id2 | grep -o "$note" | wc -l)" = 1 ] || fail "feedback is not there exactly once"
+for _ in $(seq 20); do fields=$(api $url/api/apps/$id2/fields); grep -q '"pages"' <<<"$fields" && break; sleep 0.5; done
+grep -q '"pages"' <<<"$fields" || fail "the custom field is not there: $fields"; echo "ok: a custom field appears by itself"
 [ "$(curl -s -o /dev/null -w '%{http_code}' $url/v1/unknown)" = 404 ] || fail "an app is sent to the admin app"; echo "ok: the app gets its control, and feedback arrives once"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H 'origin: https://evil.example' -X POST $url/api/apps)" = 403 ] || fail "another website can use the cookie"
 echo "ok: other websites are refused"
