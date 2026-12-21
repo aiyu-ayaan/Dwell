@@ -8,8 +8,13 @@ export type App = { id: number; name: string; time_zone: string; platforms: Plat
 export type Access = { role: Role | null; apps: Record<string, Role> };
 export type Member = Access & { id: number; name: string; email: string; must_change_password: boolean };
 export type Me = { member: Member; has_password: boolean; providers: number[] };
-export type Rule = { platforms: Platform[]; from: string | null; below: string | null; countries: string[]; percent: number; value: unknown };
-export type Setting = { name: string; about: string; unit: string; value: unknown; rules: Rule[]; off: boolean };
+export type System = 'windows' | 'macos' | 'linux' | 'android' | 'ios' | 'chromeos';
+/** Something the app says when it asks, for example plan is "pro". One of the values is enough. */
+export type AppDetail = { name: string; how: 'is' | 'contains' | 'from' | 'below'; values: string[] };
+/** `built_in`: no value is sent, and the app uses its own. Times are UTC. */
+export type Rule = { platforms: Platform[]; from: string | null; below: string | null; countries: string[]; languages: string[]; systems: System[]; system_from: string | null; system_below: string | null; starts: string | null; ends: string | null; details: AppDetail[]; percent: number; value: unknown; built_in: boolean };
+/** Controls with the same `share_group` give their shares to the same people. */
+export type Setting = { name: string; about: string; unit: string; value: unknown; rules: Rule[]; off: boolean; share_group: string; built_in: boolean };
 export type Kind = 'switch' | 'number' | 'text' | 'json';
 export type Control = Setting & { app: number; key: string; kind: Kind; version: number };
 export type Feedback = { app: number; id: string; kind: 'problem' | 'idea' | 'rating' | 'other'; score: number | null; message: string; platform: Platform; version: string; country: string; at: string };
@@ -42,7 +47,7 @@ export type Person = {
   first: number; last: number; from: string; to: string; days: { day: string; platform: Platform; minutes: number }[];
   events: { id: string; name: string; at: number; day: string; platform: Platform; version: string; props: string }[];
   devices: { install: string; platform: Platform; version: string; country: string; region: string; city: string; first: number; last: number }[];
-  fields: { key: string; name: string; unit: string }[]; controls: { key: string; name: string; value: unknown }[]; feedback: { id: string; kind: string; score: number | null; message: string; platform: Platform; version: string; at: string }[]; consent: { purpose: string; agreed: boolean; at: string }[];
+  fields: { key: string; name: string; unit: string }[]; controls: { key: string; name: string; value: unknown; built_in: boolean }[]; feedback: { id: string; kind: string; score: number | null; message: string; platform: Platform; version: string; at: string }[]; consent: { purpose: string; agreed: boolean; at: string }[];
 };
 
 /** Its message is written for the person and can be shown as it is. */

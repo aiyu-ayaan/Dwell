@@ -1,17 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { change, country, dayName, decimal, duration, keyFor, nameField, newest, number, outOf, percent, rulesFor, say, sayChange, sayEvent, sayField, sayRule, when } from './words.ts';
+import { change, country, dayName, decimal, duration, idle, keyFor, nameField, newest, number, outOf, percent, rulesFor, say, sayChange, sayEvent, sayField, sayGets, sayRule, uncounted, when } from './words.ts';
+import type { Rule } from './api.ts';
 import { csv } from './csv.ts';
 import { moves, sets } from './paths.ts';
 
+const all: Rule = { platforms: [], from: null, below: null, countries: [], languages: [], systems: [], system_from: null, system_below: null, starts: null, ends: null, details: [], percent: 100, value: true, built_in: false };
 test('a rule in words', () => {
-  const all = { platforms: [], from: null, below: null, countries: [], percent: 100, value: true };
   assert.equal(sayRule(all), 'Everyone');
   assert.equal(sayRule({ ...all, platforms: ['web', 'android'], percent: 50 }), 'Web or Android, 50% of people');
   assert.equal(sayRule({ ...all, platforms: ['web'], from: '2.4', below: '3', countries: ['DE'] }), 'Web, versions from 2.4 to before 3, Germany');
+  assert.equal(sayRule({ ...all, languages: ['de', 'pt-BR'], systems: ['windows'], system_from: '10' }), 'German or Brazilian Portuguese, Windows version 10 or newer');
+  assert.equal(sayRule({ ...all, details: [{ name: 'plan', how: 'is', values: ['pro', 'team'] }, { name: 'seats', how: 'from', values: ['5'] }], percent: 0.5 }), 'plan is pro or team, seats is at least 5, 0.5% of people');
+  assert.equal(sayGets({ value: 5, built_in: true }, 'MB'), 'The value built into the app');
+});
+test('lines without an effect', () => {
+  const now = Date.parse('2027-01-02T00:00:00Z'), rules: Rule[] = [{ ...all, starts: '2027-01-03T00:00:00Z' }, { ...all, ends: '2027-01-02T00:00:00Z' }, { ...all, percent: 0 }, { ...all, platforms: ['web'] }, all, { ...all, platforms: ['web'] }];
+  assert.deepEqual(rules.map((_, i) => idle(rules, i, now).split(' ').slice(0, 4).join(' ')), ['This line has not', 'This line has ended.', 'Nobody gets this, because', '', '', 'Never used: a line']);
+  assert.deepEqual([all, { ...all, countries: ['DE'] }, { ...all, languages: ['de'] }].map(uncounted), [false, false, true]);
 });
 test('copying rules to an app with other devices', () => {
-  const rule = { platforms: [], from: null, below: null, countries: [], percent: 100, value: true }, on = (...platforms: ('web' | 'desktop' | 'android')[]) => ({ ...rule, platforms });
+  const rule = all, on = (...platforms: ('web' | 'desktop' | 'android')[]) => ({ ...rule, platforms });
   assert.deepEqual(rulesFor([rule, on('web'), on('web', 'android')], ['android']), [rule, on('android')]);
 });
 test('names for developers fit the server', () => {

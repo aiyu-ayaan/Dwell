@@ -1,8 +1,11 @@
-import type { Field, Kind, Platform, Role, Rule } from './api.ts';
+import type { AppDetail, Field, Kind, Platform, Role, Rule, System } from './api.ts';
 
 export const PLATFORM: Record<Platform, string> = { web: 'Web', desktop: 'Desktop', android: 'Android' };
 export const ROLE: Record<Role, string> = { viewer: 'Can look', editor: 'Can change', owner: 'Owner' };
 export const KIND: Record<Kind, string> = { switch: 'On or off', number: 'Number', text: 'Text', json: 'Code, for developers' };
+
+export const SYSTEM: Record<System, string> = { windows: 'Windows', macos: 'macOS', linux: 'Linux', android: 'Android', ios: 'iOS', chromeos: 'ChromeOS' };
+export const HOW: Record<AppDetail['how'], string> = { is: 'be', contains: 'contain', from: 'be at least', below: 'be less than' };
 
 export const PLATFORMS = Object.keys(PLATFORM) as Platform[];
 
@@ -11,7 +14,7 @@ const DECIMAL_FORMAT = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
 const VERSION_COLLATOR = new Intl.Collator('en', { numeric: true });
 const WHEN_FORMAT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const DAY_FORMAT = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
-const REGION_NAMES = new Intl.DisplayNames('en', { type: 'region' });
+const REGION_NAMES = new Intl.DisplayNames('en', { type: 'region' }), LANGUAGE_NAMES = new Intl.DisplayNames('en', { type: 'language' });
 
 export const number = (n: number) => INT_FORMAT.format(Math.round(n) || 0);
 export const percent = (part: number, all: number) => { const p = all ? part / all * 100 : 0; return p > 0 && p < 1 ? 'under 1%' : `${Math.round(p)}%`; };
@@ -34,6 +37,10 @@ export function country(code: string): string {
   try { return REGION_NAMES.of(code) ?? code; } catch { return code; }
 }
 
+export function language(code: string): string {
+  try { return LANGUAGE_NAMES.of(code) ?? code; } catch { return code; }
+}
+
 /** Percent more or less than before. Without anybody before there is nothing to compare with. */
 export const change = (now: number, before: number) => before ? Math.round((now - before) / before * 100) : null;
 
@@ -49,15 +56,37 @@ export const nameField = (f: { key: string; name: string }) => f.name || sayEven
 /** A value of a custom field. A control is on or off, but a detail is yes or no. */
 export const sayField = (value: unknown, unit = ''): string => typeof value === 'boolean' ? value ? 'Yes' : 'No' : typeof value === 'number' ? `${decimal(value)}${unit && ` ${unit}`}` : say(value);
 
+/** What somebody gets from a control or one of its lines. */
+export const sayGets = (x: { value: unknown; built_in: boolean }, unit = '') => x.built_in ? 'The value built into the app' : say(x.value, unit);
+
+const between = (name: string, from: string | null, below: string | null) => from && below ? `${name}s from ${from} to before ${below}` : from ? `${name} ${from} or newer` : below ? `${name}s before ${below}` : '';
+const sayDetail = (d: AppDetail) => `${d.name || '…'} ${{ is: 'is', contains: 'contains', from: 'is at least', below: 'is less than' }[d.how]} ${d.values.join(' or ') || '…'}`;
+
 /** One line of a control in words, for example "Web or Android, version 2.4.0 or newer, 50% of people". */
 export function sayRule(r: Rule): string {
   return [
     r.platforms.map(p => PLATFORM[p]).join(' or '),
-    r.from && r.below ? `versions from ${r.from} to before ${r.below}` : r.from ? `version ${r.from} or newer` : r.below ? `versions before ${r.below}` : '',
+    between('version', r.from, r.below),
     r.countries.map(country).join(' or '),
+    r.languages.map(language).join(' or '),
+    between(`${SYSTEM[r.systems[0]]} version`, r.system_from, r.system_below) || r.systems.map(s => SYSTEM[s]).join(' or '),
+    ...r.details.map(sayDetail),
+    r.starts && `from ${when(r.starts)}`,
+    r.ends && `until ${when(r.ends)}`,
     r.percent < 100 ? `${r.percent}% of people` : '',
   ].filter(Boolean).join(', ') || 'Everyone';
 }
+
+/** Why a line has no effect right now, or nothing. A line after one for everyone is never reached. */
+export function idle(rules: Rule[], i: number, now = Date.now()): string {
+  const r = rules[i];
+  if (rules.slice(0, i).some(x => sayRule(x) === 'Everyone')) return 'Never used: a line above already fits everyone.';
+  if (r.ends && Date.parse(r.ends) <= now) return 'This line has ended.';
+  if (r.starts && Date.parse(r.starts) > now) return 'This line has not started yet.';
+  return r.percent === 0 ? 'Nobody gets this, because the share is 0%.' : '';
+}
+/** Events do not tell these about a device, so the numbers of people leave such lines out. */
+export const uncounted = (r: Rule) => !!(r.languages.length || r.systems.length || r.details.length);
 
 /** The lines for these devices only. A line for others is left out, and one for some of them gets shorter. */
 export const rulesFor = (rules: Rule[], platforms: Platform[]): Rule[] => rules.map(r => ({ ...r, platforms: r.platforms.filter(p => platforms.includes(p)), all: !r.platforms.length }))
@@ -68,7 +97,7 @@ export const keyFor = (name: string) => name.toLowerCase().normalize('NFD').repl
 
 const CHANGES: Record<string, string> = {
   'app.create': 'Added an app', 'app.change': 'Changed the settings of an app', 'app.remove': 'Deleted an app', 'person.view': 'Looked at a person', 'person.export': 'Downloaded the data of a person', 'person.remove': 'Deleted a person', 'key.create': 'Made a new key', 'key.revoke': 'Switched off a key', 'sign-in-key.create': 'Made a key to recognise people who sign in', 'sign-in-key.remove': 'Stopped recognising people who sign in',
-  'control.create': 'Made a control', 'control.change': 'Changed a control', 'control.remove': 'Deleted a control', 'feedback.remove': 'Deleted feedback', 'field.change': 'Described a custom field', 'field.remove': 'Removed the description of a custom field',
+  'control.create': 'Made a control', 'control.change': 'Changed a control', 'control.remove': 'Deleted a control', 'control.restore': 'Brought back a control', 'feedback.remove': 'Deleted feedback', 'field.change': 'Described a custom field', 'field.remove': 'Removed the description of a custom field',
   'member.join': 'Joined the team', 'member.create': 'Added a person', 'member.change': 'Changed what a person may do', 'member.remove': 'Removed a person', 'member.new-link': 'Made a new sign-in link', 'member.return': 'Came back with a new link',
   'invite.create': 'Invited a person', 'invite.cancel': 'Cancelled an invite', 'password.change': 'Changed their password',
   'provider.add': 'Added a login service', 'provider.secret': 'Replaced the secret of a login service', 'provider.remove': 'Removed a login service', 'identity.connect': 'Connected a login service', 'identity.disconnect': 'Disconnected a login service',
