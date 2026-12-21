@@ -6,7 +6,7 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 
 ## Now
 
-- **Doing:** phase 1. Events go through nginx, intake, Valkey and writer into ClickHouse ([how to run](../deploy/README.md)). The admin service has sign-in, login services and roles ([12](docs/12-team-access.md)), without screens. The Rust SDK offline queue is in, but it does not send yet.
+- **Doing:** phase 1. Events go through nginx, intake, Valkey and writer into ClickHouse ([how to run](../deploy/README.md)). The admin service has sign-in, login services and roles ([12](docs/12-team-access.md)), with screens for everything that has data ([13](docs/13-design-system.md)). Custom fields and the controls (remote config) work from app to screen. The Rust SDK offline queue is in, but it does not send yet.
 - **Waiting for the owner:** approval of the [mockups](mockups) and chart colours.
 - **Next:** sending from the Rust SDK, then signed `identify` and consent (new service that writes to PostgreSQL), then reports.
 - **Blocked:** comparing the admin screens waits for "Plan deck".
@@ -15,6 +15,7 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 
 - [x] **Licence.** AGPL-3.0-only for the server and admin app, MIT for the libraries
 - [ ] **"Plan deck".** You named it as the model for the admin app. It was not found. A link or screenshot is needed to compare the screens.
+- [ ] **Hosted version (SaaS).** You asked on 2026-12-21 to think of it. The plan says self-hosted only, without payments. A hosted version needs separate companies in one Dwell, plans and limits, billing, and a data agreement. Proposed: finish the self-hosted product first, and keep one installation for each customer until then.
 - [ ] **First app to connect.** Proposed: one of your own desktop apps, for example Unpack (Rust and Tauri).
 - [ ] **Domain.** `dwellkit.dev` showed no registration on 2026-12-21.
 - [x] **Name.** Dwell
@@ -88,7 +89,7 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [x] PostgreSQL, Valkey queue, ClickHouse writer, nginx, Docker Compose files
 - [x] Team: sign-in, invites, login services, roles, audit log (server)
 - [ ] Try a real client at Google, Microsoft, Slack and GitHub. So far they were tested against a copy
-- [ ] Screens for sign-in, invite, team and login services
+- [x] Screens for sign-in, invite, team and login services
 - [ ] Second factor for passwords
 - [ ] Publish the server image, which `docker-compose.yml` needs
 - [ ] Fill `install`, `visitor` and `consent`; refuse late events of deleted people
@@ -101,6 +102,9 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [ ] Clock correction and events up to 90 days late (done in the server; a clock that changes while events wait needs the SDK's second clock)
 - [ ] Outage tests from [07](docs/07-client-libraries.md)
 - [ ] Active users, usage time, retention, versions, in total and per platform
+- [x] Custom fields: found in events, named by the team, values and numbers counted by hand in a test
+- [x] Menu changes the page in place, without loading everything again
+- [ ] Filter all reports by the value of a custom field
 - [ ] Shared event list with warnings
 - [ ] User export and delete in the API
 - [ ] Admin app: sign-in, Overview, Analytics, with the two UI skills
@@ -115,8 +119,9 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 
 - [ ] Typed values, rules and percentage rollout, with values and versions per platform
 - [ ] Saved and built-in values in both SDKs
-- [ ] History, undo and audit log
-- [ ] Config screen
+- [x] History, undo and audit log
+- [x] Config screen, with ready-made starts and the code for the developer
+- [ ] Lines for a language, a system version and the value of a custom field (the app has to send them)
 
 **Done when:** a feature in a real app is switched off remotely, and the app still starts without the network.
 
