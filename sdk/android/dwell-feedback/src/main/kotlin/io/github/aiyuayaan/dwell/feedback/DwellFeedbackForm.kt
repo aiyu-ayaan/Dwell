@@ -1,0 +1,208 @@
+package io.github.aiyuayaan.dwell.feedback
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import io.github.aiyuayaan.dwell.FeedbackKind
+
+/** The letters that are left show from here on. */
+private const val NEARLY_FULL = 500
+
+/**
+ * The form without a dialog around it and without a memory, for a sheet or a screen of your own. Keep the draft with [rememberFeedbackDraft].
+ *
+ * ```
+ * var draft by rememberFeedbackDraft()
+ * DwellFeedbackForm(draft, { draft = it }, onSend = { draft = draft.send() }, onClose = { … })
+ * ```
+ *
+ * @param header in place of the title
+ * @param footer below the fields
+ * @param score in place of the row of five numbers. It is told the number and says which one was chosen
+ */
+@Composable
+public fun DwellFeedbackForm(
+    draft: FeedbackDraft,
+    onDraftChange: (FeedbackDraft) -> Unit,
+    onSend: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    options: FeedbackOptions = FeedbackOptions(),
+    texts: FeedbackTexts = FeedbackTexts.defaults(),
+    header: @Composable () -> Unit = { FeedbackHeader(texts) },
+    footer: @Composable () -> Unit = {},
+    score: @Composable (value: Int?, onChange: (Int?) -> Unit) -> Unit = { value, onChange -> FeedbackScore(value, onChange, texts) },
+) {
+    Column(modifier) {
+        if (draft.sent) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
+                Text(texts.thanks, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                Text(texts.onItsWay, style = MaterialTheme.typography.bodyLarge)
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.End) { Action(texts.close, onClose, main = true) }
+            return@Column
+        }
+        val kind = draft.kind(options)
+        val missing = if (draft.tried) draft.missing(options) else null
+        val message = remember { FocusRequester() }
+        var tries by remember { mutableIntStateOf(0) }
+        LaunchedEffect(tries) { if (tries > 0 && missing != null && missing != Missing.SCORE) message.requestFocus() }
+
+        // Only this part scrolls, so the keyboard and a large font never push the buttons away.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(20.dp)) {
+            header()
+            if (options.kinds.size > 1) Kinds(options.kinds, kind, texts) { onDraftChange(draft.copy(kind = it, tried = false, failed = false)) }
+            if (options.hasScore(kind)) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (kind == FeedbackKind.RATING) texts.score else texts.scoreOptional, style = MaterialTheme.typography.titleSmall)
+                // One that is not needed can be taken back.
+                score(draft.score) { onDraftChange(draft.copy(score = it.takeIf { kind == FeedbackKind.RATING || it != draft.score }, failed = false)) }
+                if (missing == Missing.SCORE) Problem(texts.needScore)
+            }
+            if (options.hasMessage(kind)) Message(draft, kind, missing, texts, Modifier.focusRequester(message)) {
+                onDraftChange(draft.copy(message = it.replace("\u0000", ""), failed = false))
+            }
+            footer()
+            if (draft.failed) Problem(texts.failed)
+        }
+        FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(8.dp, Alignment.End)) {
+            Action(texts.close, onClose, main = false)
+            Action(texts.send, { onSend(); tries++ }, main = true)
+        }
+    }
+}
+
+/** The title, for an own header around it. */
+@Composable
+public fun FeedbackHeader(texts: FeedbackTexts = FeedbackTexts.defaults()) {
+    Text(texts.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+}
+
+/** Five numbers in a row, with words for both ends. */
+@Composable
+public fun FeedbackScore(value: Int?, onChange: (Int?) -> Unit, texts: FeedbackTexts = FeedbackTexts.defaults()) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(4.dp)) {
+            for (number in 1..5) {
+                val chosen = number == value
+                val name = texts.scoreOf.format(number)
+                Surface(
+                    selected = chosen,
+                    onClick = { onChange(number) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton; contentDescription = name },
+                    shape = MaterialTheme.shapes.small,
+                    color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                ) { Box(contentAlignment = Alignment.Center) { Text("$number", style = MaterialTheme.typography.titleMedium) } }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
+            End(texts.scoreLow, TextAlign.Start)
+            End(texts.scoreHigh, TextAlign.End)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.End(text: String, side: TextAlign) =
+    Text(text, Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant, textAlign = side, style = MaterialTheme.typography.bodySmall)
+
+@Composable
+private fun Kinds(kinds: List<FeedbackKind>, chosen: FeedbackKind, texts: FeedbackTexts, onChoose: (FeedbackKind) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(texts.kinds, style = MaterialTheme.typography.titleSmall)
+        FlowRow(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(8.dp)) {
+            for (kind in kinds) FilterChip(
+                selected = kind == chosen,
+                onClick = { onChoose(kind) },
+                label = { Text(texts.name(kind)) },
+                // Only one can be chosen, so a screen reader must not call it a box to tick.
+                modifier = Modifier.semantics { role = Role.RadioButton },
+                leadingIcon = if (kind == chosen) { { Icon(painterResource(R.drawable.dwell_check), null, Modifier.size(18.dp)) } } else null,
+                shape = MaterialTheme.shapes.small,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Message(draft: FeedbackDraft, kind: FeedbackKind, missing: Missing?, texts: FeedbackTexts, modifier: Modifier, onChange: (String) -> Unit) {
+    val left = draft.lettersLeft
+    val problem = when {
+        left < 0 -> texts.tooLong.format(-left)
+        missing == Missing.MESSAGE && draft.message.isBlank() -> texts.needMessage
+        else -> null
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(texts.ask(kind), style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(
+            value = draft.message,
+            onValueChange = onChange,
+            modifier = modifier.fillMaxWidth().semantics { contentDescription = texts.ask(kind); if (problem != null) error(problem) },
+            supportingText = {
+                Column(Modifier.semantics { if (problem != null) liveRegion = LiveRegionMode.Polite }) {
+                    if (problem != null) Text(problem)
+                    Text(texts.personal, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (left in 0..NEARLY_FULL) Text(texts.lettersLeft.format(left), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            isError = problem != null,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            minLines = 3,
+            maxLines = 8,
+            shape = MaterialTheme.shapes.small,
+        )
+    }
+}
+
+@Composable
+private fun Problem(text: String) =
+    Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+
+@Composable
+private fun Action(text: String, onClick: () -> Unit, main: Boolean) {
+    val modifier = Modifier.heightIn(min = 48.dp)
+    if (main) Button(onClick, modifier, shape = MaterialTheme.shapes.small) { Text(text) }
+    else TextButton(onClick, modifier, shape = MaterialTheme.shapes.small) { Text(text) }
+}

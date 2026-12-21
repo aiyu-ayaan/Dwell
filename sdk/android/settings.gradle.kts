@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "dwell-android"
-include(":dwell")
+include(":dwell", ":dwell-feedback")
