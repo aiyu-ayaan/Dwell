@@ -7,7 +7,7 @@ mod queue;
 mod state;
 mod world;
 
-pub use dwell_contract::Platform;
+pub use dwell_contract::{FeedbackKind, Platform};
 pub use serde_json::Value;
 pub use state::Dropped;
 use std::path::PathBuf;
@@ -55,16 +55,20 @@ impl Config {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct Status {
+    /// Whether the person agreed. Before that nothing is recorded.
+    pub consent: bool,
     /// Events that are not sent yet.
     pub waiting: usize,
+    /// Sign-in links and feedback that are not sent yet.
+    pub messages: usize,
     /// Lost events since the last report about them.
     pub dropped: Dropped,
     /// When a request last succeeded, in milliseconds since 1970.
     pub last_sent: Option<i64>,
     /// The last thing that went wrong, until it works again.
     pub problem: Option<String>,
-    /// The storage cannot be used, so waiting events are lost when the app ends.
-    pub in_memory: bool,
+    /// False when the storage cannot be used, so what waits is lost when the app ends.
+    pub saved: bool,
 }
 
 /// A panic in a listener must not end the library.

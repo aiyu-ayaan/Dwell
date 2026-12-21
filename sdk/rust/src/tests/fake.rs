@@ -4,6 +4,7 @@ use crate::core::{Core, Next};
 use crate::world::{Answer, At, Real, Request, World};
 use crate::{Config, Status};
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
+use dwell_contract::{Feedback, FeedbackKind};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -57,6 +58,13 @@ impl App {
 
     pub fn identify(&mut self, sub: &str) { self.core.identify(token(sub)); self.core.settle() }
     pub fn reset(&mut self) { self.core.new_visitor(); self.core.settle() }
+
+    pub fn feedback(&mut self, kind: FeedbackKind, score: Option<i16>, message: &str) -> bool {
+        let f = Feedback { id: uuid::Uuid::now_v7(), install: self.core.state.install, platform: self.core.config.platform, version: self.core.config.version.clone(), kind, score, message: message.into() };
+        let good = crate::check::feedback(&f);
+        if good { self.core.feedback(f); self.core.settle() }
+        good
+    }
 
     /// The next request, if one may go now: its path and body.
     pub fn asks(&mut self) -> Option<(String, Value)> {

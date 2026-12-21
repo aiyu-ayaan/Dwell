@@ -1,5 +1,6 @@
 use super::fake::{App, START, receipt, says};
 use crate::props;
+use dwell_contract::FeedbackKind;
 use serde_json::json;
 
 #[test]
@@ -118,6 +119,22 @@ fn a_too_large_batch_is_halved_until_it_fits() {
     }
     assert_eq!(sizes, [500, 250, 125, 250, 125, 250, 125, 225, 112, 113]);
     assert_eq!(app.status().waiting, 0);
+}
+
+#[test]
+fn feedback_survives_a_restart_and_goes_before_events_with_the_same_id() {
+    let mut app = App::new("first");
+    app.consent(true);
+    app.track("a");
+    app.core.flush();
+    app.feedback(FeedbackKind::Rating, Some(5), "");
+    let (path, first) = app.asks().unwrap();
+    assert_eq!((path.as_str(), &first["score"], &first["version"]), ("/v1/feedback", &json!(5), &json!("1.0")));
+    let mut app = app.again(START + 1000);
+    let (_, second) = app.asks().unwrap();
+    assert_eq!(first, second);
+    app.gets(says(200, json!({ "id": second["id"] })));
+    assert_eq!(app.asks().unwrap().0, "/v1/batch");
 }
 
 #[test]

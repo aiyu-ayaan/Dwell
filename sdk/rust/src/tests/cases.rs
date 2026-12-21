@@ -5,7 +5,8 @@ use super::server::{Asked, Server, answer};
 use crate::core::Next;
 use crate::world::World;
 use crate::{Config, Props};
-use serde_json::Value;
+use dwell_contract::FeedbackKind;
+use serde_json::{Value, json};
 
 fn cases(group: &str) -> Vec<Value> {
     let all: Value = serde_json::from_str(include_str!("../../../../contract/cases.json")).unwrap();
@@ -98,6 +99,33 @@ fn answers_to_a_sign_in() {
             }
             _ => { check_wait(&mut app, &case, one); assert_eq!(app.core.state.links.len(), 1, "{case}") }
         }
+    }
+}
+
+#[test]
+fn answers_to_feedback() {
+    for case in cases("feedback_answers") {
+        let (mut app, _server) = app(&case);
+        app.consent(false); // not needed for feedback
+        app.feedback(FeedbackKind::Idea, None, "Dark mode");
+        one(&mut app);
+        let left = app.status().messages;
+        match case["do"].as_str().unwrap() {
+            "delete" => assert_eq!((left, app.status().problem), (0, None), "{case}"),
+            "drop" => assert!(left == 0 && app.status().problem.is_some() && app.asks().is_none(), "{case}"),
+            _ => { check_wait(&mut app, &case, one); assert_eq!(left, 1, "{case}") }
+        }
+    }
+}
+
+#[test]
+fn feedback_that_is_kept() {
+    let mut app = App::new("feedback");
+    for case in cases("feedback") {
+        let kind = serde_json::from_value(case["kind"].clone()).unwrap();
+        let before = app.status().messages;
+        let good = app.feedback(kind, case["score"].as_i64().map(|s| s as i16), &text(&case, "message"));
+        assert_eq!((json!(good), app.status().messages - before), (case["good"].clone(), usize::from(good)), "{case}");
     }
 }
 

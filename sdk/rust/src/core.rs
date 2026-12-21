@@ -4,7 +4,7 @@ use crate::queue::Queue;
 use crate::state::{Disk, Dropped, State};
 use crate::world::{self, Answer, At, Request, World};
 use crate::{Config, DROPPED, Props, Status, props};
-use dwell_contract::{Batch, Event, Identify};
+use dwell_contract::{Batch, Event, Feedback, Identify};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -55,7 +55,7 @@ pub struct Core {
 pub struct Shared { pub status: Mutex<Status> }
 
 /// The one request that is on its way.
-enum Busy { Link(Uuid, String), Batch(Uuid, HashSet<Uuid>) }
+enum Busy { Link(Uuid, String), Feedback(Uuid), Batch(Uuid, HashSet<Uuid>) }
 
 pub enum Next {
     Send(Request),
@@ -118,6 +118,12 @@ impl Core {
         if in_use { self.pace.hurry() } else { self.go = true }
     }
 
+    /// Needs no consent: the person sends it on purpose, and it has no visitor.
+    pub fn feedback(&mut self, f: Feedback) {
+        self.state.feedback.push(f);
+        self.dirty = true;
+    }
+
     /// Sends now, unless the server asked to wait.
     pub fn flush(&mut self) {
         self.go = true;
@@ -168,6 +174,11 @@ impl Core {
             self.busy = Some(Busy::Link(l.visitor, l.token.clone()));
             return next;
         }
+        if let Some(f) = self.state.feedback.first() {
+            let next = self.request("/v1/feedback", f);
+            self.busy = Some(Busy::Feedback(f.id));
+            return next;
+        }
         let Some(first) = self.queue.iter().next().filter(|_| self.state.analytics) else { self.go = false; return Next::Wait(wake) };
         let due = first.forward.map_or(now, |f| f + SEND_AFTER);
         if !self.go && self.queue.len() < SEND_COUNT && now < due { return wake_at(due) }
@@ -201,6 +212,15 @@ impl Core {
         match self.busy.take() {
             None => {}
             Some(Busy::Link(visitor, token)) => self.link_answered(at, &a, visitor, &token),
+            Some(Busy::Feedback(id)) => match answer::feedback(&a, id) {
+                Do::Done(()) => { self.state.feedback.retain(|f| f.id != id); self.arrived(at) }
+                Do::Drop => {
+                    self.state.feedback.retain(|f| f.id != id);
+                    self.dirty = true;
+                    self.problem = Some("feedback was refused and will not be sent again".into());
+                }
+                other => self.hold(at, &other, &a),
+            },
             Some(Busy::Batch(id, sent)) => match answer::batch(&a, id) {
                 Do::Done(receipt) => {
                     // Found among those still here: an event that a full queue dropped meanwhile is counted already.
@@ -252,7 +272,7 @@ impl Core {
         if self.dirty { self.save() }
         let long = (!crate::check::version(&self.config.version)).then(|| "every event is refused: the version is longer than 50 characters".into());
         let problem = self.disk.problem.clone().or(self.queue.problem.clone()).or(self.url.clone().err()).or(long).or(self.problem.clone()).or(self.sign_in_problem.clone());
-        let status = Status { waiting: self.queue.len(), dropped: self.state.dropped, last_sent: self.state.last_sent, problem, in_memory: !self.queue.on_disk() || self.disk.problem.is_some() };
+        let status = Status { consent: self.state.analytics, waiting: self.queue.len(), messages: self.state.links.len() + self.state.feedback.len(), dropped: self.state.dropped, last_sent: self.state.last_sent, problem, saved: self.queue.on_disk() && self.disk.problem.is_none() };
         *crate::lock(&self.shared.status) = status;
     }
 }
