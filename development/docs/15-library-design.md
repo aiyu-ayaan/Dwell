@@ -59,7 +59,10 @@ Reports count time between events that are at most 5 minutes apart. Without a si
 - Largest size: web 5 MB, desktop 50 MB, Android 10 MB. If it is full, the oldest events go and are counted as `full`.
 - Links and feedback wait in a list of their own. They are never removed to make room, and are sent first.
 - Dropped counts are saved, so they survive a restart. They return to zero when `events_dropped` is recorded. An `events_dropped` that is itself lost is not counted.
-- An event that the server would refuse (`events` in the cases) is not saved, and counts as `invalid`.
+- An event that the server would refuse (`events` in the cases) is not saved, and counts as `invalid`. So does one whose properties are nested more than 20 levels: the server refuses the whole batch with it, for ever.
+- A damaged record is skipped and counted. It never takes the ones behind it along.
+- `set_consent(false)` is on the disk when it returns, and a refusal in a second process wins too.
+- **Rust:** `track` gives the event to the thread that writes and does not wait for the disk. A program that is killed in the same moment can lose its last events.
 - **Age.** The library does not delete by age. The server refuses events over 90 days and the library counts them. A device clock that is wrong for one hour could otherwise delete everything.
 - The first problem with storage must not lose the running app: the library goes on in memory.
 
@@ -68,7 +71,7 @@ Reports count time between events that are at most 5 minutes apart. Without a si
 - When: 20 events wait, or 30 seconds after the first, or the app leaves the front, or `flush`.
 - A batch holds at most 500 events and 900 KB. After a receipt the next batch follows at once, until nothing waits.
 - One request at a time, 30 seconds each at most. No redirects are followed.
-- `url` must be `https`, or `http` to the own computer (`localhost`, `127.0.0.1`, `10.0.2.2` for the Android emulator). Otherwise nothing is sent and `status` says why.
+- `url` must be `https`, or `http` to the own computer (`localhost`, `127.0.0.1`, `10.0.2.2` for the Android emulator). Otherwise nothing is sent and `status` says why. Requests with `http` use no proxy, so that nothing leaves the computer unencrypted.
 - An answer is read up to 1 MB.
 
 | `do` in the cases | Meaning |
