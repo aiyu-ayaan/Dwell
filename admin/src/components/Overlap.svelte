@@ -12,6 +12,10 @@
 </script>
 
 <ul class="bars mix">{#each rows.slice(0, 12) as r (r.path.join())}
-  <li style:--k={list.length}><i style:width="{r.people / rows[0].people * 100}%"></i>
+  <li style:--k={list.length}><i style:width="{Math.min(100, Math.max(0, r.people / Math.max(1, rows[0]?.people ?? 1) * 100))}%"></i>
     <span class="cells" aria-hidden="true">{#each list as k (k.id)}<span>{#if !r.path.includes(k.id)}<em></em>{:else if k.platform}<Icon name={k.platform} />{:else}<Mark app={k.app!} tiny />{/if}</span>{/each}</span>
-    <span>{said(r.path)}</span><b>{number(r.people)}</b><span class="soft">{percent(r.people, total)}</span></li>{/each}</ul>
+    <span>{said(r.path)}</span><b class="num">{number(r.people)}</b><span class="soft num">{percent(r.people, total)}</span></li>{/each}</ul>
+
+<style>
+  .num { font-variant-numeric: tabular-nums; }
+</style>

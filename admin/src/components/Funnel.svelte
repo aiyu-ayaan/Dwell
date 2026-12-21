@@ -15,8 +15,8 @@
 </script>
 
 <section class="card"><header><p class="soft small">Choose what people should do one after the other. You see how many get through all of it.</p></header>
-  <ol class="steps-row">{#each steps as _, i (i)}<li><label class="sr" for="step-{app.id}-{i}">Step {i + 1}</label><select id="step-{app.id}-{i}" bind:value={steps[i]}>{#each names as n (n)}<option value={n}>{sayEvent(n)}</option>{/each}</select>{#if steps.length > 2}<button class="link" aria-label="Remove step {i + 1}" onclick={() => steps.splice(i, 1)}><Icon name="close" /></button>{/if}</li>{/each}
-    {#if steps.length < 5}<li class="plain"><button class="button" onclick={() => steps.push(names.find(n => !steps.includes(n)) ?? names[0])}><Icon name="plus" />Add a step</button></li>{/if}</ol>
+  <ol class="steps-row">{#each steps as _, i (i)}<li><label class="sr" for="step-{app.id}-{i}">Step {i + 1}</label><select id="step-{app.id}-{i}" bind:value={steps[i]}>{#each names as n (n)}<option value={n}>{sayEvent(n)}</option>{/each}</select>{#if steps.length > 2}<button type="button" class="link" aria-label="Remove step {i + 1}" onclick={() => steps.splice(i, 1)}><Icon name="close" /></button>{/if}</li>{/each}
+    {#if steps.length < 5}<li class="plain"><button type="button" class="button" onclick={() => steps.push(names.find(n => !steps.includes(n)) ?? names[0])}><Icon name="plus" />Add a step</button></li>{/if}</ol>
   <label class="with">Within <select bind:value={hours}>{#each LIMITS as [h, name] (h)}<option value={h}>{name}</option>{/each}</select></label>
   <Load {path} small>{#snippet children(n: number[])}
     {#if n[0]}<Bars total={n[0]} rows={n.map((people, i) => ({ name: sayEvent(steps[i] ?? ''), people }))} />

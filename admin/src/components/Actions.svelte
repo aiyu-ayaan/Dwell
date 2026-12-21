@@ -19,13 +19,19 @@
   const by = (id: string) => { if (sort === id) down = !down; else { sort = id; down = true; } };
 </script>
 
-{#if rows.length > FEW}<div class="tools"><label class="sr" for="find-action">Find something people do</label><input id="find-action" type="search" placeholder="Search" bind:value={typed} autocomplete="off" /></div>{/if}
-<div class="scroll"><table class="hits"><thead><tr><th>What people do</th><th class="wide">Used on</th><th class="wide">Trend</th>
-    {#each COLUMNS as c (c.id)}<th class={['r', c.wide && 'wide']} aria-sort={sort === c.id ? down ? 'descending' : 'ascending' : undefined}><button title={c.help} onclick={() => by(c.id)}>{c.name}{#if sort === c.id}<Icon name={down ? 'down' : 'up'} />{/if}</button></th>{/each}</tr></thead>
+{#if rows.length > FEW}
+  <div class="tools">
+    <label class="sr" for="find-action">Find something people do</label>
+    <input id="find-action" type="search" placeholder="Search" bind:value={typed} autocomplete="off" />
+    {#if typed}<button type="button" class="link" onclick={() => (typed = '')}>Clear</button>{/if}
+  </div>
+{/if}
+<div class="scroll"><table class="hits"><thead><tr><th scope="col">What people do</th><th scope="col" class="wide">Used on</th><th scope="col" class="wide">Trend</th>
+    {#each COLUMNS as c (c.id)}<th scope="col" class={['r', c.wide && 'wide']} aria-sort={sort === c.id ? (down ? 'descending' : 'ascending') : 'none'}><button type="button" title={c.help} onclick={() => by(c.id)}>{c.name}{#if sort === c.id}<Icon name={down ? 'down' : 'up'} />{/if}</button></th>{/each}</tr></thead>
   <tbody>{#each all || typed ? sorted : sorted.slice(0, FEW) as r (r.name)}
     <tr><td><a href={to(`/reports/event/?${new URLSearchParams({ name: r.name })}`)}>{sayEvent(r.name)}</a><code class="dev">{r.name}</code></td>
       <td class="wide">{#if platform}{PLATFORM[platform]}{:else}<Icons on={r.platforms} />{/if}</td><td class="wide"><Trend values={r.days} /></td>
       <td class="r"><strong>{number(r.people)}</strong></td><td class="r soft">{percent(r.people, people)}</td><td class="r">{#if r.people_before >= 5}<Delta value={more(r)} />{:else}<span class="soft">{r.people_before ? `was ${r.people_before}` : 'New'}</span>{/if}</td>
       <td class="r wide">{number(r.times)}</td><td class="r wide">{decimal(Math.round(each(r) * 10) / 10)}</td></tr>
   {:else}<tr><td colspan="8" class="soft">Nothing has this name.</td></tr>{/each}</tbody></table></div>
-{#if !typed && rows.length > FEW}<div><button class="button" aria-expanded={all} onclick={() => (all = !all)}>{all ? `Show only ${FEW}` : `Show all ${rows.length}`}</button></div>{/if}
+{#if !typed && rows.length > FEW}<div><button type="button" class="button" aria-expanded={all} onclick={() => (all = !all)}>{all ? `Show only ${FEW}` : `Show all ${rows.length}`}</button></div>{/if}
