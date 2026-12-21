@@ -11,6 +11,7 @@ const PATHS = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>', store: '<path d="M4 9l2-5h12l2 5M4 9h16v11H4zM10 20v-6h4v6"/>',
   connections: '<path d="M9 7V3M15 7V3M6 7h12v4a6 6 0 01-12 0zM12 17v4"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
   warn: '<path d="M12 4l9 16H3zM12 10v4M12 17v.2"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', off: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',
+  places: '<path d="M12 21c5-5.5 7-8.5 7-11.5a7 7 0 10-14 0C5 12.5 7 15.5 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   updown: '<path d="M8 9l4-4 4 4M8 15l4 4 4-4"/>', next: '<path d="M9 5l7 7-7 7"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
@@ -40,7 +41,7 @@ const table = (head, rows) => `<div class="scroll"><table><thead><tr>${head.map(
 const deltaTag = d => `<span class="delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d)}%</span>`;
 const platIcons = ps => `<span class="picons">${ps.map(p => `<span class="${p}">${icon(p)}<span class="sr">${P[p]} </span></span>`).join('')}</span>`;
 // Lighter means more. Grey, because each colour already means a platform or an app.
-const heat = v => { const t = Math.min(1, v / 55), c = [40, 42, 48].map((a, i) => Math.round(a + ([214, 216, 222][i] - a) * t ** 1.3)); return `background:rgb(${c});color:${c[0] > 118 ? '#111216' : '#fff'}`; };
+const heat = v => { const t = Math.min(1, v / 55), c = [40, 42, 48].map((a, i) => Math.round(a + ([214, 216, 222][i] - a) * t ** 1.3)); return `background:rgb(${c});color:${c[0] > 117 ? '#000' : '#fff'}`; };
 const heatGrid = (cols, rows, none = 'Not yet') => `<div class="heatgrid" style="--n:${cols.length}"><span></span>${cols.map(d => `<span class="colh">${d}</span>`).join('')}${rows.map(([name, ...v]) => `<span>${name}</span>` + v.map(x => x === null ? `<span class="heat none">${none}</span>` : `<span class="heat" style="${heat(x)}">${x}%</span>`).join('')).join('')}</div>`;
 // Rows with a bar behind the name: [name, number, share in percent].
 const bars = rows => `<ul class="mix plain">${rows.map(([name, n, pct]) => `<li><span class="fill" style="width:${pct}%"></span><span>${name}</span><b>${fmt(n)}</b><span>${Math.round(pct)}%</span></li>`).join('')}</ul>`;
@@ -64,8 +65,8 @@ function tabs(el, list) {
 
 // Frame: navigation, app switcher, platform filter, dates and the switch between screen states.
 function frame(page, states, crumbs) {
-  const groups = [['overview', 'analytics', 'platforms', 'users'], ['config', 'feedback', 'campaigns'], ['search', 'store', 'connections'], ['settings']];
-  const names = { analytics: 'Reports', platforms: 'Devices', users: 'People', config: 'Controls', campaigns: 'Messages', search: 'Website visitors', store: 'App store', connections: 'Connected services' };
+  const groups = [['overview', 'analytics', 'platforms', 'places', 'users'], ['config', 'feedback', 'campaigns'], ['search', 'store', 'connections'], ['settings']];
+  const names = { analytics: 'Reports', platforms: 'Devices', places: 'Places', users: 'People', config: 'Controls', campaigns: 'Messages', search: 'Website visitors', store: 'App store', connections: 'Connected services' };
   const later = ['feedback', 'campaigns', 'search', 'store', 'connections', 'settings']; // not designed yet
   const label = k => names[k] || k[0].toUpperCase() + k.slice(1), file = k => k === 'overview' ? 'index' : k; // file names
   const app = $('.app'), main = $('main'), broken = SERVICES.some(s => s.stopped && inScope(s.app)) && !store.fixed, news = here?.isNew ? 0 : { all: 21, fieldnote: 12, scan: 6, boards: 3 }[scope];
@@ -79,10 +80,10 @@ function frame(page, states, crumbs) {
     <button class="find" data-find>${icon('search')}Search<kbd>/</kbd></button>
     <nav class="nav" aria-label="Main">${groups.map(g => `<ul>${g.map(k => `<li><a href="${to(file(k))}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}<span>${label(k)}</span>${k === 'connections' && broken ? `<span class="flag">${icon('warn')}<span class="sr">One service needs attention</span></span>` : k === 'feedback' && news ? `<span class="count">${news}<span class="sr"> new</span></span>` : ''}</a></li>`).join('')}</ul>`).join('')}</nav>
     <div class="me"><span class="face" aria-hidden="true">MO</span><span><strong>Mira Okafor</strong><small>Owner</small></span></div></aside>`);
-  document.body.insertAdjacentHTML('beforeend', '<label class="mockbox">Mockup, invented data<select id="state" aria-label="Show this screen as"><option value="ready">With data</option><option value="loading">Loading</option><option value="empty">Empty</option><option value="error">Failed to load</option><option value="late">Numbers are late</option><option value="reset">Reset the mockup</option></select></label>');
+  document.body.insertAdjacentHTML('beforeend', '<label class="mockbox">Mockup, invented data<select id="state" aria-label="Show this screen as"><option value="ready">With data</option><option value="loading">Loading</option><option value="empty">Empty</option><option value="error">Failed to load</option><option value="late">Numbers are late</option><option value="offline">Connection lost</option><option value="reset">Reset the mockup</option></select></label>');
   const right = document.createElement('div'); main.before(right);
   right.innerHTML = `<header class="bar"><button class="button menu" data-menu aria-label="Open menu" aria-controls="side">${icon('menu')}</button>
-    <div class="crumb">${[esc(scopeName), ...crumbs].map((c, i, crumbs) => i < crumbs.length - 1 ? `<span>${c}</span>${icon('next')}` : `<strong>${c}</strong>`).join('')}</div><span class="gap"></span>
+    <div class="crumb">${[esc(scopeName), ...crumbs].map((c, i, crumbs) => i < crumbs.length - 1 ? `<span>${c}</span>${icon('next')}` : `<strong>${c}</strong>`).join('')}</div><span class="gap"></span><span class="live" id="live" role="status"></span>
     <div class="pick" role="group" aria-label="Show only" ${scopePlats.length < 2 || states.plain ? 'hidden' : ''}><button data-p="all" aria-pressed="true">All</button>${scopePlats.map(p => `<button class="${p}" data-p="${p}" aria-pressed="false">${icon(p)}${P[p]}</button>`).join('')}</div>
     <label class="range" ${states.plain ? 'hidden' : ''}><span class="sr">Dates</span><select id="range"><option>Last 30 days</option><option>Last 7 days</option><option>Last 90 days</option></select></label></header>`;
   right.append(main); main.id = 'main'; main.tabIndex = -1;
@@ -106,9 +107,11 @@ function frame(page, states, crumbs) {
   const waiting = here?.isNew && !states.always, empty = waiting ? [`${esc(here.name)} has no data yet`, 'Ask your developer to connect the app, then open it once. It appears here a few seconds later.', 'Connect it', `add.html?app=${here.id}&setup=1`] : states.empty;
   const show = s => {
     if (s === 'reset') { try { localStorage.removeItem('dwell-mockup-2'); } catch { /* nothing stored */ } location.href = 'index.html?app=all'; return; }
-    if (waiting && (s === 'ready' || s === 'late')) s = 'empty';
+    if (waiting && ['ready', 'late', 'offline'].includes(s)) s = 'empty';
     document.body.dataset.state = s; $('#state').value = s;
-    data.hidden = !['ready', 'late'].includes(s);
+    data.hidden = !['ready', 'late', 'offline'].includes(s);
+    $('#live').hidden = !['ready', 'late', 'offline'].includes(s) || !!here?.isNew; $('#live').className = `live ${s === 'offline' ? 'off' : ''}`;
+    $('#live').innerHTML = s === 'offline' ? `${icon('warn')}Not live, trying again` : '<i></i>Live'; $('#live').title = s === 'offline' ? 'Numbers are from 14:06. They update by themselves when the connection is back.' : 'This page updates by itself';
     $$('[data-late]').forEach(x => x.hidden = s !== 'late'); $$('[data-ontime]').forEach(x => x.hidden = s === 'late');
     other.innerHTML = s === 'loading' ? `<div class="skeleton"><span class="sr">Loading</span><i></i><i></i><i></i><i></i></div>`
       : s === 'empty' ? `<div class="blank"><span class="face">${icon(page)}</span><h2>${empty[0]}</h2><p class="soft">${empty[1]}</p>${empty[3] ? `<a class="button main" href="${empty[3]}">${empty[2]}</a>` : `<button class="button main">${empty[2]}</button>`}</div>`

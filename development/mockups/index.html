@@ -9,6 +9,7 @@ const stopped = SERVICES.filter(s => s.stopped && inScope(s.app) && !store.fixed
 page({ nav: 'overview', title: 'Overview', lead: here?.isNew ? '' : `<strong class="say">${fmt(people(scope))} people used ${all ? 'your apps' : here.name} in the last 30 days, ${Math.abs(METRICS[0].delta[scope])}% ${METRICS[0].delta[scope] < 0 ? 'fewer' : 'more'} than in the 30 days before.</strong>`,
   body: `${stopped.map(s => `<div class="notice" data-ontime>${icon('warn')}<p><strong>${s.s} for ${appOf(s.app).name} stopped sending numbers on 19 December.</strong> <span class="soft">Dwell lost access to the account. Your own numbers are complete.</span></p><a class="button" href="${to('connections')}">Give access again</a></div>`).join('')}
     <div class="notice" data-late>${icon('warn')}<p><strong>Search Console and Google Analytics are one day late.</strong> <span class="soft">Their numbers end on 17 December. Dwell tries again every hour. Your own numbers are complete.</span></p></div>
+    <section class="card now" aria-labelledby="nowt"><div><h2 id="nowt">Right now</h2><p><b id="nown"></b> <span class="soft">people are using ${all ? 'your apps' : here.name}</span></p></div><ul id="feed"></ul><button class="button" id="pause" aria-pressed="false">Pause</button></section>
     <section class="card" aria-label="Key numbers"><div class="kpis" role="tablist" aria-label="Number shown in the chart" id="kpis"></div>
       <header><div class="legend" id="legend"></div><div class="actions">${all ? '<div class="pick" role="group" aria-label="Lines in the chart"><button data-by="app" aria-pressed="true">By app</button><button data-by="platform" aria-pressed="false">By device</button></div>' : ''}<button class="link" id="t1">Show as table</button></div></header>
       <div class="in" id="chartpanel" role="tabpanel"><div class="chart" id="active"></div><div class="scroll dense" id="activetable"></div></div>${all ? '<footer>Someone who uses two apps counts once in “Everyone”. That is why it is lower than the apps added together.</footer>' : ''}</section>
@@ -44,6 +45,13 @@ if (!here?.isNew) {
   document.addEventListener('platform', e => { where = e.detail; draw(); });
   $$('[data-by]').forEach(b => b.onclick = () => { by = b.dataset.by; $$('[data-by]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
   draw(); tableToggle($('#t1'), $('#active'), $('#activetable'));
+
+  // New lines only arrive while the page is live, visible and not paused.
+  let now = NOW[scope], paused = false, feed = Array.from({ length: 3 }, () => invent(scope));
+  const showNow = () => { $('#nown').textContent = fmt(now); $('#feed').innerHTML = feed.map((e, i) => `<li>${plat(e.p, '')}<span><strong>${e.text}</strong> <span class="soft">${all ? `in ${e.app.name}, ` : ''}${e.from}</span></span><span class="soft small">${i ? e.at.toLocaleTimeString('en-GB') : 'just now'}</span></li>`).join(''); };
+  $('#pause').onclick = e => { paused = !paused; e.target.textContent = paused ? 'Continue' : 'Pause'; e.target.setAttribute('aria-pressed', paused); };
+  setInterval(() => { if (paused || document.hidden || !['ready', 'late'].includes(document.body.dataset.state)) return; now = Math.max(1, now + Math.round(Math.random() * 6 - 3)); feed = [invent(scope), ...feed].slice(0, 3); showNow(); }, 3000);
+  showNow();
 
   onPlatform(p => $('#usage').innerHTML = spans(TIME[scope], p));
   $('#fb').innerHTML = FEEDBACK.filter(f => inScope(f.app)).slice(0, 3).map(f => `<li data-has="${f.p}"><p>${f.text}</p><div class="meta">${all ? appTag(appOf(f.app)) : ''}${plat(f.p, `${P[f.p]} ${f.v}`)}<span>${f.when}</span></div></li>`).join('');
