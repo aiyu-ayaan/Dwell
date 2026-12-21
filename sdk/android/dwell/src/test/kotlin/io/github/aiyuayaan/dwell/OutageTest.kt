@@ -1,0 +1,379 @@
+package io.github.aiyuayaan.dwell
+
+import android.database.sqlite.SQLiteDatabase
+import androidx.work.ExistingWorkPolicy
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+
+/** What must not get lost when something fails. See docs 07 and 15. */
+@RunWith(RobolectricTestRunner::class)
+class OutageTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val server = TinyServer()
+    private val phone by lazy { Phone(folder.root, server) }
+
+    private fun agreed(settings: ControlSettings = ControlSettings()) = phone.client(settings).also { it.setConsent(true) }
+    private fun Client.track(name: String) = track(name, emptyMap())
+    private fun ids() = server.batches().flatMap { b -> b.events.map { it.getString("event_id") } }
+
+    @Test fun connection_cut_after_the_server_saved_a_batch() {
+        val client = agreed()
+        client.track("x")
+        server.answer = { null }
+        client.flush()
+        assertEquals(2, client.status.waiting)
+        server.answer = ::receipt
+        phone.pass(10_000)
+        assertEquals(0, client.status.waiting)
+        val (first, second) = server.batches().map { b -> b.events.map { it.toString() } }
+        assertEquals("the same IDs and times, so they count once", first, second)
+    }
+
+    @Test fun login_page_deletes_nothing() {
+        server.answer = { Reply(200, "<html>Welcome to the hotel</html>") }
+        val client = agreed()
+        client.track("x")
+        client.feedback(FeedbackKind.IDEA, null, "More colours")
+        phone.pass(60 * MINUTE)
+        assertEquals(2, client.status.waiting)
+        assertTrue(server.batches().isEmpty())
+        server.answer = ::receipt
+        client.networkIsBack()
+        assertEquals(0, client.status.waiting)
+        assertEquals(1, server.batches().size)
+        assertNull(client.status.problem)
+    }
+
+    @Test fun a_killed_process_loses_nothing() {
+        server.answer = { null }
+        val before = agreed()
+        repeat(30) { before.track("x$it") }
+        assertEquals(31, before.status.waiting)
+        val sent = server.batches()[0].events.map { it.getString("event_id") }
+        // No close and no goodbye.
+        server.answer = ::receipt
+        server.requests.clear()
+        val after = phone.client()
+        assertTrue("the wait after a failure is kept", server.batches().isEmpty())
+        after.networkIsBack()
+        assertEquals(31, ids().size)
+        assertEquals(sent, ids().take(sent.size))
+        assertEquals(0, after.status.waiting)
+    }
+
+    @Test fun a_wait_of_the_server_outlives_the_process_and_the_phone() {
+        server.answer = { if (it.path == "/v1/batch") Reply(503, "", mapOf("retry-after" to "1000")) else receipt(it) }
+        agreed().run { track("x"); flush() }
+        assertEquals(1, server.batches().size)
+        phone.client().run { toFront(); flush(); networkIsBack() }
+        assertEquals(1, server.batches().size)
+        phone.pass(100_000)
+        // The phone starts again: the forward clock begins at zero.
+        phone.run = "2"
+        phone.clock = 5_000
+        phone.client().flush()
+        phone.pass(1_399_999)
+        assertEquals(1, server.batches().size)
+        phone.pass(1)
+        assertEquals(2, server.batches().size)
+    }
+
+    @Test fun a_full_queue_reports_exactly_what_was_lost() {
+        phone.maxBytes = 20_000
+        server.answer = { null }
+        val client = agreed()
+        client.toFront()
+        repeat(500) { client.track("n$it") }
+        val waiting = client.status.waiting
+        val lost = 501L - waiting
+        assertTrue(waiting in 50..200)
+        assertEquals(lost, client.status.dropped.full)
+        server.answer = ::receipt
+        server.requests.clear()
+        client.flush()
+        val all = server.batches().flatMap { it.events }
+        assertEquals("n499", all[waiting - 1].getString("name"))
+        val report = all.single { it.getString("name") == "events_dropped" }
+        assertEquals("""{"full":$lost,"refused":0,"invalid":0}""", report.getJSONObject("props").toString())
+        assertEquals("told once", DwellDropped(), client.status.dropped)
+        assertEquals(501L, all.count { it.getString("name") != "events_dropped" } + lost)
+    }
+
+    @Test fun a_lost_report_of_lost_events_is_not_counted() {
+        val client = agreed()
+        client.toFront()
+        client.track("")
+        server.answer = { r -> if (r.names.contains("events_dropped")) Reply(200, """{"batch":"${r.json.getString("batch")}","accepted":0,"refused":["${r.events.single { it.getString("name") == "events_dropped" }.getString("event_id")}"]}""") else receipt(r) }
+        client.flush()
+        assertEquals(listOf("app_opened"), server.batches()[0].names)
+        assertEquals(listOf("events_dropped"), server.batches()[1].names)
+        assertEquals(DwellDropped(), client.status.dropped)
+    }
+
+    @Test fun dropped_counts_survive_a_restart_and_wait_for_the_front() {
+        agreed().run { track(""); track("x"); flush() }
+        assertEquals(1L, phone.client().status.dropped.invalid)
+        assertFalse("events_dropped" in server.batches().flatMap { it.names })
+    }
+
+    @Test fun clock_set_back_a_year_and_corrected() {
+        server.answer = { null }
+        val client = agreed()
+        val year = 365 * 24 * 60 * MINUTE
+        client.track("right")
+        phone.pass(1000)
+        phone.wall -= year
+        client.track("wrong")
+        phone.pass(1000)
+        phone.wall += year
+        client.track("right again")
+        server.answer = ::receipt
+        server.requests.clear()
+        phone.pass(5 * MINUTE)
+        val batches = server.batches()
+        val wrong = batches.single { "wrong" in it.names }
+        val right = batches.single { "right" in it.names }
+        assertTrue("right again" in right.names)
+        // The age is right on the clock that the event was recorded with.
+        for (batch in batches) for (event in batch.events) {
+            val real = if (batch === wrong) phone.wall - year else phone.wall
+            assertTrue(batch.json.getLong("sent_at") <= real)
+            assertTrue(batch.json.getLong("sent_at") - event.getLong("ts") in 0..6 * MINUTE)
+        }
+        assertEquals(START + 1000 - year, wrong.events.single { it.getString("name") == "wrong" }.getLong("ts"))
+    }
+
+    @Test fun events_of_an_earlier_start_of_the_phone_take_the_device_clock() {
+        server.answer = { null }
+        agreed().track("before")
+        phone.run = "2"
+        phone.clock = 10
+        phone.wall += 3 * MINUTE
+        val client = phone.client()
+        client.track("after")
+        server.answer = ::receipt
+        server.requests.clear()
+        client.flush()
+        val (first, second) = server.batches()
+        assertEquals(listOf("app_opened", "before"), first.names)
+        assertEquals(phone.wall, first.json.getLong("sent_at"))
+        assertEquals(listOf("after"), second.names)
+    }
+
+    @Test fun a_refused_key_waits_a_day_but_not_for_a_new_key() {
+        server.answer = { if (it.headers["x-app-key"] == "old") Reply(401) else receipt(it) }
+        val client = phone.client(key = "old")
+        client.setConsent(true)
+        client.track("x")
+        client.flush()
+        phone.pass(20 * 60 * MINUTE)
+        assertEquals(1, server.batches().size)
+        assertEquals("Dwell refused the app key.", client.status.problem)
+        val after = phone.client(key = "new")
+        assertEquals(0, after.status.waiting)
+        assertEquals(client.run { server.batches()[0].json.getString("install") }, server.batches()[1].json.getString("install"))
+    }
+
+    @Test fun identify_409_keeps_waiting_events_with_the_old_visitor() {
+        val client = agreed()
+        client.track("before")
+        server.answer = { if (it.path == "/v1/identify" && server.asked("/v1/identify").size == 1) Reply(409) else receipt(it) }
+        client.identify(token("7"))
+        client.track("after")
+        client.flush()
+        val (old, new) = server.asked("/v1/identify").map { it.json.getString("visitor") }
+        val events = server.batches().flatMap { it.events }.associate { it.getString("name") to it.getString("visitor") }
+        assertEquals(old, events["before"])
+        assertEquals(new, events["after"])
+        client.identify(token("7"))
+        assertEquals(2, server.asked("/v1/identify").size)
+    }
+
+    @Test fun a_second_409_and_a_link_of_somebody_who_left_are_dropped() {
+        server.answer = { if (it.path == "/v1/identify") Reply(409) else receipt(it) }
+        val client = agreed()
+        client.identify(token("7"))
+        assertEquals(2, server.asked("/v1/identify").size)
+        phone.pass(60 * MINUTE)
+        assertEquals(2, server.asked("/v1/identify").size)
+
+        server.answer = { null }
+        client.identify(token("8"))
+        client.reset()
+        server.answer = { if (it.path == "/v1/identify") Reply(409) else receipt(it) }
+        server.requests.clear()
+        client.networkIsBack()
+        assertEquals(1, server.asked("/v1/identify").size)
+    }
+
+    @Test fun another_person_is_another_visitor() {
+        val client = agreed()
+        client.identify(token("7"))
+        client.identify(token("7", "newer"))
+        client.identify(token("8"))
+        val visitors = server.asked("/v1/identify").map { it.json.getString("visitor") }
+        assertEquals(2, visitors.size)
+        assertNotEquals(visitors[0], visitors[1])
+        client.identify("not a token")
+        assertEquals("The sign-in token cannot be read.", client.status.problem)
+    }
+
+    @Test fun a_newer_token_takes_the_place_of_one_that_waits() {
+        server.answer = { null }
+        val client = agreed()
+        client.identify(token("7", "old"))
+        client.identify(token("7", "new"))
+        server.answer = ::receipt
+        server.requests.clear()
+        client.networkIsBack()
+        assertEquals(listOf(token("7", "new")), server.asked("/v1/identify").map { it.json.getString("token") })
+    }
+
+    @Test fun without_consent_nothing_is_kept() {
+        val client = phone.client()
+        client.toFront()
+        client.track("x")
+        client.identify(token("7"))
+        client.flush()
+        phone.pass(60 * MINUTE)
+        client.toBack()
+        assertEquals(DwellStatus(), client.status)
+        assertTrue(server.requests.all { it.path == "/v1/config" })
+    }
+
+    @Test fun consent_withdrawn_deletes_events_and_links_but_not_feedback() {
+        server.answer = { null }
+        val client = agreed()
+        client.track("x")
+        client.identify(token("7"))
+        client.feedback(FeedbackKind.RATING, 4, "")
+        client.setConsent(false)
+        client.track("y")
+        assertEquals(0, client.status.waiting)
+        server.answer = ::receipt
+        server.requests.clear()
+        client.networkIsBack()
+        assertEquals(listOf("/v1/feedback"), server.requests.map { it.path }.filter { it != "/v1/config" })
+        // The answer outlives the process, and saying yes again starts with new events.
+        val after = phone.client()
+        after.track("z")
+        assertEquals(0, after.status.waiting)
+        after.setConsent(true)
+        after.identify(token("7"))
+        assertEquals(1, server.asked("/v1/identify").size)
+    }
+
+    @Test fun reset_while_events_wait_keeps_their_visitor() {
+        val client = agreed()
+        client.track("before")
+        client.reset()
+        client.track("after")
+        client.flush()
+        val events = server.batches().flatMap { it.events }
+        val before = events.single { it.getString("name") == "before" }
+        val after = events.single { it.getString("name") == "after" }
+        assertNotEquals(before.getString("visitor"), after.getString("visitor"))
+        assertNotEquals(before.getString("session"), after.getString("session"))
+        assertEquals(1, server.batches().map { it.json.getString("install") }.distinct().size)
+    }
+
+    @Test fun storage_that_cannot_be_used() {
+        File(folder.root, "queue.db").mkdirs()
+        val client = agreed()
+        client.track("x")
+        assertTrue(client.status.inMemory)
+        client.flush()
+        assertEquals(listOf("app_opened", "x"), server.batches().single().names)
+    }
+
+    @Test fun storage_that_fails_later_keeps_what_waits_and_what_was_decided() {
+        val client = agreed()
+        client.track("before")
+        val disk = File(folder.root, "queue.db")
+        SQLiteDatabase.openDatabase(disk.path, null, 0).use { it.execSQL("CREATE TRIGGER full BEFORE INSERT ON events BEGIN SELECT RAISE(FAIL, 'the disk is full'); END") }
+        client.track("after")
+        assertTrue(client.status.inMemory)
+        client.flush()
+        assertEquals(listOf("app_opened", "before", "after"), server.batches().single().names)
+        // What still lies on the disk belongs to the person who signed out.
+        client.reset()
+        assertFalse(disk.exists())
+    }
+
+    @Test fun batches_hold_at_most_500_events_and_900_kilobytes() {
+        server.answer = { null }
+        val client = agreed()
+        repeat(1099) { client.track("x") }
+        server.answer = ::receipt
+        server.requests.clear()
+        client.networkIsBack()
+        assertEquals(listOf(500, 500, 100), server.batches().map { it.events.size })
+        server.answer = { null }
+        repeat(300) { client.track("big", mapOf("p" to "x".repeat(8000))) }
+        server.answer = ::receipt
+        server.requests.clear()
+        client.networkIsBack()
+        assertTrue(server.batches().all { it.body.length <= 901_000 })
+        assertEquals(300, server.batches().sumOf { it.events.size })
+    }
+
+    @Test fun sends_at_20_events_after_30_seconds_and_at_the_end() {
+        val client = agreed()
+        client.track("a")
+        phone.pass(29_999)
+        assertEquals(0, server.batches().size)
+        phone.pass(1)
+        assertEquals(1, server.batches().size)
+        repeat(19) { client.track("b") }
+        assertEquals(1, server.batches().size)
+        client.track("b")
+        assertEquals(2, server.batches().size)
+        client.toFront()
+        client.toBack()
+        assertEquals(3, server.batches().size)
+        assertEquals(ExistingWorkPolicy.REPLACE, phone.works.last().first)
+    }
+
+    @Test fun the_worker_sends_without_the_app_and_says_how_long_to_wait() {
+        server.answer = { null }
+        agreed().track("x")
+        var left: Long? = -1
+        phone.worker().drain(true) { left = it }
+        assertEquals(10_000L, left)
+        server.answer = ::receipt
+        phone.worker().drain(true) { left = it }
+        assertNull(left)
+        assertEquals(0, phone.worker().status.waiting)
+        assertNotNull(server.batches().last().headers["x-app-key"])
+    }
+
+    @Test fun addresses() {
+        for (good in listOf("https://dwell.example.com", "https://a.example/dwell/", "http://localhost:1", "http://127.0.0.1", "http://10.0.2.2:18080")) assertEquals(good.trimEnd('/'), usable(good))
+        for (bad in listOf("http://dwell.example.com", "http://localhost.example.com", "ftp://a.example", "dwell", "", "https://")) assertNull(bad, usable(bad))
+        val client = phone.client(url = "http://dwell.example.com")
+        client.setConsent(true)
+        client.track("x")
+        client.flush()
+        assertEquals(2, client.status.waiting)
+        assertNotNull(client.status.problem)
+    }
+
+    @Test fun an_answer_without_end_is_not_read() {
+        server.answer = { Reply(200, """{"batch":"${JSONObject(it.body).optString("batch")}","x":"${"x".repeat(1_100_000)}"}""") }
+        val client = agreed()
+        client.track("x")
+        client.flush()
+        assertEquals(2, client.status.waiting)
+    }
+}
