@@ -97,11 +97,12 @@ pnpm stop
 
 ### Daily development (`pnpm dev`)
 
-Starts only PostgreSQL, ClickHouse, and Valkey in Docker (`docker-compose.local.db.yml`), builds and migrates `dwell-server`, runs `intake`, `writer`, and `admin` locally with Cargo, and starts the Astro dev server with hot reload on `http://localhost:4321`:
+The same product, the same data and the same address, `https://localhost:8443`. The only difference: pages come from `admin/src` and change in the browser while you type. After a change in Rust, start it again.
 
 ```bash
-pnpm dev       # open http://localhost:4321, the first person signs up there
-pnpm demo dev  # optional: seed Fieldnote, Scan, and Boards into the local dev databases
+pnpm dev       # Ctrl+C ends the live pages, Dwell itself runs until "pnpm stop"
+pnpm demo      # optional: adds Fieldnote, Scan and Boards with made-up people
+pnpm bench     # optional: how long reports take with 10 million made-up events, see docs/benchmark.md
 pnpm test      # runs cargo clippy, cargo test --workspace, admin tests, astro check, and admin build
 ```
 
@@ -131,7 +132,7 @@ The admin app (`admin/`) comprises **19 Astro pages** built with Svelte 5 and pl
 |---|---|---|
 | **Door** | `/sign-up/`, `/sign-in/`, `/invite/`, `/new-password/` | First-owner setup, password + OAuth/OIDC sign-in, team invites, password reset |
 | **Understand** | `/` *(Start)* | **Overview**: active people, live WebSocket pulse, app & platform summary cards |
-| **Understand** | `/reports/` | **Reports**: 5 tabs (*What people do*, *Who comes back*, *Where people stop*, *Versions*, *Time spent*) + CSV export |
+| **Understand** | `/reports/` | **Reports**: a list of apps, and a dashboard for each app (what people do, custom fields, who comes back, where people stop, versions, time spent) + CSV export |
 | **Understand** | `/devices/` | **Devices**: Web, Desktop, and Android platform shares, OS versions, and screen sizes |
 | **Understand** | `/places/` | **Places**: country, region, and city distributions resolved from `city.mmdb` |
 | **Understand** | `/people/`, `/people/person/` | **People & Person**: visitor directory and individual cross-platform event timelines |

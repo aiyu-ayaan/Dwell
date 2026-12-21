@@ -31,6 +31,26 @@ An event is refused when its name is empty or longer than 100 characters, its ve
 
 `props` holds custom fields: any JSON object, best with text, numbers, or true and false. They appear in the admin app by themselves, under the name used here, up to 100 characters each. A field should keep one kind of value, because numbers mixed with text have no average. Never send names, email addresses or passwords in a field.
 
+## Say who signed in
+
+`POST /v1/identify`, header `x-app-key: app_...`
+
+```json
+{ "install": "7c9e…", "visitor": "1b4e…", "platform": "web", "token": "eyJ…" }
+```
+
+A person who does this on each device counts once. `token` is a JWT that the company's backend makes after a sign-in: HS256, signed with the key for sign-ins of the app, with `sub` (the company's own ID of the user, best a number, never an email address) and `exp`. That key never goes into an app.
+
+| Answer | Meaning |
+| --- | --- |
+| 200 with `{"visitor": "..."}` | Linked. Sending it again changes nothing. Events from before count too |
+| 403 | The token is wrong or has expired, or sign-ins are switched off for this app. Get a new token |
+| 409 | This visitor is already somebody else. Start a new visitor and send it again |
+| 422 | An ID is missing, or the app has no such platform. A mistake in the library |
+| 429, 503 | Wait for the seconds in `Retry-After`, then send again |
+
+After a sign-out an app starts a new visitor and keeps its install. Otherwise two people on one computer become one.
+
 ## Ask for controls
 
 `POST /v1/config`, header `x-app-key: app_...`

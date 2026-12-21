@@ -2,11 +2,12 @@
 
 | File | For | Address |
 | --- | --- | --- |
-| `docker-compose.local.db.yml` | Daily work: only the databases. Run the services with cargo | PostgreSQL 15432, ClickHouse 18123, Valkey 16379 |
+| `docker-compose.dev.yml` | On top of the next one: pages change while you type. `pnpm dev` uses it | https://localhost:8443 |
+| `docker-compose.local.db.yml` | Only the databases, for `cargo test` and for one service with cargo | PostgreSQL 15432, ClickHouse 18123, Valkey 16379 |
 | `docker-compose.local.yml` | The whole product, built from this folder | https://localhost:8443 |
 | `docker-compose.yml` | A real installation with released images. **No image is published yet** | https://localhost:8443 |
 
-Each has its own data. The last two read their passwords and settings from `.env` in the repository root ([.env.example](../.env.example)), which is never committed, and use the same port, so run one at a time. `docker-compose.local.yml` is `docker-compose.yml` plus `build.yml`, so what is tested is what is released.
+`pnpm dev` and `pnpm start` have one address and the same data. The databases for tests are separate. The last two read their passwords and settings from `.env` in the repository root ([.env.example](../.env.example)), which is never committed, and use the same port, so run one at a time. `docker-compose.local.yml` is `docker-compose.yml` plus `build.yml`, so what is tested is what is released.
 
 ## Services
 
@@ -29,6 +30,8 @@ One program, `dwell-server`, is started with a different command for each servic
 The databases are in a network without a way in or out.
 
 ## Daily work
+
+`pnpm dev` in the repository root is enough. For the tests, or to run one service with cargo:
 
 ```sh
 docker compose -f docker-compose.local.db.yml up -d --wait
@@ -62,6 +65,8 @@ docker compose -f docker-compose.local.yml down          # add -v to delete the 
 
 Without step 4 Dwell listens on this computer only. Another proxy in front must also use HTTPS towards Dwell. If it has a public address, add it to `TRUSTED_PROXIES`, otherwise places are those of the proxy. nginx limits requests for each address it sees, so behind such a proxy all visitors share one limit.
 
+`dwell-server sign-in-key <app id>` makes a new key with which the company's backend says who signed in, as the settings of the app do. The key before stops working.
+
 Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing database.
 
 ## Settings of the program
@@ -72,7 +77,7 @@ Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing d
 | `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | the local databases | `migrate`, `writer` |
 | `VALKEY_URL` | the local databases | `intake`, `admin`, `writer` |
 | `LISTEN` | `127.0.0.1:18080`, admin `127.0.0.1:18081` | `intake`, `admin` |
-| `DWELL_SECRET_KEY` | none, needed | `admin`: encrypts stored credentials |
+| `DWELL_SECRET_KEY` | none, needed | `admin`, `intake`, `sign-in-key`: encrypts stored credentials and the keys for sign-ins. The same everywhere |
 | `DWELL_PUBLIC_URL` | `https://localhost:8443` | `admin`, `invite-owner`: links, callbacks, and the only page that may send changes |
 | `TRUSTED_PROXIES` | `127.0.0.0/8` | `intake`: networks whose `X-Forwarded-For` is believed |
 | `ADMIN_FILES` | `admin/dist` | `admin`: folder of the built admin app |

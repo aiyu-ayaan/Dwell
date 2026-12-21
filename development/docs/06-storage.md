@@ -69,10 +69,14 @@ Files: [server/migrations](../../server/migrations). Built so far:
 | Store | Table | Notes |
 | --- | --- | --- |
 | PostgreSQL | `app`, `app_platform`, `app_key` | Time zone, detail of the place, shared accounts |
-| PostgreSQL | `person`, `install`, `visitor`, `consent`, `deletion` | Nothing fills them yet. Keys of two columns keep every link inside one app |
+| PostgreSQL | `person`, `install`, `visitor` | Filled when somebody signs in |
+| PostgreSQL | `consent`, `deletion` | Nothing fills them yet. Keys of two columns keep every link inside one app |
 | PostgreSQL | `team_member`, `audit_entry` | Nothing fills them yet |
 | ClickHouse | `events` | Copies of an event share the device time and ID, so they are merged |
+| ClickHouse | `links` | A copy of which visitor is which person. It goes through the queue |
+| ClickHouse | `person_events`, `person_activity`, `person_visits` | Views of the three others, with the person in place of the visitor. Reports about people read these |
 | ClickHouse | `activity` | Who was active on which day. Filled from `events` by ClickHouse |
+| ClickHouse | `visits` | One row for each visit: when its events happened, and the last version and country. Filled from `events` by ClickHouse. Time spent, visits, versions and the list of people read this. A repeated event changes nothing in it |
 
 `day` is the corrected time in the app's time zone when the event arrives. A later change of the time zone does not change old days.
 
@@ -96,7 +100,7 @@ Config is read far more often than it changes.
 ## Deleting a person
 
 1. PostgreSQL deletes the user, links, answers and consent at once, and keeps a record that a deletion is due.
-2. ClickHouse hides the events and the rows in the daily table. Once a day, one job removes all hidden rows from disk. It rewrites every file, so it does not run for each person.
+2. ClickHouse hides the events and the rows in the daily table and the table of visits. Once a day, one job removes all hidden rows from disk. It rewrites every file, so it does not run for each person.
 3. The job checks that nothing remains and closes the record. Overdue deletions show on Settings.
 4. Old backups expire on a fixed schedule. After a restore, due deletions run again.
 

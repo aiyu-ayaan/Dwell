@@ -6,9 +6,9 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 
 ## Now
 
-- **Doing:** phase 1. Events go through nginx, intake, Valkey and writer into ClickHouse ([how to run](../deploy/README.md)). The admin service has sign-in, login services and roles ([12](docs/12-team-access.md)), with screens for everything that has data ([13](docs/13-design-system.md)). Custom fields and the controls (remote config) work from app to screen. The Rust SDK offline queue is in, but it does not send yet.
+- **Doing:** phase 1. Events go through nginx, intake, Valkey and writer into ClickHouse ([how to run](../deploy/README.md)). The admin service has sign-in, login services and roles ([12](docs/12-team-access.md)), with screens for everything that has data ([13](docs/13-design-system.md)). Custom fields and the controls (remote config) work from app to screen. The server counts somebody who signs in on several devices once. Reports are a list of apps, and a dashboard for each app. The Rust SDK offline queue is in, but it does not send yet.
 - **Waiting for the owner:** approval of the [mockups](mockups) and chart colours.
-- **Next:** sending from the Rust SDK, then signed `identify` and consent (new service that writes to PostgreSQL), then reports.
+- **Next:** sending from the Rust SDK, with `identify`, then consent.
 - **Blocked:** comparing the admin screens waits for "Plan deck".
 
 ## Decisions needed from you
@@ -92,7 +92,8 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [x] Screens for sign-in, invite, team and login services
 - [ ] Second factor for passwords
 - [ ] Publish the server image, which `docker-compose.yml` needs
-- [ ] Fill `install`, `visitor` and `consent`; refuse late events of deleted people
+- [x] One person on several devices counts once: `POST /v1/identify`, a key for each app, all reports, the page of a person, its export and deletion (server and admin app)
+- [ ] Fill `consent`; refuse late events of deleted people
 - [ ] Load test of the new server through nginx, as in phase 0
 - [ ] Install, visitor, user and session IDs; `reset` at sign-out; signed `identify`
 - [ ] Privacy modes and consent state
@@ -105,6 +106,10 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [x] Custom fields: found in events, named by the team, values and numbers counted by hand in a test
 - [x] Menu changes the page in place, without loading everything again
 - [x] Reports and custom fields in one place: an event opens with its chart and its details
+- [x] Reports: a list of apps, a dashboard for each app, ready-made custom fields
+- [x] One address for `pnpm dev` and `pnpm start`, with the same data
+- [x] Reports with 10 million events: a table of visits, no failed reports, and `pnpm bench` to measure them ([numbers](../docs/benchmark.md))
+- [ ] The whole dashboard within 2 seconds with 10 million events. It takes 5 seconds now, or 1.6 seconds when somebody asked within 30 seconds
 - [ ] Filter all reports by the value of a custom field
 - [ ] Shared event list with warnings
 - [ ] User export and delete in the API

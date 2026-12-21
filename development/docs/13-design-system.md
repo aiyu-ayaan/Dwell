@@ -23,7 +23,7 @@ What the admin app is built from. The values live in `admin/src/styles/global.cs
 
 ## Parts to use again
 
-`Shell` (frame), `Settings` (its categories), `Load` (waiting, failing, fresh numbers), `Blank` (nothing here yet), `Confirm` (before a loss), `Bars`, `Heat`, `Chart`, `Plat`, `AppTag`, `Secret`. A list with details beside it is `.split` with `.keys`.
+`Shell` (frame), `Settings` (its categories), `Load` (waiting, failing, fresh numbers), `Blank` (nothing here yet), `Confirm` (before a loss), `Bars`, `Heat`, `Chart`, `Plat`, `AppTag`, `Secret`, `Trend` (a small line in a row). A table to sort is `.hits`. A list with details beside it is `.split` with `.keys`.
 
 ## Moving between pages
 
