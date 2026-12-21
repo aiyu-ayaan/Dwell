@@ -8,7 +8,7 @@
   import Confirm from './Confirm.svelte';
   import Icon from './Icon.svelte';
   import Plat from './Plat.svelte';
-  let { data, id, from, platform }: Context & { data: Person; id: string; from: App } = $props();
+  let { data, id, from, platform, to }: Context & { data: Person; id: string; from: App } = $props();
   let picked = $state<string>(), asTable = $state(false), busy = $state(false), confirm: Confirm;
   const short = $derived(id.slice(0, 8)), mayChange = $derived(from.role !== 'viewer');
   const days = $derived.by(() => { const list = []; for (let d = Date.parse(data.from); d <= Date.parse(data.to); d += 86_400_000) list.push(new Date(d).toISOString().slice(0, 10)); return list; });
@@ -27,7 +27,7 @@
   const remove = () => confirm.show({
     title: 'Delete this person', type: short, yes: 'Delete this person', text: `This deletes everything ${from.name} knows about the visitor ${short}:`,
     lost: ['Everything they did, on every day', `${data.devices.length === 1 ? 'The device' : `${data.devices.length} devices`} and the places`, `${data.feedback.length === 1 ? '1 piece' : `${data.feedback.length} pieces`} of feedback`, 'What they agreed to. If they open the app again, they are a new visitor'],
-    act: async () => { await api('DELETE', `/apps/${from.id}/people/${id}`, { confirm: short }); location.assign('/people/'); },
+    act: async () => { await api('DELETE', `/apps/${from.id}/people/${id}`, { confirm: short }); location.assign(to('/people/')); },
   });
   function step(e: KeyboardEvent, i: number) { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); ((e.currentTarget as HTMLElement).parentElement?.children[i + d] as HTMLElement | undefined)?.focus(); } }
 </script>

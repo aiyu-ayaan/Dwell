@@ -3,6 +3,7 @@
   import { api, message, type App, type Detail } from '../lib/api';
   import { deleteApp } from '../lib/delete';
   import { note } from '../lib/toast.svelte';
+  import { unsaved } from '../lib/live.svelte';
   import { PLATFORM, PLATFORMS, when } from '../lib/words';
   import type { Context } from './Shell.svelte';
   import Confirm from './Confirm.svelte';
@@ -18,6 +19,7 @@
   let form = $state(start()), keys = $state<Key[]>(), error = $state(''), problem = $state(''), busy = $state(false), confirm: Confirm;
   const mayChange = $derived(edited.role !== 'viewer'), dirty = $derived(JSON.stringify(form) !== JSON.stringify(start()));
 
+  $effect(() => { unsaved.text = dirty ? 'Save or discard your change first' : ''; return () => { unsaved.text = ''; }; });
   async function load() { try { keys = await api<Key[]>('GET', `/apps/${edited.id}/keys`); error = ''; } catch (e) { error = message(e); } }
   onMount(load);
   async function save(e: SubmitEvent) {

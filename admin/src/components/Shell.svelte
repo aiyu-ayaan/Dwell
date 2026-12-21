@@ -7,6 +7,8 @@
     /** An address in this app that keeps the choices. */
     to: (path: string, app?: number) => string;
   };
+  /** From the page before, so the menu is there at once. */
+  let kept: { me: Me; apps: App[] } | undefined;
 </script>
 
 <script lang="ts">
@@ -28,7 +30,7 @@
   ];
   // What belongs to one app keeps the chosen app in its address, so it can be shared.
   const SCOPED = GROUPS[0].links.concat(GROUPS[1].links).map(l => l.id as string);
-  let me = $state<Me>(), apps = $state<App[]>([]), error = $state(''), menu = $state(false), chosen = $state<number>(), days = $state(30), device = $state<Platform>();
+  let me = $state(kept?.me), apps = $state<App[]>(kept?.apps ?? []), error = $state(''), menu = $state(false), chosen = $state<number>(), days = $state(30), device = $state<Platform>();
   let switcher = $state<HTMLDetailsElement>(), account = $state<HTMLDetailsElement>(), opener = $state<HTMLButtonElement>(), closer = $state<HTMLButtonElement>();
   const app = $derived(apps.find(a => a.id === chosen)), owner = $derived(me?.member.role === 'owner');
   const news = $derived((app ? [app] : apps).reduce((n, a) => n + a.open_feedback, 0));
@@ -49,16 +51,17 @@
       const [who, list] = await Promise.all([api<Me>('GET', '/me'), api<App[]>('GET', '/apps')]);
       // The apps with the most people get the three colours of the charts.
       [...list].sort((a, b) => (b.people ?? 0) - (a.people ?? 0) || a.id - b.id).forEach((a, i) => (a.tone = i % 3 + 1));
-      me = who; apps = list; error = '';
+      me = who; apps = list; error = ''; kept = { me: who, apps: list };
     } catch (e) { if (e instanceof Failed && e.status === 401) location.replace('/sign-in/'); else error = message(e); }
   }
   async function leave() { try { await api('POST', '/sign-out'); location.replace('/sign-in/'); } catch (e) { error = message(e); } }
   function show(open: boolean) { menu = open; requestAnimationFrame(() => (open ? closer : opener)?.focus()); }
-  onMount(() => {
+  function read() {
     const q = new URLSearchParams(location.search), d = Number(q.get('days')), p = q.get('platform') as Platform;
     if (q.get('app')) chosen = Number(q.get('app')); if ([7, 90].includes(d)) days = d; if (PLATFORMS.includes(p)) device = p;
-    reload();
-  });
+  }
+  if (kept) read(); // before the page asks for its numbers
+  onMount(() => { read(); reload(); });
 </script>
 
 <!-- A page kept by the browser would still show everything after signing out. -->
@@ -102,7 +105,7 @@
   <div>
     <header class="bar">
       <button class="button menu" bind:this={opener} aria-label="Open menu" aria-expanded={menu} aria-controls="side" onclick={() => show(true)}><Icon name="menu" /></button>
-      <div class="crumb">{#if me}{#if SCOPED.includes(page)}<span>{app?.name ?? 'All apps'}</span><Icon name="next" />{/if}{#each crumbs as c, i (i)}<a href={c.href}>{c.name}</a><Icon name="next" />{/each}<strong>{title}</strong>{/if}</div>
+      <div class="crumb">{#if me}{#if SCOPED.includes(page)}<span>{app?.name ?? 'All apps'}</span><Icon name="next" />{/if}{#each crumbs as c, i (i)}<a href={c.href === here ? to(c.href) : c.href}>{c.name}</a><Icon name="next" />{/each}<strong>{title}</strong>{/if}</div>
       <span class="gap"></span>
       {#if me && live.at}<span class={['live', live.off && 'off']} role="status">{#if live.off}<Icon name="warn" />Not live, numbers from {live.at}{:else}<i></i>Updated {live.at}{/if}</span>{/if}
       {#if me && filters}

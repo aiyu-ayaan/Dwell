@@ -3,6 +3,7 @@
   import { api, message, type App, type Control, type Kind } from '../lib/api';
   import { keyFor, KIND, say } from '../lib/words';
   import { note } from '../lib/toast.svelte';
+  import { unsaved } from '../lib/live.svelte';
   import ControlEditor from './ControlEditor.svelte';
   import ValueInput from './ValueInput.svelte';
   import AppTag from './AppTag.svelte';
@@ -13,6 +14,7 @@
   let find = $state(''), about = $state(''), unit = $state('');
   let dialog = $state<HTMLDialogElement>(), name = $state(''), kind = $state<Kind>('switch'), value = $state<unknown>(false), problem = $state(''), busy = $state(false);
   const own = $derived(list?.filter(c => c.app === app?.id) ?? []), open = $derived(own.find(c => c.key === key) ?? own[0]);
+  $effect(() => { unsaved.text = dirty ? 'Publish or discard your change first' : ''; return () => { unsaved.text = ''; }; });
   const fits = (key: string, name: string) => `${key} ${name}`.toLowerCase().includes(find.trim().toLowerCase());
   const hidden = $derived(own.filter(c => !fits(c.key, c.name)));
   // Controls that most apps have come first.
