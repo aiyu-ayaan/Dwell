@@ -13,7 +13,7 @@
 </script>
 
 <div class="form">
-  <header><h1>Sign in</h1><p class="soft">For the team. If you have no account, ask an owner for an invite link.</p></header>
+  <header><h1>Sign in</h1><p class="soft">New here? Open your invite link, or use the password an owner gave you.</p></header>
   <!-- "post": if the script has not loaded yet, the password must not end up in the address. -->
   <form method="post" onsubmit={submit}>
     <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" bind:value={email} required autocomplete="username" /></div>
