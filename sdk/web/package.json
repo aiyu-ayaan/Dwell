@@ -1,0 +1,28 @@
+{
+  "name": "dwell-sdk",
+  "version": "0.1.0",
+  "description": "Usage events, remote controls and feedback for a Dwell server that a company hosts itself. For websites, Electron and pages in Tauri.",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/aiyu-ayaan/Dwell.git", "directory": "sdk/web" },
+  "type": "module",
+  "sideEffects": false,
+  "files": ["dist"],
+  "exports": {
+    ".": "./dist/index.js",
+    "./node": "./dist/node.js",
+    "./bridge": "./dist/bridge.js",
+    "./feedback": "./dist/feedback.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc",
+    "test": "node --test \"test/*.test.ts\"",
+    "example": "node example/serve.ts",
+    "prepack": "pnpm build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "typescript": "^6.0.3"
+  },
+  "packageManager": "pnpm@12.4.2"
+}

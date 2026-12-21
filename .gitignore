@@ -6,3 +6,8 @@ node_modules/
 .astro/
 /.env
 /deploy/certs/
+/sdk/android/.gradle/
+/sdk/android/.kotlin/
+/sdk/android/**/build/
+/sdk/android/local.properties
+/sdk/web/dist/
