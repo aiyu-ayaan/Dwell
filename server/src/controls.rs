@@ -41,19 +41,24 @@ pub struct Control { pub key: String, pub setting: Setting }
 pub struct Who<'a> { pub platform: Platform, pub version: &'a str, pub country: &'a str, pub install: uuid::Uuid }
 
 impl Control {
-    pub fn value_for(&self, who: &Who) -> Value {
-        if self.setting.off { return Value::Bool(false) }
-        self.setting.rules.iter().find(|r| r.fits(who, &self.key)).map_or(&self.setting.value, |r| &r.value).clone()
+    pub fn value_for(&self, who: &Who) -> Value { self.setting.value_at(who.platform, who.version, who.country, place_in(&self.key, who.install)) }
+}
+
+impl Setting {
+    /// `place` is where an install stands in the order of place_in().
+    pub fn value_at(&self, platform: Platform, version: &str, country: &str, place: u8) -> Value {
+        if self.off { return Value::Bool(false) }
+        self.rules.iter().find(|r| r.fits(platform, version, country, place)).map_or(&self.value, |r| &r.value).clone()
     }
 }
 
 impl Rule {
-    fn fits(&self, who: &Who, key: &str) -> bool {
-        (self.platforms.is_empty() || self.platforms.contains(&who.platform))
-            && self.from.as_deref().is_none_or(|v| compare(who.version, v).is_ge())
-            && self.below.as_deref().is_none_or(|v| compare(who.version, v).is_lt())
-            && (self.countries.is_empty() || self.countries.iter().any(|c| c == who.country))
-            && place_in(key, who.install) < self.percent
+    fn fits(&self, platform: Platform, version: &str, country: &str, place: u8) -> bool {
+        (self.platforms.is_empty() || self.platforms.contains(&platform))
+            && self.from.as_deref().is_none_or(|v| compare(version, v).is_ge())
+            && self.below.as_deref().is_none_or(|v| compare(version, v).is_lt())
+            && (self.countries.is_empty() || self.countries.iter().any(|c| c == country))
+            && place < self.percent
     }
 }
 

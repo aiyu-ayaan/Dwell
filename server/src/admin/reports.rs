@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 /// A place with fewer people is not named.
-const SMALL: u64 = 10;
+pub const SMALL: u64 = 10;
 
 #[derive(Deserialize)]
 pub struct Range { days: Option<u64>, platform: Option<Platform>, app: Option<i32> }

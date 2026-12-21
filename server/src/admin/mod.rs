@@ -74,6 +74,7 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/controls", get(controls::list))
         .route("/api/apps/{id}/controls", post(controls::create))
         .route("/api/apps/{id}/controls/{key}", put(controls::change).delete(controls::remove))
+        .route("/api/apps/{id}/controls/{key}/preview", post(controls::preview))
         .route("/api/apps/{id}/controls/{key}/history", get(controls::history))
         .route("/api/feedback", get(feedback::list))
         .route("/api/apps/{id}/feedback/{item}", put(feedback::mark).delete(feedback::remove))

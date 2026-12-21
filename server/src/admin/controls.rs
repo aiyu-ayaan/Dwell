@@ -1,5 +1,6 @@
 //! Controls of an app: reading, changing, history. Undo in the app saves an older setting again.
-use super::{Admin, access::{Member, Permission}, audit, error::Error};
+use super::{Admin, access::{Member, Permission}, audit, error::Error, reports::SMALL};
+use dwell_contract::Platform;
 use crate::controls::{Kind, Rule, Setting};
 use axum::{Json, extract::{Path, State}, http::StatusCode, response::IntoResponse};
 use serde::Deserialize;
@@ -69,6 +70,28 @@ pub async fn remove(State(admin): State<Arc<Admin>>, member: Member, Path((app, 
     audit(&mut *tx, member.id, Some(app), "control.remove", json!({ "key": key })).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)] struct Group { platform: String, version: String, country: String, place: u8, people: u64 }
+
+/// How many devices of the last 30 days would get which value from this setting. Nothing is saved.
+pub async fn preview(State(admin): State<Arc<Admin>>, member: Member, Path((app, key)): Path<(i32, String)>, Json(setting): Json<Setting>) -> Result<Json<Value>, Error> {
+    member.require_in(Permission::ReadApp, app)?;
+    let kind: Kind = sqlx::query_scalar("SELECT kind FROM control WHERE app_id = $1 AND key = $2").bind(app).bind(&key).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
+    setting.check(kind, &platforms(&admin, app).await?).map_err(Error::Bad)?;
+    // The same order as place_in() in controls.rs, a test compares them.
+    let groups: Vec<Group> = admin.ch.rows_with(&format!("SELECT p AS platform, version, country, toUInt8(reinterpretAsUInt32(reverse(substring(SHA256(concat(unhex(replaceAll(toString(install), '-', '')), {{key:String}})), 1, 4))) % 100) AS place, count() AS people
+        FROM (SELECT install, argMax(platform, corrected) AS p, argMax(version, corrected) AS version, argMax(country, corrected) AS country FROM events WHERE app = {app} AND day > today() - 30 GROUP BY install) GROUP BY p, version, country, place"), &[("param_key", &key)]).await?;
+    let mut sums: Vec<(String, Value, u64)> = vec![];
+    for g in groups {
+        let platform = match g.platform.as_str() { "web" => Platform::Web, "desktop" => Platform::Desktop, _ => Platform::Android };
+        let value = setting.value_at(platform, &g.version, &g.country, g.place);
+        match sums.iter_mut().find(|s| s.0 == g.platform && s.1 == value) { Some(s) => s.2 += g.people, None => sums.push((g.platform, value, g.people)) }
+    }
+    sums.sort_by_key(|s| std::cmp::Reverse(s.2));
+    // A line about a country would otherwise tell how many people a small place has.
+    let named = setting.rules.iter().any(|r| !r.countries.is_empty());
+    Ok(Json(sums.into_iter().map(|(platform, value, people)| json!({ "platform": platform, "value": value, "people": (!named || people >= SMALL).then_some(people) })).collect()))
 }
 
 pub async fn history(State(admin): State<Arc<Admin>>, member: Member, Path((app, key)): Path<(i32, String)>) -> Result<Json<Value>, Error> {

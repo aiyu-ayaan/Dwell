@@ -61,7 +61,8 @@ async fn numbers_match_a_hand_count() {
     sqlx::query(sqlx::AssertSqlSafe(format!("ALTER TABLE app ALTER id RESTART WITH {id}"))).execute(&s.pg).await.unwrap();
     owner.json(Method::POST, "/api/apps", json!({ "name": "A", "platforms": ["web", "android"] })).await;
     let ch = ClickHouse::from_env();
-    let day = |ago: i64| chrono::Utc::now() - chrono::TimeDelta::days(ago);
+    let now = chrono::Utc::now(); // once, so that times with the same distance are the same
+    let day = |ago: i64| now - chrono::TimeDelta::days(ago);
     let (anna, ben, cleo) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
     // `early` is how many seconds before now, on the day `ago` days back.
     let early = |who: Uuid, ago: i64, early: i64, visit: u128, name: &str, platform: &str, version: &str, country: &str| { let at = (day(ago) - chrono::TimeDelta::seconds(early)).format("%F %T%.3f").to_string();
@@ -122,6 +123,19 @@ async fn numbers_match_a_hand_count() {
     assert_eq!(owner.status(Method::GET, &one, Value::Null).await, 404);
     assert_eq!((owner.get("/api/feedback").await, owner.get("/api/reports?days=7").await["all"]["sum"]["people"].clone()), (json!([]), json!(11.0)));
     for bad in ["days=8", "platform=web'"] { assert_eq!(owner.status(Method::GET, &format!("/api/reports/usage?{bad}"), Value::Null).await, 400); }
+
+    // Who gets what: counted in ClickHouse, and compared with what each device is told.
+    assert_eq!(owner.status(Method::POST, &format!("/api/apps/{id}/controls"), json!({ "key": "beta", "kind": "switch", "name": "Beta", "value": false })).await, 201);
+    let half = json!({ "name": "Beta", "value": false, "rules": [{ "platforms": ["web"], "percent": 50, "value": true }] });
+    let preview = owner.json(Method::POST, &format!("/api/apps/{id}/controls/beta/preview"), half.clone()).await;
+    let control = dwell_server::controls::Control { key: "beta".into(), setting: serde_json::from_value(half).unwrap() };
+    let installs: Vec<Uuid> = ch.query(&format!("SELECT DISTINCT install FROM events WHERE app = {id} AND platform = 'web' FORMAT TSV")).await.unwrap().lines().map(|l| l.parse().unwrap()).collect();
+    let on = installs.iter().filter(|i| control.value_for(&dwell_server::controls::Who { platform: dwell_contract::Platform::Web, version: "2", country: "", install: **i }) == json!(true)).count();
+    let sum = |v: bool| preview.as_array().unwrap().iter().filter(|p| p["value"] == json!(v)).map(|p| p["people"].as_u64().unwrap()).sum::<u64>() as usize;
+    assert_eq!((sum(true), sum(false)), (on, installs.len() - on));
+    let one_country = json!({ "name": "Beta", "value": false, "rules": [{ "countries": ["DE"], "percent": 100, "value": true }] });
+    assert!(owner.json(Method::POST, &format!("/api/apps/{id}/controls/beta/preview"), one_country).await.as_array().unwrap().iter().all(|p| p["people"].as_u64().is_none_or(|n| n >= 10)));
+    assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{id}/controls/beta"), Value::Null).await, 204);
 
     // The whole app, with everything in both databases.
     let path = format!("/api/apps/{id}");
