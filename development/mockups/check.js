@@ -96,6 +96,7 @@ async function adding() {
 (async () => {
   const before = localStorage.getItem('dwell-mockup-2'), t = performance.now(); // your own test apps come back at the end
   const run = async list => { const q = [...list]; await Promise.all([1, 2, 3, 4].map(async () => { while (q.length) { const job = q.shift(); try { await visit(...job); } catch (e) { ok(job.join(' '), false, e.stack); } } })); };
+  localStorage.removeItem('dwell-mockup-2'); delete store.keys; delete store.apps; // always the same start, also after a run that was cut off
   try {
     numbers(); const pages = ['index', 'analytics', 'platforms', 'places', 'users', 'config', 'user', 'add'];
     await run([1440, 390].flatMap(w => ['all', 'fieldnote'].flatMap(app => pages.filter(p => !(app === 'all' && p === 'user')).map(p => [p, app, w])))); await adding();

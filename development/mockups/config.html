@@ -69,7 +69,7 @@ if (all) {
     $('#again').onclick = () => { key.off = false; log('Switched on again'); save(); draw(); $('#kill').focus(); toast('On again, as before'); };
     const info = () => { const a = appOf($('#target').value), has = keysOf(a.id).some(k => k.k === key.k), lost = key.rules.filter(r => !r.p.some(p => a.p.includes(p))).length; $('#cgo').disabled = has; $('#cinfo').textContent = has ? `${a.name} already has this control. Open it there to change it.` : `${a.name} gets its own copy. Later changes stay separate.${lost ? ` Settings for ${Object.keys(P).filter(p => here.p.includes(p) && !a.p.includes(p)).map(p => P[p]).join(' and ')} are left out, because ${a.name} does not run there.` : ''}`; };
     $('#copy').onclick = () => { $('#ct').innerHTML = `Copy “${esc(keyName(key))}” to another app`; const free = APPS.find(a => a !== here && !keysOf(a.id).some(k => k.k === key.k)); if (free) $('#target').value = free.id; info(); $('#cd').showModal(); }; $('#target').onchange = info;
-    $('#cd').onclose = e => { if (e.target.returnValue === 'copy') { const a = appOf($('#target').value); keysOf(a.id).push(copyKey(key, a, here.name)); save(); toast(`Copied to ${a.name}`); } e.target.returnValue = ''; };
+    $('#cd').onclose = e => { const a = appOf($('#target').value); if (e.target.returnValue === 'copy' && !keysOf(a.id).some(k => k.k === key.k)) { keysOf(a.id).push(copyKey(key, a, here.name)); save(); toast(`Copied to ${a.name}`); } e.target.returnValue = ''; };
     rules(); draw();
   }
 }
