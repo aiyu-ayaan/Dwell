@@ -1,0 +1,10 @@
+[package]
+name = "dwell-location"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ipnet = "2"
+maxminddb = "0.34"
+serde = { version = "1", features = ["derive"] }
