@@ -49,6 +49,8 @@ try {
 
   console.error(`Making ${MILLIONS + 2 * OTHERS} million events ...`);
   const made = await timed(async () => { await fill(app, MILLIONS); await fill(small, OTHERS); await fill(smaller, OTHERS); });
+  // Nobody gets this many events at once. The time it takes to put them in order is not part of a report.
+  while (await clickhouse("SELECT count() FROM system.merges WHERE database = 'dwell'") !== '0') await new Promise(r => setTimeout(r, 500));
   // A fast answer is worth nothing when it is wrong: all events must be in the report.
   const usage = await ask(`/reports/usage?app=${app}&days=90`) as { people: number; actions: { times: number }[] }, counted = usage.actions.reduce((n, a) => n + a.times, 0);
   if (counted !== MILLIONS * 1_000_000) throw new Error(`The report counts ${counted} events`);

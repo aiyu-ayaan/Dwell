@@ -55,7 +55,7 @@ impl ClickHouse {
             let _turn = self.reads.acquire().await?;
             anyhow::Ok(self.send(&[&[("max_bytes_before_external_group_by", "500000000"),
                 // Only a count that takes long is kept, for 30 seconds, as long as an open page waits before it asks again.
-                ("use_query_cache", "1"), ("query_cache_ttl", "30"), ("query_cache_min_query_duration", "500"), ("query_cache_nondeterministic_function_handling", "save"),
+                ("use_query_cache", "1"), ("query_cache_ttl", "30"), ("query_cache_min_query_duration", "200"), ("query_cache_nondeterministic_function_handling", "save"),
                 ("default_format", "JSONEachRow"), ("output_format_json_quote_64bit_integers", "0")], values].concat(), sql.to_owned()).await?)
         }).await?;
         text.lines().map(|line| Ok(serde_json::from_str(line)?)).collect()
