@@ -69,6 +69,31 @@ fn a_folder_that_cannot_be_used_does_not_stop_the_app() {
     assert!(dwell.status().problem.unwrap().contains("https"));
 }
 
+#[test]
+fn a_page_calls_with_the_names_of_the_typescript_library() {
+    let server = Server::start(|a| if a.path == "/v1/config" { super::server::answer(200, "etag: \"1\"\r\n", "{\"values\":{\"a\":1}}") } else { good(a) });
+    let dwell = Dwell::start(config(&server.url, &folder("call")).controls(crate::ControlSettings { defaults: props! { "b" => 2 }, ..Default::default() }));
+    assert!(["changed", "waiting"].contains(&dwell.call("config.refresh", json!([])).unwrap().as_str().unwrap()));
+    until("the answer", || dwell.config().info().waiting);
+    assert_eq!(dwell.call("config.apply", json!([])), Ok(json!(true)));
+    let snapshot = dwell.call("config.snapshot", Value::Null).unwrap();
+    assert_eq!((&snapshot["values"], &snapshot["defaults"], &snapshot["info"]["waiting"], snapshot["info"]["lastAnswer"].is_i64()), (&json!({ "a": 1 }), &json!({ "b": 2 }), &json!(false), true));
+    for (method, args) in [("setConsent", json!([true])), ("setInUse", json!([true])), ("track", json!(["a", { "x": 1 }])), ("track", json!(["b"])), ("track", json!(["c", null])), ("identify", json!([token("7")])), ("reset", json!([])), ("setDetails", json!([{ "plan": "pro" }])), ("flush", json!([]))] {
+        assert_eq!(dwell.call(method, args), Ok(Value::Null), "{method}");
+    }
+    assert_eq!(dwell.call("feedback", json!(["rating", 5, ""])), Ok(json!(true)));
+    assert_eq!(dwell.call("feedback", json!(["idea", null, ""])), Ok(json!(false)));
+    for (method, args) in [("nothing", json!([])), ("setConsent", json!([])), ("setConsent", json!("yes")), ("track", json!([1])), ("track", json!(["a", [1]])), ("identify", json!({})), ("feedback", json!(["praise", 5, ""])), ("feedback", json!(["rating", 4.5, ""])), ("feedback", json!(["rating", 99999999, ""])), ("setDetails", json!([1]))] {
+        assert!(dwell.call(method, args.clone()).is_err(), "{method} {args}");
+    }
+    dwell.close(Duration::from_secs(10));
+    let status = dwell.call("status", json!([])).unwrap();
+    let mut keys: Vec<_> = status.as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort();
+    assert_eq!(keys, ["consent", "dropped", "lastSent", "messages", "problem", "saved", "waiting"]);
+    assert_eq!((&status["waiting"], &status["messages"], &status["dropped"]), (&json!(0), &json!(0), &json!({ "full": 0, "refused": 0, "invalid": 0 })));
+}
+
 /// Started again by the test below as another process.
 #[test]
 fn a_second_process() {

@@ -10,6 +10,7 @@
 //! let limit = dwell.config().whole_number("upload_limit_mb", 20);
 //! ```
 mod answer;
+mod bridge;
 mod check;
 mod controls;
 mod core;
