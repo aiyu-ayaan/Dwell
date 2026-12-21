@@ -5,3 +5,12 @@
 name: dwell-local
 include:
   - path: [docker-compose.yml, deploy/build.yml]
+
+services:
+  nginx: { restart: "no" }
+  intake: { restart: "no" }
+  admin: { restart: "no" }
+  writer: { restart: "no" }
+  postgres: { restart: "no" }
+  clickhouse: { restart: "no" }
+  valkey: { restart: "no" }

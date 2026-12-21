@@ -5,12 +5,14 @@ name: dwell-dev
 services:
   postgres:
     image: postgres:18-alpine
+    restart: "no"
     environment: { POSTGRES_USER: dwell, POSTGRES_PASSWORD: dwell-dev, POSTGRES_DB: dwell }
     ports: ["127.0.0.1:15432:5432"]
     volumes: ["postgres:/var/lib/postgresql"]
     healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dwell"], interval: 2s, retries: 30 }
   clickhouse:
     image: clickhouse/clickhouse-server:26.12.2-alpine
+    restart: "no"
     environment: { CLICKHOUSE_USER: dwell, CLICKHOUSE_PASSWORD: dwell-dev, CLICKHOUSE_DB: dwell }
     ports: ["127.0.0.1:18123:8123"]
     volumes: ["clickhouse:/var/lib/clickhouse"]
@@ -19,6 +21,7 @@ services:
     healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"], interval: 2s, retries: 30 }
   valkey:
     image: valkey/valkey:9.2.2-alpine
+    restart: "no"
     # "always": an event is on disk before the app gets its receipt. See 09-phase-0-results.md.
     command: valkey-server --appendonly yes --appendfsync always --maxmemory 1gb --maxmemory-policy noeviction
     ports: ["127.0.0.1:16379:6379"]
