@@ -243,10 +243,11 @@ pub async fn funnel(State(admin): State<Arc<Admin>>, member: Member, Query(q): Q
     let Some(s) = scope(&admin, &member, &Range { days: q.days, platform: q.platform, app: Some(q.app) }).await? else { return Err(Error::NotFound) };
     let names: Vec<String> = (0..steps.len()).map(|i| format!("param_s{i}")).collect();
     let values: Vec<(&str, &str)> = names.iter().map(String::as_str).zip(steps.iter().map(String::as_str)).collect();
+    let names = (0..steps.len()).map(|i| format!("{{s{i}:String}}")).collect::<Vec<_>>().join(", ");
     let conditions = (0..steps.len()).map(|i| format!("name = {{s{i}:String}}")).collect::<Vec<_>>().join(", ");
     let counts = (1..=steps.len()).map(|i| format!("countIf(level >= {i})")).collect::<Vec<_>>().join(", ");
     // strict_increase: the same event is never two steps.
-    let reached = admin.ch.rows_with::<Reached>(&format!("SELECT [{counts}] AS people FROM (SELECT visitor, windowFunnel({}, 'strict_increase')(toUInt64(toUnixTimestamp64Milli(corrected)), {conditions}) AS level FROM person_events WHERE {} GROUP BY app, visitor)", u64::from(q.hours) * 3_600_000, s.this()), &values).await?;
+    let reached = admin.ch.rows_with::<Reached>(&format!("SELECT [{counts}] AS people FROM (SELECT visitor, windowFunnel({}, 'strict_increase')(toUInt64(toUnixTimestamp64Milli(corrected)), {conditions}) AS level FROM person_events WHERE {} AND name IN ({names}) GROUP BY app, visitor)", u64::from(q.hours) * 3_600_000, s.this()), &values).await?;
     Ok(Json(json!(reached.into_iter().next().map_or(vec![0; steps.len()], |r| r.people))))
 }
 
