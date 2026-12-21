@@ -32,7 +32,7 @@ function toast(text, undo) {
 function page(o) {
   document.title = `${o.title}, Dwell mockup`;
   $('main').innerHTML = `<div class="head"><div><h1>${o.title}</h1>${o.lead ? `<p class="soft">${o.lead}</p>` : ''}</div><div class="actions">${o.actions || ''}</div></div><div data-ready class="stack">${o.body}</div>`;
-  frame(o.nav, { empty: o.empty || ['Nothing here yet', 'There is no data in these dates.', 'Show the last 90 days'], error: o.error || ['The numbers did not load', 'Dwell cannot reach its reporting database. New events are still being saved and will appear later.'], always: o.always, plain: o.plain }, o.crumbs || [o.title]);
+  frame(o.nav, { empty: o.empty || ['Nothing here yet', 'There is no data in these dates.', 'Show the last 90 days'], error: o.error || ['The numbers did not load', 'Nothing is lost. Dwell is still saving what people do, and the numbers come back later.'], always: o.always, plain: o.plain }, o.crumbs || [o.title]);
 }
 const card = (title, sub, body, o = {}) => `<section class="card" ${o.attr || ''}><header><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${o.side || ''}</header><div class="in">${body}</div>${o.foot ? `<footer>${o.foot}</footer>` : ''}</section>`;
 // head: names, a leading > aligns right. rows: [cells, attributes].
@@ -46,7 +46,7 @@ const heatGrid = (cols, rows, none = 'Not yet') => `<div class="heatgrid" style=
 const bars = rows => `<ul class="mix plain">${rows.map(([name, n, pct]) => `<li><span class="fill" style="width:${pct}%"></span><span>${name}</span><b>${fmt(n)}</b><span>${Math.round(pct)}%</span></li>`).join('')}</ul>`;
 // The filter buttons change what `draw` shows. Runs once at the start.
 const onPlatform = draw => { document.addEventListener('platform', e => draw(e.detail)); draw('all'); };
-const spans = (time, where = 'all') => `<div class="span">${Object.entries(time).filter(([p]) => where === 'all' || p === where).map(([p, [md, a, x]]) => `<div class="${p}"><div class="top">${plat(p)}<b>${mins(md)}</b></div><div class="track" aria-hidden="true"><span class="reach" style="width:${x / 1.4}%"></span><span class="mid" style="left:${md / 1.4}%"></span></div><div class="meta"><span>Average ${mins(a)}</span><span>9 of 10 below ${mins(x)}</span></div></div>`).join('')}</div>`;
+const spans = (time, where = 'all') => `<div class="span">${Object.entries(time).filter(([p]) => where === 'all' || p === where).map(([p, [md, a, x]]) => `<div class="${p}"><div class="top">${plat(p)}<b>${mins(md)}</b></div><div class="track" aria-hidden="true"><span class="reach" style="width:${x / 1.4}%"></span><span class="mid" style="left:${md / 1.4}%"></span></div><div class="meta"><span>9 of 10 people stay below ${mins(x)}</span></div></div>`).join('')}</div>`;
 // Which things one person uses: exact sets that add up. kinds: [{ id, name, icon }].
 function overlap(parts, kinds, platforms) {
   const total = add(Object.values(parts)), top = Math.max(...Object.values(parts));
@@ -54,34 +54,36 @@ function overlap(parts, kinds, platforms) {
 }
 // Tabs inside a page. The open tab is part of the address, so it can be shared.
 function tabs(el, list) {
-  const pick = (k, focus) => { $$('[role=tab]', el).forEach(b => { const on = b.dataset.tab === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }); list.forEach(([id]) => ($(`#tab-${id}`).hidden = id !== k)); history.replaceState(null, '', `${location.pathname}${location.search}#${k}`); dispatchEvent(new Event('resize')); };
+  const pick = (k, focus) => { $$('[role=tab]', el).forEach(b => { const on = b.dataset.tab === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }); list.forEach(([id]) => ($(`#tab-${id}`).hidden = id !== k)); history.replaceState(null, '', `${location.pathname}${location.search}#view-${k}`); dispatchEvent(new Event('resize')); };
   el.className = 'tabs'; el.setAttribute('role', 'tablist');
   el.innerHTML = list.map(([k, name]) => `<button role="tab" data-tab="${k}" aria-controls="tab-${k}">${name}</button>`).join('');
   $$('[role=tab]', el).forEach((b, i, bs) => { b.onclick = () => pick(b.dataset.tab); b.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) pick(bs[(i + d + bs.length) % bs.length].dataset.tab, true); }; });
   list.forEach(([k]) => $(`#tab-${k}`).setAttribute('role', 'tabpanel'));
-  const want = location.hash.slice(1); pick(list.some(([k]) => k === want) ? want : list[0][0]);
+  const want = location.hash.slice(6); // after "#view-" pick(list.some(([k]) => k === want) ? want : list[0][0]);
 }
 
 // Frame: navigation, app switcher, platform filter, dates and the switch between screen states.
 function frame(page, states, crumbs) {
   const groups = [['overview', 'analytics', 'platforms', 'users'], ['config', 'feedback', 'campaigns'], ['search', 'store', 'connections'], ['settings']];
-  const label = k => k === 'search' ? 'Search and traffic' : k[0].toUpperCase() + k.slice(1), file = k => k === 'overview' ? 'index' : k; // file names
+  const names = { analytics: 'Reports', platforms: 'Devices', users: 'People', config: 'Controls', campaigns: 'Messages', search: 'Website visitors', store: 'App store', connections: 'Connected services' };
+  const later = ['feedback', 'campaigns', 'search', 'store', 'connections', 'settings']; // not designed yet
+  const label = k => names[k] || k[0].toUpperCase() + k.slice(1), file = k => k === 'overview' ? 'index' : k; // file names
   const app = $('.app'), main = $('main'), broken = SERVICES.some(s => s.stopped && inScope(s.app)) && !store.fixed, news = here?.isNew ? 0 : { all: 21, fieldnote: 12, scan: 6, boards: 3 }[scope];
   const base = location.pathname.endsWith('/user.html') ? 'users.html' : location.pathname.endsWith('/add.html') ? 'index.html' : '';
   const choice = (id, m, name, sub) => `<li><a href="${base}?app=${id}" ${id === scope ? 'aria-current="true"' : ''}>${m}<span><strong>${name}</strong><small>${sub}</small></span>${id === scope ? icon('check') : ''}</a></li>`;
-  const allMark = `<span class="appmark every" aria-hidden="true">${icon('apps')}</span>`, about = a => a.isNew ? 'Waiting for the first event' : `${fmt(people(a.id))} people`;
+  const allMark = `<span class="appmark every" aria-hidden="true">${icon('apps')}</span>`, about = a => a.isNew ? 'Not connected yet' : `${fmt(people(a.id))} people`;
   app.insertAdjacentHTML('beforebegin', '<a class="skip" href="#main">Skip to content</a>');
   app.insertAdjacentHTML('afterbegin', `<aside class="side" id="side"><button class="button menu" data-menu aria-label="Close menu">${icon('close')}</button>
     <details class="switch"><summary aria-label="App: ${esc(scopeName)}. Change app">${here ? mark(here) : allMark}<span><strong>${esc(scopeName)}</strong><small>${here ? about(here) : `${APPS.length} apps together`}</small></span>${icon('updown')}</summary>
       <div class="drop"><ul>${choice('all', allMark, 'All apps', `${fmt(having(APPMIX, 'all'))} people, each counted once`)}</ul><ul>${APPS.map(a => choice(a.id, mark(a), esc(a.name), about(a))).join('')}</ul><a class="addapp" href="add.html">${icon('plus')}Add app</a></div></details>
     <button class="find" data-find>${icon('search')}Search<kbd>/</kbd></button>
-    <nav class="nav" aria-label="Main">${groups.map(g => `<ul>${g.map(k => `<li><a href="${to(file(k))}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}<span>${label(k)}</span>${k === 'connections' && broken ? `<span class="flag">${icon('warn')}<span class="sr">One connection needs attention</span></span>` : k === 'feedback' && news ? `<span class="count">${news}<span class="sr"> new</span></span>` : ''}</a></li>`).join('')}</ul>`).join('')}</nav>
+    <nav class="nav" aria-label="Main">${groups.map(g => `<ul>${g.map(k => `<li><a href="${to(file(k))}" ${k === page ? 'aria-current="page"' : ''}>${icon(k)}<span>${label(k)}</span>${k === 'connections' && broken ? `<span class="flag">${icon('warn')}<span class="sr">One service needs attention</span></span>` : k === 'feedback' && news ? `<span class="count">${news}<span class="sr"> new</span></span>` : ''}</a></li>`).join('')}</ul>`).join('')}</nav>
     <div class="me"><span class="face" aria-hidden="true">MO</span><span><strong>Mira Okafor</strong><small>Owner</small></span></div></aside>`);
-  document.body.insertAdjacentHTML('beforeend', '<label class="mockbox">Mockup, invented data<select id="state" aria-label="Show this screen as"><option value="ready">With data</option><option value="loading">Loading</option><option value="empty">Empty</option><option value="error">Failed to load</option><option value="late">Import is late</option><option value="reset">Reset the mockup</option></select></label>');
+  document.body.insertAdjacentHTML('beforeend', '<label class="mockbox">Mockup, invented data<select id="state" aria-label="Show this screen as"><option value="ready">With data</option><option value="loading">Loading</option><option value="empty">Empty</option><option value="error">Failed to load</option><option value="late">Numbers are late</option><option value="reset">Reset the mockup</option></select></label>');
   const right = document.createElement('div'); main.before(right);
   right.innerHTML = `<header class="bar"><button class="button menu" data-menu aria-label="Open menu" aria-controls="side">${icon('menu')}</button>
     <div class="crumb">${[esc(scopeName), ...crumbs].map((c, i, crumbs) => i < crumbs.length - 1 ? `<span>${c}</span>${icon('next')}` : `<strong>${c}</strong>`).join('')}</div><span class="gap"></span>
-    <div class="pick" role="group" aria-label="Platform" ${scopePlats.length < 2 || states.plain ? 'hidden' : ''}><button data-p="all" aria-pressed="true">All</button>${scopePlats.map(p => `<button class="${p}" data-p="${p}" aria-pressed="false">${icon(p)}${P[p]}</button>`).join('')}</div>
+    <div class="pick" role="group" aria-label="Show only" ${scopePlats.length < 2 || states.plain ? 'hidden' : ''}><button data-p="all" aria-pressed="true">All</button>${scopePlats.map(p => `<button class="${p}" data-p="${p}" aria-pressed="false">${icon(p)}${P[p]}</button>`).join('')}</div>
     <label class="range" ${states.plain ? 'hidden' : ''}><span class="sr">Dates</span><select id="range"><option>Last 30 days</option><option>Last 7 days</option><option>Last 90 days</option></select></label></header>`;
   right.append(main); main.id = 'main'; main.tabIndex = -1;
   document.body.insertAdjacentHTML('beforeend', '<div class="toast" role="status"></div>');
@@ -95,14 +97,15 @@ function frame(page, states, crumbs) {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.side').classList.contains('open-menu')) $('.side [data-menu]').click(); });
   const sw = $('.switch'); document.addEventListener('click', e => { if (!sw.contains(e.target)) sw.open = false; });
   sw.addEventListener('keydown', e => { if (e.key === 'Escape' && sw.open) { e.stopPropagation(); sw.open = false; $('summary', sw).focus(); } });
+  document.addEventListener('click', e => { const k = later.find(k => e.target.closest('a')?.getAttribute('href')?.startsWith(`${k}.html`)); if (k) { e.preventDefault(); toast(`${label(k)} is not designed yet`); } });
   $('[data-find]').onclick = () => toast('Search is not part of this mockup');
   $('#range').onchange = e => { e.target.selectedIndex = 0; toast('This mockup has data for 30 days only'); };
 
   const data = $('[data-ready]'), other = document.createElement('div'); data.after(other); other.setAttribute('aria-live', 'polite');
   // An app without events has nothing to show on report pages.
-  const waiting = here?.isNew && !states.always, empty = waiting ? [`${esc(here.name)} has no data yet`, 'Add the Dwell library to the app and open it once. The first event appears here a few seconds later.', 'Show setup', `add.html?app=${here.id}&setup=1`] : states.empty;
+  const waiting = here?.isNew && !states.always, empty = waiting ? [`${esc(here.name)} has no data yet`, 'Ask your developer to connect the app, then open it once. It appears here a few seconds later.', 'Connect it', `add.html?app=${here.id}&setup=1`] : states.empty;
   const show = s => {
-    if (s === 'reset') { try { localStorage.removeItem('dwell-mockup'); } catch { /* nothing stored */ } location.href = 'index.html?app=all'; return; }
+    if (s === 'reset') { try { localStorage.removeItem('dwell-mockup-2'); } catch { /* nothing stored */ } location.href = 'index.html?app=all'; return; }
     if (waiting && (s === 'ready' || s === 'late')) s = 'empty';
     document.body.dataset.state = s; $('#state').value = s;
     data.hidden = !['ready', 'late'].includes(s);

@@ -1,7 +1,7 @@
 // Invented data for the mockups. An app is one product with its platforms. Added apps are kept in this browser only.
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const store = (() => { try { return JSON.parse(localStorage.getItem('dwell-mockup')) || {}; } catch { return {}; } })();
-const save = () => { try { localStorage.setItem('dwell-mockup', JSON.stringify(store)); } catch { /* private window: changes last until the page closes */ } };
+const store = (() => { try { return JSON.parse(localStorage.getItem('dwell-mockup-2')) || {}; } catch { return {}; } })();
+const save = () => { try { localStorage.setItem('dwell-mockup-2', JSON.stringify(store)); } catch { /* private window: changes last until the page closes */ } };
 const APPS = [
   { id: 'fieldnote', name: 'Fieldnote', p: ['web', 'desktop', 'android'], signin: 'shared' },
   { id: 'scan', name: 'Scan', p: ['android'], signin: 'shared' },
@@ -48,10 +48,10 @@ function daily(kind, app, p = 'all') {
 }
 const mins = m => m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`;
 const METRICS = [
-  { id: 'active', name: 'Active people', show: fmt, note: 'per day', delta: { fieldnote: 8, scan: 21, boards: -4, all: 10 } },
-  { id: 'fresh', name: 'New people', show: fmt, note: 'per day', delta: { fieldnote: 12, scan: 28, boards: -9, all: 15 } },
-  { id: 'visits', name: 'Sessions', show: fmt, note: 'per day', delta: { fieldnote: 5, scan: 19, boards: -3, all: 7 } },
-  { id: 'time', name: 'Time per person, median', show: mins, note: 'on an active day', delta: { fieldnote: -3, scan: 0, boards: 2, all: -1 } } ];
+  { id: 'active', name: 'People', show: fmt, help: 'People who used it at least once that day.', delta: { fieldnote: 8, scan: 21, boards: -4, all: 10 } },
+  { id: 'fresh', name: 'New people', show: fmt, help: 'People who opened it for the first time that day.', delta: { fieldnote: 12, scan: 28, boards: -9, all: 15 } },
+  { id: 'visits', name: 'Visits', show: fmt, help: 'How many times it was used that day. One person can visit often.', delta: { fieldnote: 5, scan: 19, boards: -3, all: 7 } },
+  { id: 'time', name: 'Typical time per person', show: mins, help: 'Half of the people used it for less time that day, half for more.', delta: { fieldnote: -3, scan: 0, boards: 2, all: -1 } } ];
 const valueOf = (kind, app, p = 'all') => kind === 'active' ? people(app, p) : kind === 'time' ? DAILY[app].time[p][0] : add(daily(kind, app, p));
 
 // Day 1, 7 and 30. The first row counts a return on any platform, or in any app.
@@ -79,23 +79,23 @@ const SERVICES = [
 const YES = 'On', NO = 'Off';
 const KEYS = {
   fieldnote: [
-    { k: 'pdf_export', type: 'Yes or no', about: 'Shows the “Export to PDF” button', def: NO, rules: [
-      { p: ['android'], part: 42, when: [['android', 'Android'], ['', 'Version below 2.4.0']], note: 'Older versions crash when they export.', v: NO },
+    { k: 'pdf_export', name: 'Export to PDF', type: 'On or off', about: 'Shows the “Export to PDF” button', def: NO, rules: [
+      { p: ['android'], part: 42, when: [['android', 'Android'], ['', 'Versions older than 2.4.0']], note: 'Older versions crash when they export.', v: NO },
       { p: ['web'], pct: 50, when: [['web', 'Web']], v: YES }, { p: ['desktop', 'android'], when: [['desktop', 'Desktop'], ['android', 'Android']], v: YES }],
-      log: [['Web from 25% to 50% of people', 'Mira', '18 December, 10:14', { rule: 1, pct: 25 }], ['Android below 2.4.0 switched off', 'Jonas', '16 December, 17:52'], ['Web from 0% to 25% of people', 'Mira', '15 December, 09:30', { rule: 1, pct: 0 }], ['Key created', 'Jonas', '11 December, 14:05']] },
-    { k: 'max_upload_mb', type: 'Number', about: 'Largest file a person can add, in MB', def: '50', rules: [{ p: ['desktop'], when: [['desktop', 'Desktop']], v: '200' }], log: [['Desktop from 50 to 200', 'Jonas', '2 December, 11:20'], ['Key created', 'Jonas', '3 November, 09:12']] },
-    { k: 'min_version', type: 'Text', about: 'Older versions ask people to update', def: 'none', rules: [{ p: ['desktop'], when: [['desktop', 'Desktop']], v: '2.6.0' }, { p: ['android'], when: [['android', 'Android']], v: '2.2.0' }], log: [['Android from 2.0.0 to 2.2.0', 'Mira', '28 November, 16:40'], ['Key created', 'Mira', '3 November, 09:10']] },
-    { k: 'new_editor', type: 'Yes or no', about: 'Turns on the rewritten editor', def: NO, rules: [{ p: ['desktop'], pct: 20, when: [['desktop', 'Desktop']], v: YES }], log: [['Desktop from 5% to 20% of people', 'Jonas', '17 December, 13:00', { rule: 0, pct: 5 }], ['Key created', 'Jonas', '9 December, 10:31']] },
-    { k: 'maintenance_notice', type: 'Text', about: 'Shown at the top of the app when not empty', def: 'empty', rules: [], log: [['Key created', 'Mira', '3 November, 09:15']] } ],
+      log: [['Web from 25% to 50% of people', 'Mira', '18 December, 10:14', { rule: 1, pct: 25 }], ['Switched off on Android versions older than 2.4.0', 'Jonas', '16 December, 17:52'], ['Web from 0% to 25% of people', 'Mira', '15 December, 09:30', { rule: 1, pct: 0 }], ['Created', 'Jonas', '11 December, 14:05']] },
+    { k: 'max_upload_mb', name: 'Largest file size', unit: ' MB', type: 'Number', about: 'The biggest file a person can add', def: '50', rules: [{ p: ['desktop'], when: [['desktop', 'Desktop']], v: '200' }], log: [['Desktop from 50 to 200', 'Jonas', '2 December, 11:20'], ['Created', 'Jonas', '3 November, 09:12']] },
+    { k: 'min_version', name: 'Oldest version allowed', unit: ' or newer', type: 'Text', about: 'People with an older version are asked to update', def: 'Any version', rules: [{ p: ['desktop'], when: [['desktop', 'Desktop']], v: '2.6.0' }, { p: ['android'], when: [['android', 'Android']], v: '2.2.0' }], log: [['Android from 2.0.0 to 2.2.0', 'Mira', '28 November, 16:40'], ['Created', 'Mira', '3 November, 09:10']] },
+    { k: 'new_editor', name: 'New editor', type: 'On or off', about: 'Shows the redesigned editor instead of the old one', def: NO, rules: [{ p: ['desktop'], pct: 20, when: [['desktop', 'Desktop']], v: YES }], log: [['Desktop from 5% to 20% of people', 'Jonas', '17 December, 13:00', { rule: 0, pct: 5 }], ['Created', 'Jonas', '9 December, 10:31']] },
+    { k: 'maintenance_notice', name: 'Message at the top of the app', type: 'Text', about: 'A short message for everyone, for example during maintenance', def: 'No message', rules: [], log: [['Created', 'Mira', '3 November, 09:15']] } ],
   scan: [
-    { k: 'pdf_export', type: 'Yes or no', about: 'Saves a scan as PDF', def: YES, rules: [], log: [['Key created', 'Jonas', '14 October, 12:00']] },
-    { k: 'auto_crop', type: 'Yes or no', about: 'Finds the edges of the paper', def: NO, rules: [{ p: ['android'], pct: 60, when: [['android', 'Android']], v: YES }], log: [['Android from 30% to 60% of people', 'Jonas', '19 December, 15:22', { rule: 0, pct: 30 }], ['Key created', 'Jonas', '1 December, 09:00']] },
-    { k: 'max_upload_mb', type: 'Number', about: 'Largest file a person can add, in MB', def: '20', rules: [], log: [['Key created', 'Jonas', '14 October, 12:02']] },
-    { k: 'min_version', type: 'Text', about: 'Older versions ask people to update', def: '1.4.0', rules: [], log: [['Key created', 'Jonas', '14 October, 12:03']] } ],
+    { k: 'pdf_export', name: 'Export to PDF', type: 'On or off', about: 'Saves a scan as PDF', def: YES, rules: [], log: [['Created', 'Jonas', '14 October, 12:00']] },
+    { k: 'auto_crop', name: 'Find the paper automatically', type: 'On or off', about: 'Finds the edges of the paper', def: NO, rules: [{ p: ['android'], pct: 60, when: [['android', 'Android']], v: YES }], log: [['Android from 30% to 60% of people', 'Jonas', '19 December, 15:22', { rule: 0, pct: 30 }], ['Created', 'Jonas', '1 December, 09:00']] },
+    { k: 'max_upload_mb', name: 'Largest file size', unit: ' MB', type: 'Number', about: 'The biggest file a person can add', def: '20', rules: [], log: [['Created', 'Jonas', '14 October, 12:02']] },
+    { k: 'min_version', name: 'Oldest version allowed', unit: ' or newer', type: 'Text', about: 'People with an older version are asked to update', def: '1.4.0', rules: [], log: [['Created', 'Jonas', '14 October, 12:03']] } ],
   boards: [
-    { k: 'live_cursors', type: 'Yes or no', about: 'Shows where others point on a board', def: NO, rules: [{ p: ['web', 'desktop'], pct: 25, when: [['web', 'Web'], ['desktop', 'Desktop']], v: YES }], log: [['Web and Desktop from 10% to 25% of people', 'Mira', '12 December, 10:02', { rule: 0, pct: 10 }], ['Key created', 'Mira', '5 December, 14:18']] },
-    { k: 'max_upload_mb', type: 'Number', about: 'Largest file a person can add, in MB', def: '100', rules: [], log: [['Key created', 'Mira', '20 September, 08:45']] },
-    { k: 'min_version', type: 'Text', about: 'Older versions ask people to update', def: 'none', rules: [{ p: ['desktop'], when: [['desktop', 'Desktop']], v: '1.8.0' }], log: [['Key created', 'Mira', '20 September, 08:47']] } ] };
+    { k: 'live_cursors', name: 'See where others point', type: 'On or off', about: 'Shows where others point on a board', def: NO, rules: [{ p: ['web', 'desktop'], pct: 25, when: [['web', 'Web'], ['desktop', 'Desktop']], v: YES }], log: [['Web and Desktop from 10% to 25% of people', 'Mira', '12 December, 10:02', { rule: 0, pct: 10 }], ['Created', 'Mira', '5 December, 14:18']] },
+    { k: 'max_upload_mb', name: 'Largest file size', unit: ' MB', type: 'Number', about: 'The biggest file a person can add', def: '100', rules: [], log: [['Created', 'Mira', '20 September, 08:45']] },
+    { k: 'min_version', name: 'Oldest version allowed', unit: ' or newer', type: 'Text', about: 'People with an older version are asked to update', def: 'Any version', rules: [{ p: ['desktop'], when: [['desktop', 'Desktop']], v: '1.8.0' }], log: [['Created', 'Mira', '20 September, 08:47']] } ] };
 const clone = x => JSON.parse(JSON.stringify(x));
 // A copied key keeps only the rules for platforms the other app has.
 const copyKey = (key, a, from) => ({ ...clone(key), off: false, rules: clone(key.rules).filter(r => r.p.some(p => a.p.includes(p))).map(r => ({ ...r, p: r.p.filter(p => a.p.includes(p)), when: r.when.filter(([i]) => !P[i] || a.p.includes(i)) })), log: [[`Copied from ${from}`, 'You', 'just now']] });
@@ -144,3 +144,11 @@ const PEOPLE = [
   { id: 'u_41006', name: 'Samuel Osei', apps: ['fieldnote', 'boards'], p: ['web', 'desktop'], days: 17, seen: 'yesterday, 19:30', from: 'Ghana' },
   { id: 'u_49118', name: 'Eline de Vries', apps: ['fieldnote'], p: ['desktop'], days: 14, seen: 'yesterday, 16:02', from: 'Netherlands' },
   { id: 'u_29874', name: 'Noah Clarke', apps: ['boards'], p: ['web'], days: 8, seen: '18 December', from: 'Canada' } ];
+
+// Plain words for what people do. The developer's name stays visible in small letters.
+const ACTIONS = { note_created: 'Created a note', document_exported: 'Exported a document', link_shared: 'Shared a link', search_used: 'Searched', photo_added: 'Added a photo', scan_started: 'Started a scan', text_recognised: 'Got the text from a scan', scan_shared: 'Shared a scan', folder_created: 'Made a folder', board_opened: 'Opened a board', card_created: 'Added a card', member_invited: 'Invited someone', card_commented: 'Commented on a card',
+  survey_answered: 'Answered a question', session_start: 'Opened the app', app_updated: 'Updated the app', signed_in: 'Signed in', signed_up: 'Created an account', first_open: 'Opened it for the first time' };
+const dev = name => `<code class="dev" title="Name your developers use">${esc(name)}</code>`;
+const keyName = key => key.name || key.k;
+const say = (key, v) => /^\d/.test(v) ? v + (key.unit || '') : v; // 50 becomes 50 MB
+const BACK = ['Next day', 'After 7 days', 'After 30 days'];
