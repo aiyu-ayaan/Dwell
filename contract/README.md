@@ -23,6 +23,7 @@ All IDs are UUIDs. Times are milliseconds since 1970 on the device clock. `event
 | 200 with `{"batch": "...", "accepted": 1, "refused": []}` | Saved. Delete the events of this batch. `refused` lists event IDs that will never be valid; delete and count them too |
 | 200 without a receipt for this batch | Not from Dwell. Keep everything |
 | 401 | Unknown or revoked key. A new key works after about 10 seconds |
+| 400, 422 | The batch does not have this format. A mistake in the library |
 | 413 | More than 1 MB or 1,000 events. Split the batch |
 | 429, 503 | Wait for the seconds in `Retry-After`, then send again |
 

@@ -1,9 +1,10 @@
-use dwell_server::{apps, clickhouse::ClickHouse, migrate, settings};
+use dwell_server::{apps, clickhouse::ClickHouse, intake, migrate, settings};
 use sqlx::PgPool;
 
 const HELP: &str = "usage: dwell-server <command>
   migrate                                        create or update the tables
-  create-app <name> <web,desktop,android> [zone]  add an app and print its key";
+  create-app <name> <web,desktop,android> [zone]  add an app and print its key
+  intake                                         service: take events from apps";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -16,6 +17,8 @@ async fn main() -> anyhow::Result<()> {
             let (id, key) = apps::create(&postgres().await?, name, &platforms, zone.first().unwrap_or(&"UTC")).await?;
             println!("app {id}, key {key}");
         }
+        // Lazy: the intake starts while PostgreSQL is down.
+        ["intake"] => intake::run(PgPool::connect_lazy(&settings::database_url())?).await?,
         _ => anyhow::bail!(HELP),
     }
     Ok(())
