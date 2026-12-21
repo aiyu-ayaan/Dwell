@@ -40,6 +40,13 @@ fn app(case: &Value) -> (App, Server) {
     (app, server)
 }
 
+/// The same app at its next start, with the values of an earlier answer.
+fn with_values(mut app: App, values: &Value, etag: &str) -> App {
+    app.core.state.controls = crate::controls::Saved { values: values.as_object().unwrap().clone(), etag: Some(etag.into()), at: Some(START) };
+    app.core.save();
+    app.again(START)
+}
+
 fn one(app: &mut App) {
     let Next::Send(r) = app.core.next() else { panic!("nothing to send") };
     let a = app.world.send(&r);
@@ -126,6 +133,58 @@ fn feedback_that_is_kept() {
         let before = app.status().messages;
         let good = app.feedback(kind, case["score"].as_i64().map(|s| s as i16), &text(&case, "message"));
         assert_eq!((json!(good), app.status().messages - before), (case["good"].clone(), usize::from(good)), "{case}");
+    }
+}
+
+#[test]
+fn answers_to_a_question_for_controls() {
+    for case in cases("config_answers") {
+        let (app, _server) = app(&case);
+        let mut app = with_values(app, &json!({ "a": 1 }), "\"old\"");
+        (app.core.asking.missing, app.core.asking.asked) = (true, None);
+        one(&mut app);
+        let saved = &app.core.state.controls;
+        match case["do"].as_str().unwrap() {
+            "save" => {
+                assert_eq!((json!(saved.values), json!(saved.etag)), (case["values"].clone(), case["etag"].clone()), "{case}");
+                assert_eq!(app.config().whole_number("a", 0), 1, "they count at the next start");
+                assert!(app.config().info().waiting && app.config().apply() && !app.config().info().waiting);
+                assert_eq!(json!(app.config().all()), case["values"]);
+            }
+            what => {
+                assert_eq!((json!(saved.values), saved.etag.as_deref()), (json!({ "a": 1 }), Some("\"old\"")), "{case}");
+                if what == "keep" { assert_eq!((app.waits(), app.config().info().problem), (None, None)); continue }
+                assert!(app.config().info().problem.is_some());
+                let (from, to) = if what == "wait" { let s = case["seconds"].as_f64().unwrap(); (s, s * 1.5) } else { (5.0, 10.0) };
+                // Never sooner than 10 seconds after the last question.
+                assert_eq!(app.waits(), Some(from.max(10.0)), "{case}");
+                *app.world.random.lock().unwrap() = 1.0;
+                app.pass(from.max(10.0));
+                app.core.asking.pace.ok();
+                one(&mut app);
+                assert_eq!(app.waits(), Some(to.max(10.0)), "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn reads_of_controls() {
+    let all: Value = serde_json::from_str(include_str!("../../../../contract/cases.json")).unwrap();
+    let app = with_values(App::new("reads"), &all["config_reads"]["values"], "\"x\"");
+    for read in all["config_reads"]["reads"].as_array().unwrap() {
+        let (key, default, c) = (read["key"].as_str().unwrap(), &read["default"], app.config());
+        let (got, unset) = match read["as"].as_str().unwrap() {
+            "bool" => (json!(c.bool(key, default.as_bool())), json!(c.bool(key, None))),
+            "text" => (json!(c.text(key, default.as_str())), json!(c.text(key, None))),
+            "number" => (json!(c.number(key, default.as_f64())), json!(c.number(key, None))),
+            "whole_number" => (json!(c.whole_number(key, default.as_i64())), json!(c.whole_number(key, None))),
+            _ => (c.json(key, default.clone()), c.json(key, None)),
+        };
+        // 20 and 20.0 are the same number.
+        let same = |a: &Value, b: &Value| a == b || a.as_f64().is_some() && a.as_f64() == b.as_f64();
+        assert!(same(&got, &read["gives"]), "{read} gave {got}");
+        assert!(got == unset || same(&got, default), "{read}");
     }
 }
 

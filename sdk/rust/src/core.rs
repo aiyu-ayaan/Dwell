@@ -1,12 +1,13 @@
 //! Everything the library decides, without threads: what is kept, what is sent next, and what an answer changes.
 use crate::answer::{self, Do, Pace};
+use crate::controls::{Asking, Controls, good_details};
 use crate::queue::Queue;
 use crate::state::{Disk, Dropped, State};
 use crate::world::{self, Answer, At, Request, World};
 use crate::{Config, DROPPED, Props, Status, props};
 use dwell_contract::{Batch, Event, Feedback, Identify};
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc::Sender};
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -34,8 +35,8 @@ pub struct Core {
     pub disk: Disk,
     pub queue: Queue,
     /// Where to send, or why not.
-    url: Result<String, String>,
-    in_use: bool,
+    pub url: Result<String, String>,
+    pub in_use: bool,
     /// The app left the front, and the library adds nothing until it returns.
     away: bool,
     /// The last event of this process, on the clock that only counts forward.
@@ -44,18 +45,22 @@ pub struct Core {
     go: bool,
     /// Events in one batch. Smaller after the server said "too large".
     limit: usize,
-    busy: Option<Busy>,
+    pub busy: Option<Busy>,
     pub pace: Pace,
+    pub asking: Asking,
     pub problem: Option<String>,
     /// Stays until there is a new token, also when sending events works.
     pub sign_in_problem: Option<String>,
 }
 
 /// What the app can read at any time without waiting.
-pub struct Shared { pub status: Mutex<Status> }
+pub struct Shared { pub status: Mutex<Status>, pub controls: Controls, pub jobs: Sender<Job> }
+
+/// One call of the app, done by the thread that owns everything.
+pub type Job = Box<dyn FnOnce(&mut Core) + Send>;
 
 /// The one request that is on its way.
-enum Busy { Link(Uuid, String), Feedback(Uuid), Batch(Uuid, HashSet<Uuid>) }
+pub enum Busy { Controls, Link(Uuid, String), Feedback(Uuid), Batch(Uuid, HashSet<Uuid>) }
 
 pub enum Next {
     Send(Request),
@@ -65,12 +70,13 @@ pub enum Next {
 
 impl Core {
     /// Reads only the small state file. The events are read by `load`, away from the app's thread.
-    pub fn new(config: Config, world: Arc<dyn World>) -> Self {
+    pub fn new(mut config: Config, world: Arc<dyn World>, jobs: Sender<Job>) -> Self {
         let (disk, state) = Disk::open(&config.folder);
-        let shared = Arc::new(Shared { status: Mutex::default() });
+        config.controls.details = good_details(config.controls.details);
+        let shared = Arc::new(Shared { status: Mutex::default(), controls: Controls::new(&config.controls, &state.controls, jobs.clone()), jobs });
         Self {
             url: world::address(&config.url), queue: Queue::in_memory(config.max_bytes), dirty: true,
-            in_use: false, away: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), problem: None, sign_in_problem: None,
+            in_use: false, away: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), asking: Asking::new(), problem: None, sign_in_problem: None,
             config, world, shared, state, disk,
         }
     }
@@ -115,7 +121,7 @@ impl Core {
         self.in_use = in_use;
         self.away = !in_use;
         self.record(at, Uuid::now_v7(), if in_use { OPENED } else { CLOSED }, Props::new());
-        if in_use { self.pace.hurry() } else { self.go = true }
+        if in_use { self.pace.hurry(); self.asking.pace.hurry() } else { self.go = true }
     }
 
     /// Needs no consent: the person sends it on purpose, and it has no visitor.
@@ -166,8 +172,12 @@ impl Core {
             if now >= last + ACTIVE_EVERY { self.record(at, Uuid::now_v7(), ACTIVE, Props::new()) }
             wake = Some(self.last.unwrap_or(now) + ACTIVE_EVERY);
         }
-        let mut wake_at = |t: i64| Next::Wait(Some(wake.map_or(t, |w| w.min(t))));
         if self.busy.is_some() || self.url.is_err() { return Next::Wait(wake) }
+        if let Some(due) = self.ask_at(now) {
+            if due <= now { return self.ask() }
+            wake = Some(wake.map_or(due, |w| w.min(due)));
+        }
+        let wake_at = |t: i64| Next::Wait(Some(wake.map_or(t, |w| w.min(t))));
         if let Some(until) = self.pace.until(now) { return wake_at(until) }
         if let Some(l) = self.state.links.first() {
             let next = self.request("/v1/identify", &Identify { install: self.state.install, visitor: l.visitor, platform: self.config.platform, token: l.token.clone() });
@@ -188,7 +198,7 @@ impl Core {
         self.request("/v1/batch", &batch)
     }
 
-    fn request(&self, path: &str, body: &impl serde::Serialize) -> Next {
+    pub fn request(&self, path: &str, body: &impl serde::Serialize) -> Next {
         let url = format!("{}{path}", self.url.as_deref().unwrap_or_default());
         Next::Send(Request { url, key: self.config.app_key.clone(), body: serde_json::to_vec(body).unwrap_or_default(), etag: None, timeout: Duration::from_secs(30) })
     }
@@ -211,6 +221,7 @@ impl Core {
         let at = self.world.at();
         match self.busy.take() {
             None => {}
+            Some(Busy::Controls) => self.controls_answered(at, a),
             Some(Busy::Link(visitor, token)) => self.link_answered(at, &a, visitor, &token),
             Some(Busy::Feedback(id)) => match answer::feedback(&a, id) {
                 Do::Done(()) => { self.state.feedback.retain(|f| f.id != id); self.arrived(at) }
@@ -247,10 +258,7 @@ impl Core {
     }
 
     pub fn hold<T>(&mut self, at: At, todo: &Do<T>, a: &Answer) {
-        match todo {
-            Do::Wait(seconds) => self.pace.wait(*seconds, at.forward, self.world.random()),
-            _ => self.pace.back_off(at.forward, self.world.random()),
-        }
+        self.pace.hold(todo, at.forward, self.world.random());
         self.problem = Some(why(a));
     }
 
@@ -262,7 +270,7 @@ impl Core {
         self.record(at, Uuid::now_v7(), DROPPED, props! { "full" => full, "refused" => refused, "invalid" => invalid });
     }
 
-    fn save(&mut self) {
+    pub fn save(&mut self) {
         self.dirty = false;
         self.disk.save(&self.state);
     }

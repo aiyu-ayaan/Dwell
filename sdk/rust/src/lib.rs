@@ -1,12 +1,14 @@
 //! Rust SDK. So far: consent, sessions and events, without the thread that runs them.
 mod answer;
 mod check;
+mod controls;
 mod core;
 mod people;
 mod queue;
 mod state;
 mod world;
 
+pub use controls::{Apply, ConfigInfo, ControlSettings, Controls, Refreshed, Source};
 pub use dwell_contract::{FeedbackKind, Platform};
 pub use serde_json::Value;
 pub use state::Dropped;
@@ -38,16 +40,27 @@ pub struct Config {
     version: String,
     folder: PathBuf,
     platform: Platform,
+    language: String,
+    system: String,
+    system_version: String,
+    controls: ControlSettings,
     max_bytes: u64,
 }
 
 impl Config {
     /// `folder` is where the app keeps its own data. Dwell makes a folder `dwell` in it.
     pub fn new(url: impl Into<String>, app_key: impl Into<String>, version: impl Into<String>, folder: impl Into<PathBuf>) -> Self {
-        Self { url: url.into(), app_key: app_key.into(), version: version.into(), folder: folder.into(), platform: Platform::Desktop, max_bytes: 50 << 20 }
+        Self { url: url.into(), app_key: app_key.into(), version: version.into(), folder: folder.into(), platform: Platform::Desktop, language: String::new(), system: std::env::consts::OS.into(), system_version: String::new(), controls: ControlSettings::default(), max_bytes: 50 << 20 }
     }
     /// Desktop, unless said otherwise.
     pub fn platform(self, platform: Platform) -> Self { Self { platform, ..self } }
+    /// As the system gives it, for example "pt-BR". Without it, lines of controls about languages do not fit.
+    pub fn language(self, language: impl Into<String>) -> Self { Self { language: language.into(), ..self } }
+    /// windows, macos, linux, android, ios or chromeos. Known without being said.
+    pub fn system(self, system: impl Into<String>) -> Self { Self { system: system.into(), ..self } }
+    /// Numbers and dots, for example "10.0.22631".
+    pub fn system_version(self, version: impl Into<String>) -> Self { Self { system_version: version.into(), ..self } }
+    pub fn controls(self, controls: ControlSettings) -> Self { Self { controls, ..self } }
 }
 
 /// For a debug screen.

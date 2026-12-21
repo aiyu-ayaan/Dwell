@@ -1,4 +1,5 @@
 //! What is remembered between two starts, except the events: one small file, replaced in one step.
+use crate::controls::Saved;
 use crate::people::Link;
 use dwell_contract::Feedback;
 use serde::{Deserialize, Serialize};
@@ -23,11 +24,12 @@ pub struct State {
     pub feedback: Vec<Feedback>,
     pub dropped: Dropped,
     pub last_sent: Option<i64>,
+    pub controls: Saved,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { install: Uuid::new_v4(), visitor: Uuid::new_v4(), session: None, last_use: 0, analytics: false, person: None, links: Vec::new(), feedback: Vec::new(), dropped: Dropped::default(), last_sent: None }
+        Self { install: Uuid::new_v4(), visitor: Uuid::new_v4(), session: None, last_use: 0, analytics: false, person: None, links: Vec::new(), feedback: Vec::new(), dropped: Dropped::default(), last_sent: None, controls: Saved::default() }
     }
 }
 

@@ -1,13 +1,13 @@
 //! A world in which the test sets the clock, chance and the answers.
 use super::folder;
-use crate::core::{Core, Next};
+use crate::core::{Core, Job, Next};
 use crate::world::{Answer, At, Real, Request, World};
-use crate::{Config, Status};
+use crate::{Config, ControlSettings, Status};
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use dwell_contract::{Feedback, FeedbackKind};
 use serde_json::{Value, json};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc::Receiver};
 
 pub const START: i64 = 1_790_000_000_000;
 
@@ -20,16 +20,19 @@ impl World for Fake {
 }
 
 /// One start of an app, driven by hand.
-pub struct App { pub core: Core, pub world: Arc<Fake> }
+pub struct App { pub core: Core, pub world: Arc<Fake>, jobs: Receiver<Job> }
 
 impl App {
-    pub fn new(name: &str) -> Self { Self::start(Config::new("http://localhost:1", "app_x", "1.0", folder(name)), START) }
+    pub fn new(name: &str) -> Self { Self::start(Config::new("http://localhost:1", "app_x", "1.0", folder(name)).controls(ControlSettings { refresh_seconds: 86_400, ..Default::default() }), START) }
 
     pub fn start(config: Config, ts: i64) -> Self {
         let world = Arc::new(Fake { at: Mutex::new(At { ts, forward: 5 }), random: Mutex::new(0.0), real: Real::new() });
-        let mut core = Core::new(config, world.clone());
+        let (tell, jobs) = std::sync::mpsc::channel();
+        let mut core = Core::new(config, world.clone(), tell);
         core.load();
-        Self { core, world }
+        // Tests that are not about controls start with an answer.
+        (core.asking.missing, core.asking.asked) = (false, Some(5));
+        Self { core, world, jobs }
     }
 
     /// Ends this process, without a word, and starts the next one.
@@ -85,6 +88,10 @@ impl App {
         while let Next::Send(r) = self.core.next() { let a = self.world.send(&r); self.core.answered(a); }
         self.core.settle();
     }
+    /// Does what was handed to the thread that a real app has.
+    pub fn work(&mut self) { while let Ok(job) = self.jobs.try_recv() { job(&mut self.core) } }
+    pub fn config(&self) -> &crate::Controls { &self.core.shared.controls }
+
     /// The names that wait, oldest first.
     pub fn names(&self) -> Vec<String> { self.core.queue.iter().map(|w| w.event.name.clone()).collect() }
 }

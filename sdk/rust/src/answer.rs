@@ -88,6 +88,10 @@ impl Pace {
         self.by_server = true;
     }
 
+    pub fn hold<T>(&mut self, todo: &Do<T>, now: i64, random: f64) {
+        if let Do::Wait(seconds) = todo { self.wait(*seconds, now, random) } else { self.back_off(now, random) }
+    }
+
     /// Ends a wait that the server did not ask for.
     pub fn hurry(&mut self) { if !self.by_server { self.until = None } }
 
