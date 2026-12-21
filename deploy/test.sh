@@ -76,6 +76,8 @@ sleep 11
 send 200; sent=$((sent - 1)); echo "ok: owner signs in, adds an app, and its key works"
 app() { curl -s -m 20 -H "x-app-key: $key" -H 'content-type: application/json' -d "$2" $url/v1/$1; }
 [ "$(app config '{"install":"'$(uuidgen)'","platform":"web","version":"1"}')" = '{"values":{"pdf_export":true}}' ] || fail "the app does not get its control"
+ask='{"install":"'$(uuidgen)'","platform":"web","version":"1"}'; tag=$(curl -s -m 20 --compressed -D - -o /dev/null -H "x-app-key: $key" -H 'content-type: application/json' -d "$ask" $url/v1/config | grep -i '^etag:' | cut -d' ' -f2- | tr -d '\r')
+[ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H "if-none-match: $tag" -H "x-app-key: $key" -H 'content-type: application/json' -d "$ask" $url/v1/config)" = 304 ] || fail "an app with the current values gets them again"
 note=$(uuidgen); for _ in 1 2; do app feedback '{"id":"'$note'","install":"'$note'","platform":"web","version":"1","kind":"idea","message":"Hello"}' | grep -q "$note" || fail "feedback"; done
 [ "$(api $url/api/feedback?app=$id2 | grep -o "$note" | wc -l)" = 1 ] || fail "feedback is not there exactly once"
 for _ in $(seq 20); do fields=$(api $url/api/apps/$id2/fields); grep -q '"pages"' <<<"$fields" && break; sleep 0.5; done

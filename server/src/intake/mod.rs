@@ -3,11 +3,12 @@ mod check;
 mod feedback;
 mod identify;
 
-use crate::{apps::{self, AppInfo}, controls::{self, Control, Who}, location::{address, place::{Place, Places}}, queue, secret::Key, settings};
+use crate::{apps::{self, AppInfo}, controls::{self, Control, Who}, location::{address, place::{Place, Places}}, queue, secret::{self, Key}, settings};
 use axum::{Json, Router, extract::{ConnectInfo, DefaultBodyLimit, Request, State}, http::{HeaderMap, HeaderName, Method, StatusCode, header}, middleware::{Next, from_fn_with_state}, response::{IntoResponse, Response}, routing::{get, post}};
 use dwell_contract::{Batch, Config, ConfigRequest, Receipt};
 use ipnet::IpNet;
 use redis::{AsyncCommands, aio::ConnectionManager};
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use std::{collections::HashMap, net::SocketAddr, sync::{Arc, RwLock}, time::Duration};
 use tokio::sync::Semaphore;
@@ -39,7 +40,7 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
     tokio::spawn(refresh(intake.clone()));
 
     // Any website may send, because the key decides which app it is. Nothing here can be read.
-    let cors = CorsLayer::new().allow_origin(Any).allow_methods([Method::POST]).allow_headers([header::CONTENT_TYPE, HeaderName::from_static("x-app-key")]).max_age(Duration::from_secs(3600));
+    let cors = CorsLayer::new().allow_origin(Any).allow_methods([Method::POST]).allow_headers([header::CONTENT_TYPE, header::IF_NONE_MATCH, HeaderName::from_static("x-app-key")]).expose_headers([header::ETAG, header::RETRY_AFTER]).max_age(Duration::from_secs(3600));
     let routes = Router::new()
         .route("/v1/batch", post(batch))
         .route("/v1/config", post(config))
@@ -97,8 +98,21 @@ async fn config(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInf
     let country = place.country.as_deref().unwrap_or("");
     let who = Who { language: &ask.language, system: &ask.system, system_version: &ask.system_version, details: Some(&ask.details), ..Who::seen(ask.platform, &ask.version, country) };
     let controls = intake.controls.read().unwrap();
-    let values = controls.get(&app.id).into_iter().flatten().filter_map(|c| Some((c.key.clone(), c.setting.value_for(&c.key, &who, ask.install)?))).collect();
-    Json(Config { values }).into_response()
+    let values: serde_json::Map<_, _> = controls.get(&app.id).into_iter().flatten().filter_map(|c| Some((c.key.clone(), c.setting.value_for(&c.key, &who, ask.install)?))).collect();
+    let tag = tag(&values);
+    if has(&headers, &tag) { return (StatusCode::NOT_MODIFIED, [(header::ETAG, tag)]).into_response() }
+    ([(header::ETAG, tag)], Json(Config { values })).into_response()
+}
+
+/// Names these values. It depends only on them, so every server and every start gives the same.
+fn tag(values: &serde_json::Map<String, serde_json::Value>) -> String {
+    let hash = Sha256::digest(serde_json::to_vec(values).unwrap_or_default());
+    format!("\"{}\"", secret::base64_url(&hash[..12]))
+}
+
+/// nginx puts W/ in front of the tag when it makes an answer smaller.
+fn has(headers: &HeaderMap, tag: &str) -> bool {
+    headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(',').any(|t| t.trim().trim_start_matches("W/") == tag))
 }
 
 impl Intake {
@@ -120,4 +134,21 @@ impl Intake {
 
 fn later(seconds: u64) -> Response {
     (StatusCode::SERVICE_UNAVAILABLE, [(header::RETRY_AFTER, seconds.to_string())]).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn an_app_that_has_the_values_is_recognised() {
+        let tag_of = |v: serde_json::Value| tag(v.as_object().unwrap());
+        let now = tag_of(json!({ "a": 1, "b": { "c": [true] } }));
+        assert_eq!(now, tag_of(json!({ "b": { "c": [true] }, "a": 1 })), "the order does not matter");
+        assert_ne!(now, tag_of(json!({ "a": 1, "b": { "c": [false] } })));
+        let sent = |v: &str| HeaderMap::from_iter([(header::IF_NONE_MATCH, v.parse().unwrap())]);
+        for yes in [now.clone(), format!("W/{now}"), format!("\"old\", W/{now}")] { assert!(has(&sent(&yes), &now), "{yes}"); }
+        assert!(!has(&sent("\"old\""), &now) && !has(&HeaderMap::new(), &now));
+    }
 }

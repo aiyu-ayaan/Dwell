@@ -56,10 +56,39 @@ After a sign-out an app starts a new visitor and keeps its install. Otherwise tw
 `POST /v1/config`, header `x-app-key: app_...`
 
 ```json
-{ "install": "7c9e…", "platform": "web", "version": "2.1.0" }
+{ "install": "7c9e…", "platform": "web", "version": "2.1.0",
+  "language": "pt-BR", "system": "windows", "system_version": "10.0.22631",
+  "details": { "plan": "pro", "seats": 5 } }
 ```
 
-The answer is `{"values": {"pdf_export": true}}` with final values. The rules stay on the server. A control that is missing in the answer has no value: use the one built into the app. A change in the admin app arrives here within about 10 seconds. An app keeps the last answer and starts without waiting for a new one. Values are public, so never put a secret there.
+| Field | Meaning |
+| --- | --- |
+| `install`, `platform`, `version` | Needed. A version without numbers, for example `dev`, fits no line about versions |
+| `language` | As the system gives it. `pt_BR` is the same as `pt-BR` |
+| `system` | `windows`, `macos`, `linux`, `android`, `ios` or `chromeos` |
+| `system_version` | Numbers and dots |
+| `details` | What the app knows itself, up to 100. Text, numbers, `true` and `false`. Dwell uses them for this answer and never stores them |
+
+Everything that is not needed may be missing. A line that asks for something the app did not send does not fit.
+
+The answer is `{"values": {"pdf_export": true}}` with final values. The rules stay on the server. A change in the admin app arrives here within about 10 seconds.
+
+| Answer | Meaning |
+| --- | --- |
+| 200 | All values for this install. A control that is missing has no value: use the one built into the app, also when an older answer had one |
+| 304 | Nothing changed since the answer whose `ETag` was sent in `If-None-Match`. Keep the saved values |
+| 401 | The app key is wrong or switched off. Keep the saved values and wait a day |
+| 422 | A field is wrong, or there are too many details. A mistake in the library |
+| 429, 503 | Wait for the seconds in `Retry-After`, then ask again. Without it, wait longer after each try |
+
+What an app does:
+
+- It starts with the saved values, else with the built-in ones, and never waits for an answer.
+- It asks at each start and every 15 minutes while it is in use. It asks again when the language or a detail changed.
+- It saves an answer whole, together with its `ETag`. An answer that is broken or cut off changes nothing.
+- It uses the built-in value when a value has another type than the app expects.
+- It takes over new values at a quiet moment, for example the next start. A screen should not change while somebody uses it.
+- Values are public, so never put a secret there.
 
 ## Send feedback
 
