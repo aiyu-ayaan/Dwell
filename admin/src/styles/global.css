@@ -22,8 +22,8 @@
   --field: #7a7f8c;
   --ink: #15161a; --soft: #5b606e; --focus: #1d6fe8; --bad: #c62828;
   --web: #1d75d8; --desktop: #d35415; --android: #008a70;
-  --app1: #7b68d8; --app2: #b57600; --app3: #cf3676;
-  --good: #168046; --warn: #b46900; --on-colour: #ffffff;
+  --app1: #6b57cc; --app2: #945c00; --app3: #c22b6b;
+  --good: #168046; --warn: #9a5700; --on-colour: #ffffff;
   --danger: #b3261e; --danger-hover: #961e17; --on-danger: #fff; --bad-line: #f0b8b5; --bad-panel: #fdf2f2; --warn-line: #ebd18e; --warn-panel: #fef9ec;
   --none: #e4e6ec; --few: #c4c8d1; --many: #2d3039;
   --main-hover: #2d3039;
@@ -107,7 +107,7 @@ h3 { margin: 0; font-size: .875rem; font-weight: var(--label); }
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; } .head p { max-width: 72ch; }
 
 /* Parts */
-#main .button, .bar .button, dialog .button { min-height: 2.25rem; gap: .5rem; font-size: .875rem; } .button.danger { color: var(--bad); } .button:disabled { cursor: not-allowed; } .button.icon-only { padding: 0 .6rem; }
+#main .button, .bar .button, dialog .button { min-height: 2.25rem; gap: .5rem; font-size: .875rem; } .button.danger { color: var(--bad); } .button:disabled { cursor: not-allowed; } .button.icon-only { padding: 0 .6rem; min-width: 2.25rem; }
 .link { background: none; border: 0; min-height: 1.75rem; padding: 0 .5rem; border-radius: var(--radius-xs); color: var(--soft); font-size: .8125rem; } .link:hover { color: var(--ink); background: var(--raised); }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; } .line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.25rem; }
 .card { background: var(--panel); border: 1px solid var(--hair); border-radius: var(--radius); padding: 1.1rem 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; align-content: start; } .card.made { border-color: var(--focus); } .card > footer { color: var(--soft); font-size: .8125rem; }
