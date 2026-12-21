@@ -1,5 +1,5 @@
 // Fills apps with made-up people, so the admin app has something to show. Only for a local installation. "pnpm demo" makes the apps and runs it.
-//   NODE_EXTRA_CA_CERTS=deploy/certs/cert.pem node deploy/demo.ts https://localhost:8443 fieldnote=app_...=<sign-in key> scan=...
+//   node deploy/demo.ts http://localhost:4321 fieldnote=app_...=<sign-in key> scan=...
 // Everything goes through the same endpoints as from a real app.
 import { createHmac, randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';

@@ -108,6 +108,7 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [x] Reports and custom fields in one place: an event opens with its chart and its details
 - [x] Reports: a list of apps, a dashboard for each app, ready-made custom fields
 - [x] One address for `pnpm dev` and `pnpm start`, with the same data
+- [x] `pnpm dev` runs without an image or page build, at http://localhost:4321 with its own data
 - [x] Reports with 10 million events: a table of visits, no failed reports, and `pnpm bench` to measure them ([numbers](../docs/benchmark.md))
 - [ ] The whole dashboard within 2 seconds with 10 million events. It takes 5 seconds now, or 1.6 seconds when somebody asked within 30 seconds ([plan](docs/14-report-speed.md))
 - [ ] Benchmark while events arrive, and with several apps

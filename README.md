@@ -94,7 +94,6 @@ Requires **Docker** (with Compose v2) and **Node 22+ / pnpm 12**:
 
 ```bash
 pnpm start   # generates .env + localhost TLS cert, builds & starts all containers on https://localhost:8443
-pnpm demo    # creates Fieldnote, Scan, and Boards apps and seeds realistic events, places, controls & feedback
 ```
 
 Open `https://localhost:8443` and sign up to create the first owner account (accept the self-signed localhost certificate warning). To stop the stack while keeping database volumes:
@@ -105,11 +104,11 @@ pnpm stop
 
 ### Daily development (`pnpm dev`)
 
-The same product, the same data and the same address, `https://localhost:8443`. The only difference: pages come from `admin/src` and change in the browser while you type. After a change in Rust, start it again.
+The databases run in Docker from ready images. The services run with cargo and the pages with Astro, at `http://localhost:4321`: no image and no page build. It needs Rust too, and its data is apart from `pnpm start`. A change in `admin/src` shows at once. After a change in Rust, start it again.
 
 ```bash
-pnpm dev       # Ctrl+C ends the live pages, Dwell itself runs until "pnpm stop"
-pnpm demo      # optional: adds Fieldnote, Scan and Boards with made-up people
+pnpm dev       # Ctrl+C ends it, the databases run until "pnpm stop"
+pnpm demo      # optional, while "pnpm dev" runs: adds Fieldnote, Scan and Boards with made-up people
 pnpm bench     # optional: how long reports take with 10 million made-up events, see docs/benchmark.md
 pnpm test      # runs cargo clippy, cargo test --workspace, admin tests, astro check, and admin build
 ```

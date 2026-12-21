@@ -2,12 +2,11 @@
 
 | File | For | Address |
 | --- | --- | --- |
-| `docker-compose.dev.yml` | On top of the next one: pages change while you type. `pnpm dev` uses it | https://localhost:8443 |
-| `docker-compose.local.db.yml` | Only the databases, for `cargo test` and for one service with cargo | PostgreSQL 15432, ClickHouse 18123, Valkey 16379 |
+| `docker-compose.local.db.yml` | Only the databases, for `pnpm dev`, `cargo test` and one service with cargo | PostgreSQL 15432, ClickHouse 18123, Valkey 16379 |
 | `docker-compose.local.yml` | The whole product, built from this folder | https://localhost:8443 |
 | `docker-compose.yml` | A real installation with released images. **No image is published yet** | https://localhost:8443 |
 
-`pnpm dev` and `pnpm start` have one address and the same data. The databases for tests are separate. The last two read their passwords and settings from `.env` in the repository root ([.env.example](../.env.example)), which is never committed, and use the same port, so run one at a time. `docker-compose.local.yml` is `docker-compose.yml` plus `build.yml`, so what is tested is what is released.
+`pnpm dev` runs the services with cargo and the pages with Astro, at http://localhost:4321, with data apart from `pnpm start`. The last two read their passwords and settings from `.env` in the repository root ([.env.example](../.env.example)), which is never committed, and use the same port, so run one at a time. `docker-compose.local.yml` is `docker-compose.yml` plus `build.yml`, so what is tested is what is released.
 
 ## Services
 
@@ -31,7 +30,7 @@ The databases are in a network without a way in or out.
 
 ## Daily work
 
-`pnpm dev` in the repository root is enough. For the tests, or to run one service with cargo:
+`pnpm dev` in the repository root is enough: no image and no page build. The first person signs up and is the owner. For the tests, or to run one service with cargo:
 
 ```sh
 docker compose -f docker-compose.local.db.yml up -d --wait

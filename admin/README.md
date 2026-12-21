@@ -10,4 +10,4 @@ pnpm install
 pnpm test && pnpm build     # to dist/
 ```
 
-To see changes while you type, run `pnpm dev` in the repository root and open https://localhost:8443.
+To see changes while you type, run `pnpm dev` in the repository root and open http://localhost:4321.

@@ -27,6 +27,6 @@ export default defineConfig({
   // Another port would not work: the server accepts changes only from the address it knows.
   vite: {
     optimizeDeps: { exclude: ['astro:toolbar:internal'] },
-    server: { strictPort: true, proxy: { '/api': SERVER } },
+    server: { strictPort: true, proxy: { '/api': SERVER, '/v1': process.env.DWELL_INTAKE ?? 'http://127.0.0.1:18080' } },
   },
 });
