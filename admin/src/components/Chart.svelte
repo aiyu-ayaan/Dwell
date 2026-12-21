@@ -25,24 +25,26 @@
   let { days, lines, label, help = '', show = number, least = 4, side }: { days: string[]; lines: Line[]; label: string; help?: string; show?: (n: number) => string; /** The top of the scale is never below this. */ least?: number; side?: Snippet } = $props();
   const H = 300, R = 14, T = 10, B = 28;
   let width = $state(0), at = $state<number>(), asTable = $state(false);
-  let hiddenNames = $state<string[]>([]);
+  // Two apps can have the same name, so a line is known by its name and colour.
+  const id = (l: Line) => l.name + l.color;
+  let hidden = $state<string[]>([]);
   let plotEl = $state<HTMLDivElement>();
   let plotLeft: number | null = null;
 
   const visibleLines = $derived.by(() => {
-    if (!hiddenNames.length || lines.length <= 1) return lines;
-    const shown = lines.filter(l => !hiddenNames.includes(l.name));
+    if (!hidden.length || lines.length <= 1) return lines;
+    const shown = lines.filter(l => !hidden.includes(id(l)));
     return shown.length ? shown : lines;
   });
 
   function toggleSeries(name: string) {
     if (lines.length <= 1) return;
-    if (hiddenNames.includes(name)) {
-      hiddenNames = hiddenNames.filter(n => n !== name);
+    if (hidden.includes(name)) {
+      hidden = hidden.filter(n => n !== name);
     } else if (visibleLines.length <= 1) {
-      hiddenNames = [];
+      hidden = [];
     } else {
-      hiddenNames = [...hiddenNames, name];
+      hidden = [...hidden, name];
     }
   }
 
@@ -108,9 +110,9 @@
 <div class="chart">
   <div class="line">
     <div class="legend" role={lines.length > 1 ? 'group' : undefined} aria-label={lines.length > 1 ? 'Series visibility' : undefined}>
-      {#each lines as l (l.name)}
+      {#each lines as l, n (n)}
         {#if lines.length > 1}
-          <button type="button" class="legend-btn" style:--c={l.color} aria-pressed={!hiddenNames.includes(l.name)} onclick={() => toggleSeries(l.name)}>
+          <button type="button" class="legend-btn" style:--c={l.color} aria-pressed={!hidden.includes(id(l))} onclick={() => toggleSeries(id(l))}>
             <i></i>{#if l.icon}<Icon name={l.icon} />{/if}{l.name}
           </button>
         {:else}
@@ -122,7 +124,7 @@
     <div class="actions">{@render side?.()}<button type="button" class="link" onclick={() => (asTable = !asTable)}>{asTable ? 'Show as chart' : 'Show as table'}</button></div>
   </div>
   {#if asTable}
-    <div class="scroll tall"><table><thead><tr><th>Day</th>{#each visibleLines as l (l.name)}<th class="r">{l.name}</th>{/each}</tr></thead><tbody>{#each days as d, i (d)}<tr><td>{dayName(d)}</td>{#each visibleLines as l (l.name)}<td class="r">{show(l.values[i])}</td>{/each}</tr>{/each}</tbody></table></div>
+    <div class="scroll tall"><table><thead><tr><th>Day</th>{#each visibleLines as l, n (n)}<th class="r">{l.name}</th>{/each}</tr></thead><tbody>{#each days as d, i (d)}<tr><td>{dayName(d)}</td>{#each visibleLines as l, n (n)}<td class="r">{show(l.values[i])}</td>{/each}</tr>{/each}</tbody></table></div>
   {:else}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div class="plot" bind:this={plotEl} bind:clientWidth={width} tabindex="0" role="img" aria-label="{label}, day by day. {help} Use the arrow, Home, or End keys to read a day, or show the table."
@@ -131,15 +133,15 @@
         <svg {width} height={H} aria-hidden="true">
           {#each { length: rows + 1 }, k (k)}<line class="grid" x1={L} x2={width - R} y1={y(k * step)} y2={y(k * step)} /><text x={L - 10} y={y(k * step) + 4} text-anchor="end">{show(k * step)}</text>{/each}
           {#each xTicks as t (t.i)}<text x={t.x} y={H - 6} text-anchor={t.i ? 'middle' : 'start'}>{t.label}</text>{/each}
-          {#each series as s (s.line.name)}
+          {#each series as s, n (n)}
             {#if s.area}<path d={s.area} fill={s.line.color} opacity=".07" />{/if}
             {#if s.solid}<path d={s.solid} fill="none" stroke={s.line.color} stroke-width="2" stroke-linecap="round" />{/if}
             {#if s.dashed}<path d={s.dashed} fill="none" stroke={s.line.color} stroke-width="2" stroke-dasharray="3 4" />{/if}
           {/each}
-          {#if at !== undefined}<line class="at" x1={x(at)} x2={x(at)} y1={T} y2={H - B} />{#each visibleLines as l (l.name)}<circle cx={x(at)} cy={y(l.values[at])} r="5" fill={l.color} />{/each}{/if}
+          {#if at !== undefined}<line class="at" x1={x(at)} x2={x(at)} y1={T} y2={H - B} />{#each visibleLines as l, n (n)}<circle cx={x(at)} cy={y(l.values[at])} r="5" fill={l.color} />{/each}{/if}
         </svg>
       {/if}
-      {#if at !== undefined}<div class="tip" style:left="{Math.max(0, x(at) > width / 2 ? x(at) - 214 : x(at) + 14)}px"><strong>{dayName(days[at])}{at === days.length - 1 ? ', so far' : ''}</strong>{#each visibleLines as l (l.name)}<div style:--c={l.color}><span><i></i>{l.name}</span><b>{show(l.values[at])}</b></div>{/each}</div>{/if}
+      {#if at !== undefined}<div class="tip" style:left="{Math.max(0, x(at) > width / 2 ? x(at) - 214 : x(at) + 14)}px"><strong>{dayName(days[at])}{at === days.length - 1 ? ', so far' : ''}</strong>{#each visibleLines as l, n (n)}<div style:--c={l.color}><span><i></i>{l.name}</span><b>{show(l.values[at])}</b></div>{/each}</div>{/if}
     </div>
     <span class="sr" role="status">{at === undefined ? '' : `${dayName(days[at])}: ${visibleLines.map(l => `${l.name} ${show(l.values[at!])}`).join(', ')}`}</span>
   {/if}
