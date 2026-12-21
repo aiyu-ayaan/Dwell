@@ -51,17 +51,152 @@ export class Failed extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
-/** Sends a request to the admin service. Answers without content give undefined. */
-export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
+export type ApiOptions = {
+  signal?: AbortSignal;
+  /** Cache TTL in milliseconds for GET requests. Pass 0 to bypass reading cached values. */
+  ttl?: number;
+};
+
+/** Default GET cache lifetimes for metadata read on every route change. */
+const DEFAULT_TTL: Record<string, number> = {
+  '/me': 30_000,
+  '/apps': 30_000,
+};
+const MAX_CACHE = 64;
+
+type CacheEntry = { value: unknown; expires: number };
+type InFlightEntry = { promise: Promise<unknown>; controller: AbortController; waiters: number; stale: boolean };
+
+const cache = new Map<string, CacheEntry>();
+const inFlight = new Map<string, InFlightEntry>();
+
+function defaultTtl(path: string): number {
+  return DEFAULT_TTL[path] ?? 0;
+}
+
+function storeCache(path: string, value: unknown, ttl: number) {
+  if (ttl <= 0) return;
+  if (cache.has(path)) cache.delete(path);
+  else if (cache.size >= MAX_CACHE) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(path, { value, expires: Date.now() + ttl });
+}
+
+/** Clears cached GET responses (all, or those matching `prefix`) and prevents stale in-flight GETs from repopulating them. */
+export function invalidate(prefix?: string) {
+  if (!prefix) {
+    cache.clear();
+    for (const entry of inFlight.values()) entry.stale = true;
+    return;
+  }
+  for (const key of cache.keys()) if (key.startsWith(prefix)) cache.delete(key);
+  for (const [key, entry] of inFlight) if (key.startsWith(prefix)) entry.stale = true;
+}
+
+function isAbortError(e: unknown): boolean {
+  return e instanceof DOMException && e.name === 'AbortError' || (e instanceof Error && e.name === 'AbortError');
+}
+
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+}
+
+async function performFetch<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, { method, ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) });
-  } catch {
+    response = await fetch(`/api${path}`, {
+      method,
+      signal,
+      ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+  } catch (e) {
+    if (signal?.aborted || isAbortError(e)) throw signal?.aborted ? abortReason(signal) : e;
     throw new Failed(0, 'Dwell cannot be reached. Check your connection and try again.');
   }
   const text = await response.text();
   if (response.ok) return (text ? JSON.parse(text) : undefined) as T;
   throw new Failed(response.status, reason(response.status, text));
+}
+
+/** Sends a request to the admin service. Answers without content give undefined. */
+export async function api<T = void>(method: string, path: string, body?: unknown, options?: ApiOptions): Promise<T> {
+  const signal = options?.signal;
+  if (signal?.aborted) throw abortReason(signal);
+
+  const upper = method.toUpperCase();
+  if (upper !== 'GET') {
+    const result = await performFetch<T>(upper, path, body, signal);
+    if (upper !== 'HEAD') invalidate();
+    return result;
+  }
+
+  const ttl = options?.ttl ?? defaultTtl(path);
+  if (ttl > 0) {
+    const hit = cache.get(path);
+    if (hit && hit.expires > Date.now()) return hit.value as T;
+    if (hit) cache.delete(path);
+  }
+
+  let entry = inFlight.get(path);
+  if (!entry) {
+    const controller = new AbortController();
+    const created: InFlightEntry = {
+      controller,
+      waiters: 0,
+      stale: false,
+      promise: performFetch<T>('GET', path, undefined, controller.signal).then(value => {
+        if (!created.stale) storeCache(path, value, ttl);
+        return value;
+      }).finally(() => {
+        if (inFlight.get(path) === created) inFlight.delete(path);
+      }),
+    };
+    inFlight.set(path, created);
+    entry = created;
+  }
+
+  entry.waiters++;
+  if (!signal) {
+    try {
+      return (await entry.promise) as T;
+    } finally {
+      entry.waiters = Math.max(0, entry.waiters - 1);
+    }
+  }
+
+  const shared = entry;
+  return await new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      shared.waiters = Math.max(0, shared.waiters - 1);
+      if (shared.waiters === 0) {
+        if (inFlight.get(path) === shared) inFlight.delete(path);
+        shared.controller.abort();
+      }
+      reject(abortReason(signal));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    shared.promise.then(
+      value => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        shared.waiters = Math.max(0, shared.waiters - 1);
+        resolve(value as T);
+      },
+      err => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        shared.waiters = Math.max(0, shared.waiters - 1);
+        reject(err);
+      },
+    );
+  });
 }
 
 /** nginx answers with its own page instead of JSON when it is too busy or a service is down. */

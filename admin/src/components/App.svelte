@@ -2,29 +2,31 @@
      Astro's own router does not work together with the content security policy of this app. -->
 <script lang="ts" module>
   import type { Component } from 'svelte';
-  import Account from './Account.svelte';
-  import Add from './Add.svelte';
-  import Changes from './Changes.svelte';
-  import Controls from './Controls.svelte';
-  import Devices from './Devices.svelte';
-  import Event from './Event.svelte';
-  import Feedback from './Feedback.svelte';
-  import Logins from './Logins.svelte';
-  import Overview from './Overview.svelte';
-  import People from './People.svelte';
-  import Person from './Person.svelte';
-  import Places from './Places.svelte';
-  import Reports from './Reports.svelte';
-  import SettingsApp from './SettingsApp.svelte';
-  import SettingsApps from './SettingsApps.svelte';
-  import Team from './Team.svelte';
 
-  /** Each address also has a file in src/pages, so it can be opened directly. */
-  const PAGES: Record<string, [Component, string]> = {
-    '/': [Overview, 'Overview'], '/reports/': [Reports, 'Reports'], '/reports/event/': [Event, 'What people do'], '/devices/': [Devices, 'Devices'], '/places/': [Places, 'Places'],
-    '/people/': [People, 'People'], '/people/person/': [Person, 'Person'], '/controls/': [Controls, 'Controls'], '/feedback/': [Feedback, 'Feedback'], '/add/': [Add, 'Add app'],
-    '/settings/': [SettingsApps, 'Apps, settings'], '/settings/app/': [SettingsApp, 'App settings'], '/settings/team/': [Team, 'Team'], '/settings/logins/': [Logins, 'Login services'], '/settings/changes/': [Changes, 'Changes'], '/settings/account/': [Account, 'Your account'],
+  type PageLoader = () => Promise<{ default: Component }>;
+
+  /** Each address also has a file in src/pages, so it can be opened directly. Loaded on demand so heavy views stay off the first bundle. */
+  const PAGES: Record<string, [PageLoader, string]> = {
+    '/': [() => import('./Overview.svelte'), 'Overview'],
+    '/reports/': [() => import('./Reports.svelte'), 'Reports'],
+    '/reports/event/': [() => import('./Event.svelte'), 'What people do'],
+    '/devices/': [() => import('./Devices.svelte'), 'Devices'],
+    '/places/': [() => import('./Places.svelte'), 'Places'],
+    '/people/': [() => import('./People.svelte'), 'People'],
+    '/people/person/': [() => import('./Person.svelte'), 'Person'],
+    '/controls/': [() => import('./Controls.svelte'), 'Controls'],
+    '/feedback/': [() => import('./Feedback.svelte'), 'Feedback'],
+    '/add/': [() => import('./Add.svelte'), 'Add app'],
+    '/settings/': [() => import('./SettingsApps.svelte'), 'Apps, settings'],
+    '/settings/app/': [() => import('./SettingsApp.svelte'), 'App settings'],
+    '/settings/team/': [() => import('./Team.svelte'), 'Team'],
+    '/settings/logins/': [() => import('./Logins.svelte'), 'Login services'],
+    '/settings/changes/': [() => import('./Changes.svelte'), 'Changes'],
+    '/settings/account/': [() => import('./Account.svelte'), 'Your account'],
   };
+
+  /** Resolved route components cached for instant repeat navigation. */
+  const loaded = new Map<string, Component>();
 </script>
 
 <script lang="ts">
@@ -34,14 +36,53 @@
   let { path }: { path: string } = $props();
   // svelte-ignore state_referenced_locally -- only the start
   let now = $state(path), visit = $state(0), shown = '';
-  const View = $derived(PAGES[now][0]);
+  // svelte-ignore state_referenced_locally -- only the start
+  let View = $state.raw<Component | undefined>(loaded.get(path));
+  let loadError = $state(false);
+  let seq = 0;
+
   const address = () => location.pathname + location.search;
-  onMount(() => { shown = address(); });
+
+  async function loadRoute(target: string, bump: boolean) {
+    const entry = PAGES[target];
+    if (!entry) return location.reload();
+    const mine = ++seq;
+    const cached = loaded.get(target);
+    if (cached) {
+      now = target;
+      View = cached;
+      loadError = false;
+      if (bump) visit++;
+      document.title = `${entry[1]}, Dwell`;
+      return;
+    }
+    loadError = false;
+    try {
+      const mod = await entry[0]();
+      loaded.set(target, mod.default);
+      if (mine !== seq) return;
+      now = target;
+      View = mod.default;
+      if (bump) visit++;
+      document.title = `${entry[1]}, Dwell`;
+    } catch {
+      if (mine !== seq) return;
+      loadError = true;
+    }
+  }
+
+  onMount(() => {
+    shown = address();
+    const initial = PAGES[location.pathname] ? location.pathname : now;
+    void loadRoute(initial, false);
+  });
 
   function open() {
     if (!PAGES[location.pathname]) return location.reload();
-    now = location.pathname; visit++; shown = address(); live.at = ''; live.off = false;
-    document.title = `${PAGES[now][1]}, Dwell`;
+    shown = address();
+    live.at = '';
+    live.off = false;
+    void loadRoute(location.pathname, true);
   }
   function click(e: MouseEvent) {
     const a = (e.target as Element).closest('a');
@@ -57,4 +98,38 @@
 </script>
 
 <svelte:window onclick={click} onbeforeunload={e => { if (unsaved.text) e.preventDefault(); }} onpopstate={() => { if (address() !== shown) open(); }} />
-{#key visit}<View />{/key}
+{#if loadError}
+  <div class="app">
+    <div class="side" aria-hidden="true"></div>
+    <div>
+      <header class="bar"></header>
+      <main id="main" tabindex="-1">
+        <section class="blank" role="alert">
+          <h2>This page did not load</h2>
+          <p class="soft">Check your connection or load the page again.</p>
+          <button class="button main" onclick={() => location.reload()}>Load again</button>
+        </section>
+      </main>
+    </div>
+  </div>
+{:else if View}
+  {#key visit}<View />{/key}
+{:else}
+  <div class="app">
+    <div class="side" aria-hidden="true"></div>
+    <div>
+      <header class="bar"></header>
+      <main id="main" tabindex="-1">
+        <div class="skeleton" role="status">
+          <span class="sr">Loading</span>
+          <div class="skel-card skel-hero">
+            <div class="skel-kpis"><span class="skel-bar"></span><span class="skel-bar"></span><span class="skel-bar"></span><span class="skel-bar"></span></div>
+            <div class="skel-chart"></div>
+          </div>
+          <div class="skel-card"><span class="skel-bar skel-w-md"></span><span class="skel-bar skel-w-full"></span><span class="skel-bar skel-w-lg"></span></div>
+          <div class="skel-card"><span class="skel-bar skel-w-sm"></span><span class="skel-bar skel-w-full"></span><span class="skel-bar skel-w-md"></span></div>
+        </div>
+      </main>
+    </div>
+  </div>
+{/if}
