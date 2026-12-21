@@ -78,7 +78,8 @@ impl Scope {
     /// Everybody with the day and platform they started on, and all their days.
     fn starts(&self) -> String { self.starts_in("app") }
     /// `a` is "app", or "0" to see somebody with several apps once.
-    fn starts_in(&self, a: &str) -> String { format!("(SELECT {a} AS a, visitor, min(day) AS start, argMin(platform, (day, platform)) AS first_on, groupUniqArray(day) AS seen FROM person_activity WHERE {} AND day <= '{}' GROUP BY a, visitor)", self.all, self.today) }
+    /// The day and the platform are one number, so the smallest is the first day, and "android" before "web" on the same day.
+    fn starts_in(&self, a: &str) -> String { format!("(SELECT {a} AS a, visitor, min(toUInt32(day) * 4 + indexOf(['android', 'desktop', 'web'], platform)) AS first, toDate(intDiv(first, 4)) AS start, ['android', 'desktop', 'web'][first % 4] AS first_on, groupUniqArray(day) AS seen FROM person_activity WHERE {} AND day <= '{}' GROUP BY a, visitor)", self.all, self.today) }
 }
 
 /// Seconds of a person on a day: with everything (app 0, platform ""), with each app unless there is a `single` one, and on each platform. Two devices at the same time count once.
@@ -108,6 +109,8 @@ pub async fn overview(State(admin): State<Arc<Admin>>, member: Member, Query(ran
     let (app, a) = if single { ("", "") } else { ("app, ", "a AS app, ") };
     let ch = &admin.ch;
     let totals = |sql: String| async move { ch.rows::<Total>(&sql).await };
+    // In one app everybody starts once. Somebody with several apps starts in each.
+    let once = if single { "countIf(" } else { "uniqExactIf(visitor, " };
     let by_day = |sql: String| async move { ch.rows::<OnDay>(&sql).await };
     let (people, visits, spent, day_people, day_visits, back, now, recent) = tokio::try_join!(
         totals(format!("SELECT {app}platform, uniqExactIf(visitor, day >= '{first}') AS now, uniqExactIf(visitor, day < '{first}') AS before, uniqExactIf(visitor, signed_in AND day >= '{first}') AS most FROM person_activity WHERE {both} {sets}")),
@@ -116,7 +119,7 @@ pub async fn overview(State(admin): State<Arc<Admin>>, member: Member, Query(ran
         by_day(format!("SELECT day, {app}platform, uniqExact(visitor) AS value FROM person_activity WHERE {this} {daily}")),
         by_day(format!("SELECT day, {app}platform, uniqExact(session) AS value FROM person_visits WHERE {this} {daily}")),
         // New people, and of those who could come back in this period: only people whose first, seventh or thirtieth day after the start is in this period and over.
-        async { ch.rows::<Back>(&format!("SELECT {a}first_on AS platform, start AS day, grouping(day) AS together, uniqExactIf(visitor, start >= '{first}') AS now, uniqExactIf(visitor, start BETWEEN '{before}' AND toDate('{first}') - 1) AS before, [countIf(start + 1 >= '{first}' AND start + 1 < '{today}'), countIf(start + 7 >= '{first}' AND start + 7 < '{today}'), countIf(start + 30 >= '{first}' AND start + 30 < '{today}')] AS could,
+        async { ch.rows::<Back>(&format!("SELECT {a}first_on AS platform, start AS day, grouping(day) AS together, {once}start >= '{first}') AS now, {once}start BETWEEN '{before}' AND toDate('{first}') - 1) AS before, [countIf(start + 1 >= '{first}' AND start + 1 < '{today}'), countIf(start + 7 >= '{first}' AND start + 7 < '{today}'), countIf(start + 30 >= '{first}' AND start + 30 < '{today}')] AS could,
             [countIf(start + 1 >= '{first}' AND start + 1 < '{today}' AND has(seen, start + 1)), countIf(start + 7 >= '{first}' AND start + 7 < '{today}' AND has(seen, start + 7)), countIf(start + 30 >= '{first}' AND start + 30 < '{today}' AND has(seen, start + 30))] AS did FROM {starts} {started}")).await },
         async { ch.rows::<Now>(&format!("SELECT uniqExact(visitor) AS now FROM person_visits WHERE {this} AND last.1 > now() - INTERVAL 5 MINUTE")).await },
         // Without the place: one person is fewer than ten.
