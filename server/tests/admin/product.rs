@@ -168,3 +168,49 @@ async fn an_app_can_be_changed_and_a_new_one_can_begin_with_its_controls() {
     assert_eq!((&copied["about"], &copied["unit"], copied["rules"].as_array().unwrap().len(), &copied["rules"][0]["platforms"]), (&json!("The biggest file"), &json!("MB"), 2, &json!(["android"])));
     s.stop().await;
 }
+
+/// Counted by hand. ClickHouse is shared between tests, so the app gets a random ID.
+#[tokio::test]
+async fn fields_are_found_described_and_counted() {
+    let s = Server::start().await;
+    let mut owner = s.owner().await;
+    let id = 1_000_000 + (Uuid::new_v4().as_u128() % 1_000_000_000) as i32;
+    sqlx::query(sqlx::AssertSqlSafe(format!("ALTER TABLE app ALTER id RESTART WITH {id}"))).execute(&s.pg).await.unwrap();
+    owner.json(Method::POST, "/api/apps", json!({ "name": "A", "platforms": ["web", "android"] })).await;
+    let ch = ClickHouse::from_env();
+    let (at, today) = { let now = chrono::Utc::now(); (now.format("%F %T%.3f").to_string(), now.date_naive()) };
+    let event = |who: Uuid, name: &str, platform: &str, props: Value| json!({ "app": id, "name": name, "ts": at, "corrected": at, "day": today, "event_id": Uuid::new_v4(), "install": who, "visitor": who, "session": who,
+        "platform": platform, "version": "1", "country": "", "region": "", "city": "", "props": props.to_string() }).to_string();
+    let (anna, ben) = (Uuid::new_v4(), Uuid::new_v4());
+    let mut rows = vec![
+        event(anna, "export", "web", json!({ "format": "pdf", "pages": 2, "mix": 1 })), event(anna, "export", "web", json!({ "format": "pdf", "pages": 4, "mix": "x" })), event(anna, "import", "web", json!({ "format": "it's \"a\" ä" })),
+        event(ben, "export", "android", json!({ "format": "pdf", "pages": 12.5, "nothing": null, "tags": ["a"] })), event(ben, "open", "android", json!({}))];
+    rows.push(rows[0].clone()); // sent twice
+    ch.insert_events(rows.join("\n")).await.unwrap();
+
+    let all = format!("/api/apps/{id}/fields");
+    let found = owner.get(&all).await;
+    let brief: Vec<_> = found.as_array().unwrap().iter().map(|f| (f["key"].as_str().unwrap(), f["kind"].as_str().unwrap(), f["people"].as_u64().unwrap())).collect();
+    assert_eq!(brief, [("format", "text", 2), ("pages", "number", 2), ("mix", "mixed", 1), ("tags", "json", 1)]);
+    assert_eq!((&found[0]["events"], &found[0]["described"]), (&json!(["export", "import"]), &json!(false)));
+
+    let field = |more: &str| format!("/api/reports/field?app={id}&days=7&key={more}");
+    assert_eq!(owner.get(&field("format")).await, json!({ "people": 2, "times": 4, "different": 2, "numbers": null, "values": [{ "value": "pdf", "people": 2, "times": 3 }, { "value": "it's \"a\" ä", "people": 1, "times": 1 }] }));
+    let pages = owner.get(&field("pages")).await;
+    assert_eq!(pages["numbers"], json!({ "low": 2.0, "typical": 4.0, "average": 18.5 / 3.0, "high": 12.5, "total": 18.5 }));
+    assert_eq!(owner.get(&field("mix")).await["numbers"], Value::Null, "a text among numbers has no average");
+    assert_eq!(owner.get(&field("format&event=import")).await["times"], 1);
+    assert_eq!(owner.get(&field("pages&platform=android")).await["numbers"]["average"], 12.5);
+    for nobody in ["missing", "x%27)%20OR%201=1%20--", "format&event=%27%20OR%201"] { assert_eq!(owner.get(&field(nobody)).await, json!({ "people": 0, "times": 0, "different": 0, "numbers": null, "values": [] }), "{nobody}"); }
+
+    for bad in [json!({ "name": " " }), json!({ "name": "a".repeat(101) }), json!({ "name": "A", "unit": "u".repeat(21) }), json!({ "name": "a\0" })] { assert_eq!(owner.status(Method::PUT, &format!("{all}/pages"), bad.clone()).await, 400, "{bad}"); }
+    assert_eq!(owner.status(Method::PUT, &format!("{all}/pages"), json!({ "name": "Pages", "unit": "pages" })).await, 204);
+    assert_eq!(owner.status(Method::PUT, &format!("{all}/later%2Fon"), json!({ "name": "Later" })).await, 204, "a name can hold any sign");
+    let named = owner.get(&all).await;
+    assert_eq!((&named[1]["name"], &named[1]["unit"], &named[4]["key"], &named[4]["kind"]), (&json!("Pages"), &json!("pages"), &json!("later/on"), &Value::Null));
+    assert_eq!(owner.get(&format!("/api/apps/{id}/people/{anna}?days=7")).await["fields"].as_array().unwrap().len(), 2);
+    assert_eq!(owner.status(Method::DELETE, &format!("{all}/pages"), Value::Null).await, 204);
+    assert_eq!(owner.get(&all).await[1]["described"], false, "the numbers stay");
+    assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{id}"), json!({ "confirm": "A" })).await, 204);
+    s.stop().await;
+}

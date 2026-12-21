@@ -1,6 +1,6 @@
 //! Single people: a list, one page for each, export and deletion. Who looks at a person is written down.
 //! Until apps can tell Dwell who signed in, a person is one visitor on one device.
-use super::{Admin, access::{Member, Permission}, apps::{Typed, forget}, audit, error::Error, reports};
+use super::{Admin, access::{Member, Permission}, apps::{Typed, forget}, audit, error::Error, fields, reports};
 use crate::controls::{self, Who};
 use axum::{Json, extract::{Path, Query, State}, http::StatusCode};
 use dwell_contract::Platform;
@@ -63,8 +63,9 @@ pub async fn show(State(admin): State<Arc<Admin>>, member: Member, Path((app, vi
         let who = Who { platform, version: &d.version, country: &d.country, install: d.install };
         for c in controls::load(&admin.pg).await?.remove(&app).into_iter().flatten() { gets.push(json!({ "key": c.key, "name": c.setting.name, "value": c.value_for(&who) })) }
     }
+    let names: Vec<_> = fields::described(&admin, app).await?.into_iter().map(|(key, name, _, unit)| json!({ "key": key, "name": name, "unit": unit })).collect();
     audit(&admin.pg, member.id, Some(app), "person.view", json!({})).await?;
-    Ok(Json(json!({ "first": span.first, "last": span.last, "from": first, "to": today, "days": days, "events": events, "controls": gets,
+    Ok(Json(json!({ "first": span.first, "last": span.last, "from": first, "to": today, "days": days, "events": events, "fields": names, "controls": gets,
         "feedback": feedback(&admin, app, &installs).await?, "consent": consent(&admin, app, &installs).await?, "devices": devices })))
 }
 
