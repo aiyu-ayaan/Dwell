@@ -2,7 +2,7 @@
 use crate::answer::{self, Do, Pace};
 use crate::core::{Busy, Core, Job, Next, why};
 use crate::world::{Answer, At};
-use crate::{Props, Value, lock};
+use crate::{Props, Value, check, lock};
 use dwell_contract::ConfigRequest;
 use serde::{Deserialize, Serialize};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
@@ -184,7 +184,11 @@ pub struct Asking {
 impl Asking { pub fn new() -> Self { Self { missing: true, asked: None, pace: Pace::default(), callers: Vec::new() } } }
 
 /// Kinds of details that a line can ask for.
-pub fn good_details(details: Props) -> Props { details.into_iter().filter(|(_, v)| v.is_string() || v.is_number() || v.is_boolean()).take(100).collect() }
+pub fn good_details(details: Props) -> Props {
+    let (good, other): (Props, Props) = details.into_iter().partition(|(_, v)| v.is_string() || v.is_number() || v.is_boolean());
+    check::discard(Value::Object(other));
+    good.into_iter().take(100).collect()
+}
 
 impl Core {
     pub fn set_details(&mut self, details: Props) {

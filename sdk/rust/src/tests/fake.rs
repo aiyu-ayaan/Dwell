@@ -19,7 +19,7 @@ impl World for Fake {
 }
 
 /// One start of an app, driven by hand.
-pub struct App { pub core: Core, pub world: Arc<Fake>, jobs: Receiver<Job>, dwell: Dwell }
+pub struct App { pub core: Core, pub world: Arc<Fake>, jobs: Receiver<Job>, pub dwell: Dwell }
 
 impl App {
     pub fn new(name: &str) -> Self { Self::start(Config::new("http://localhost:1", "app_x", "1.0", folder(name)).controls(ControlSettings { refresh_seconds: 86_400, ..Default::default() }), START) }

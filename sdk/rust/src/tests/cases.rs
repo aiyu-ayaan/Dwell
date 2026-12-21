@@ -21,6 +21,9 @@ fn text(case: &Value, field: &str) -> String {
     }
 }
 
+/// Fields with so many levels, the group of fields being the first.
+fn nested(levels: u64) -> Props { crate::props! { "p" => (1..levels).fold(json!(1), |v, i| if i % 2 == 0 { json!([v]) } else { json!({ "p": v }) }) } }
+
 fn says(case: &Value, a: &Asked) -> String {
     if case["status"] == 0 { return String::new() }
     let mut body = case["body"].as_str().unwrap().to_string();
@@ -197,6 +200,7 @@ fn events_that_are_kept() {
         let props = match (&case["props"], &case["prop_repeat"]) {
             (Value::Object(p), _) => p.clone(),
             (_, Value::Array(_)) => crate::props! { "x" => text(&case, "prop") },
+            _ if case["prop_nested"].is_u64() => nested(case["prop_nested"].as_u64().unwrap()),
             _ => Props::new(),
         };
         let before = (app.status().waiting, app.status().dropped.invalid);
@@ -204,6 +208,22 @@ fn events_that_are_kept() {
         let good = case["good"].as_bool().unwrap();
         assert_eq!((app.status().waiting - before.0, app.status().dropped.invalid - before.1), (usize::from(good), u64::from(!good)), "{case}");
     }
+}
+
+#[test]
+fn deep_fields_are_not_valid_and_do_not_end_the_app() {
+    let mut app = App::new("deep");
+    app.consent(true);
+    for (levels, good) in [(20, 1), (21, 0), (126, 0), (130, 0)] {
+        let before = app.status().dropped.invalid;
+        app.track_with("a", nested(levels));
+        assert_eq!(app.status().dropped.invalid - before, 1 - good, "{levels}");
+    }
+    app.track_with("a", crate::props! { "p" => (0..300_000).fold(Value::Null, |v, _| Value::Array(vec![v])) });
+    app.core.set_details(crate::props! { "p" => (0..300_000).fold(Value::Null, |v, _| Value::Array(vec![v])) });
+    let far = (0..300_000).fold(json!([]), |v, _| Value::Array(vec![v]));
+    assert!(app.dwell.call("track", far).is_err());
+    assert_eq!((app.names().len(), app.again(START).names().len()), (2, 2));
 }
 
 #[test]

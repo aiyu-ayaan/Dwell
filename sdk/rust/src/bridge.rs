@@ -1,5 +1,5 @@
 //! Calls from a page, for example in Tauri. The names are those of the TypeScript library.
-use crate::{Dwell, Props};
+use crate::{Dwell, Props, check};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -7,6 +7,7 @@ impl Dwell {
     /// Answers one call of a page. `args` is the list of arguments. A wrong call gives an error text and never a panic.
     /// `config.refresh` waits for the server, so run this away from the interface.
     pub fn call(&self, method: &str, args: Value) -> Result<Value, String> {
+        if check::deeper(std::iter::once(&args), 128) { check::discard(args); return Err(format!("{method} has arguments with too many levels")) }
         let arg = |i: usize| args.get(i).unwrap_or(&Value::Null);
         let wrong = |what: &str| format!("{method} needs {what}");
         let yes_or_no = || arg(0).as_bool().ok_or_else(|| wrong("true or false"));

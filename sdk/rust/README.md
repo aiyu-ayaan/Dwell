@@ -54,7 +54,7 @@ dwell.set_in_use(true);   // the window is in front
 dwell.set_in_use(false);  // it is not, or there was no input for 5 minutes
 ```
 
-- `track` returns at once. An event with an empty name, a name over 100 characters or more than 8 KB of fields is not saved, and counts as `invalid`.
+- `track` returns at once. An event with an empty name, a name over 100 characters, more than 8 KB of fields, or fields nested more than 20 levels is not saved, and counts as `invalid`.
 - Never put names, email addresses or passwords in fields.
 - **Call `set_in_use`.** A library cannot see windows, and time of use is measured from it. It also keeps controls fresh. Without it a visit is only as long as the time between its events.
 - The library records `app_opened`, `app_active` (every 4 quiet minutes in use), `app_closed`, and `events_dropped` when events were lost.

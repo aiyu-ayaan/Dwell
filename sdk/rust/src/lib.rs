@@ -114,10 +114,10 @@ impl Dwell {
         self.0.tell(move |core| core.consent(at, analytics));
     }
 
-    /// Something a person did. `props` are custom fields, up to 8 KB. Never put names, email addresses or passwords in them.
+    /// Something a person did. `props` are custom fields, up to 8 KB and 20 levels. Never put names, email addresses or passwords in them.
     pub fn track(&self, name: impl Into<String>, props: Props) {
         let (at, id, name) = (self.0.world.at(), Uuid::now_v7(), name.into());
-        let props = check::event(&name, &props, &self.0.version, at.ts).then_some(props);
+        let props = if check::event(&name, &props, &self.0.version, at.ts) { Some(props) } else { check::discard(Value::Object(props)); None };
         self.0.tell(move |core| core.track(at, id, &name, props));
     }
 
