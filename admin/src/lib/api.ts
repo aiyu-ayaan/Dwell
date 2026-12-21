@@ -29,6 +29,7 @@ export type Usage = {
   first: string; last: string; people: number; app_people: { app: number; people: number }[]; normal_day: number;
   actions: { app: number; name: string; platforms: Platform[]; people: number; times: number; people_before: number; days: number[] }[]; versions: { app: number; platform: Platform; version: string; people: number }[];
   weeks: { week: string; people: number; back: (number | null)[] }[]; life: { fresh: number; known: number; back: number; quiet: number };
+  /** Events that devices had to throw away. */ lost: number;
 };
 /** A path lists what somebody used, in the order of the first time. */
 export type Path = { path: string[]; people: number };
