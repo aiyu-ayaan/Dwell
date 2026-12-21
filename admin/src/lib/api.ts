@@ -1,7 +1,22 @@
 export type Role = 'viewer' | 'editor' | 'owner';
+export type Platform = 'web' | 'desktop' | 'android';
 export type Provider = { id: number; kind: string; name: string };
-export type App = { id: number; name: string; platforms: string[]; role: Role };
-export type Me = { member: { name: string; email: string; role: Role | null } };
+export type App = { id: number; name: string; platforms: Platform[]; role: Role; open_feedback: number };
+/** `role` counts for all apps, also later ones. `apps` holds roles for single apps. */
+export type Access = { role: Role | null; apps: Record<string, Role> };
+export type Member = Access & { id: number; name: string; email: string; must_change_password: boolean };
+export type Me = { member: Member; has_password: boolean; providers: number[] };
+export type Rule = { platforms: Platform[]; from: string | null; below: string | null; countries: string[]; percent: number; value: unknown };
+export type Setting = { name: string; value: unknown; rules: Rule[]; off: boolean };
+export type Kind = 'switch' | 'number' | 'text' | 'json';
+export type Control = Setting & { app: number; key: string; kind: Kind; version: number };
+export type Feedback = { app: number; id: string; kind: 'problem' | 'idea' | 'rating' | 'other'; score: number | null; message: string; platform: Platform; version: string; country: string; at: string };
+export type Report = {
+  people: number; before: number; fresh: number; visits: number; now: number;
+  days: { day: string; people: number; visits: number }[]; platforms: { platform: Platform; people: number }[];
+  actions: { name: string; people: number; times: number }[]; versions: { platform: Platform; version: string; people: number }[];
+  countries: { country: string; people: number }[]; small_countries: number; unknown_countries: number;
+};
 
 /** Its message is written for the person and can be shown as it is. */
 export class Failed extends Error {
