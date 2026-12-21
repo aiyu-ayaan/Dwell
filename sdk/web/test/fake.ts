@@ -64,7 +64,7 @@ export class FakeServer {
   names() { return [...this.events.values()].map(e => e.name); }
 
   fetch = (async (url: string | URL | Request, init: RequestInit = {}) => {
-    const { pathname: path } = new URL(String(url)), a: Asked = { path, body: JSON.parse(String(init.body)), headers: new Headers(init.headers), at: this.clock.now(), keepalive: !!init.keepalive, signal: init.signal! };
+    const path = /\/v1\/.*/.exec(new URL(String(url)).pathname)![0], a: Asked = { path, body: JSON.parse(String(init.body)), headers: new Headers(init.headers), at: this.clock.now(), keepalive: !!init.keepalive, signal: init.signal! };
     this.asked.push(a);
     if (this.down) throw new TypeError('fetch failed');
     const special = await this.answer?.(a);
@@ -93,7 +93,7 @@ export interface World { clock: FakeClock; server: FakeServer; store: Store; dwe
 
 /** A client in this small world. `again` is a restart of the app with the same storage. */
 export function world(more: Partial<NodeOptions> = {}, inside: Partial<Platform> = {}): World {
-  const clock = new FakeClock(), server = new FakeServer(clock), store = inside.store ?? new MemoryStore(50_000_000);
+  const clock = new FakeClock(), server = new FakeServer(clock), store = inside.store ?? Object.assign(new MemoryStore(50_000_000), { saved: true });
   const again: World['again'] = (m = {}, i = {}) => createDwell({ folder: '', url: 'https://dwell.example', appKey: 'app_test', version: '1.0.0', ...more, ...m }, { clock, store, fetch: server.fetch, random: () => 0, ...inside, ...i });
   return { clock, server, store, dwell: again(), again };
 }

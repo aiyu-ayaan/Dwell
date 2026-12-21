@@ -345,7 +345,7 @@ export class Core implements Dwell {
   async status(): Promise<Status> {
     const { store } = this.out, [{ events, lost }, items] = await Promise.all([store.waiting(), store.items()]), sent = store.get('sent');
     const memory = store.saved || this.out.off ? null : 'The storage cannot be used, or another process owns it. What waits is lost at the end.';
-    return { consent: this.consent, waiting: events, messages: items.length, dropped: lost, lastSent: sent === null ? null : Number(sent), problem: this.trouble ?? this.wait.why() ?? memory, saved: store.saved };
+    return { consent: this.consent, waiting: events, messages: items.length, dropped: lost, lastSent: sent === null ? null : Number(sent), problem: this.trouble ?? memory ?? this.wait.why(), saved: store.saved };
   }
 
   async flush() { this.wait.early(true); await this.last; await this.send(); }
