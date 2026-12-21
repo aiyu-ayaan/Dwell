@@ -17,6 +17,7 @@ Phase 1 started on 2026-12-21. Research was done the same day.
 | [09-phase-0-results.md](09-phase-0-results.md) | What the storage and outage tests proved, with numbers |
 | [10-live-data.md](10-live-data.md) | What is live, over which connection, and what happens when it breaks |
 | [11-location.md](11-location.md) | Country, region and city: how, how exact, and privacy |
+| [12-team-access.md](12-team-access.md) | Team sign-in, login services, roles, protection, admin API |
 | [../TODO.md](../TODO.md) | Open decisions, phases and tasks |
 
 ## The plan in short
@@ -55,6 +56,7 @@ Phase 1 started on 2026-12-21. Research was done the same day.
 | 2026-12-21 | TypeScript for all new web code, no JavaScript |
 | 2026-12-21 | Start phase 1 and the product folder structure; remove the experiment code |
 | 2026-12-21 | Services behind nginx, which spreads the load; three Compose files: databases only, local build, released images |
+| 2026-12-21 | HTTPS in Dwell itself. Team sign-in with a password, Google, Microsoft, Slack, GitHub or OpenID Connect, and roles for all or single apps |
 | 2026-12-21 | AGPL-3.0-only for the server and admin app, MIT for the libraries and the API contract |
 
 ## Not planned

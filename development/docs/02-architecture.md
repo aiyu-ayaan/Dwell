@@ -26,7 +26,7 @@ The server is split into services behind nginx: one takes in events, one writes 
 | --- | --- | --- |
 | HTTP | Axum | Also the API choice in Learn's plan |
 | Settings, people and accounts | PostgreSQL with SQLx | Exact, and safe with many changes at once |
-| Team sign-in | `tower-sessions`, `axum-login` | Also Learn's choice |
+| Team sign-in | Own sessions in PostgreSQL, OpenID Connect and GitHub | About 60 lines, against two libraries tied to other versions of SQLx. See [12-team-access.md](12-team-access.md) |
 | Events and imported metrics | ClickHouse | Made for reports over many rows |
 | Queue, cache, live counts | Valkey, or Redis | Takes in bursts and sends ClickHouse large groups |
 | Services | One program, one command for each service | Each can be stopped, updated and multiplied alone, with one image to build |
@@ -93,7 +93,7 @@ The words changed with the mockups on 2026-12-21 (proposed): what other document
 | Message state | What one person did with one campaign |
 | Connection | Service, encrypted credentials, last import, last error |
 | Imported metric | Source, day, metric, dimensions, value |
-| Team member | Role: owner, editor or viewer |
+| Team member | Role: owner, editor or viewer, for all apps or single apps |
 | Audit entry | Who changed or viewed what, and when |
 
 Imported metrics are separate from events, because most services return totals and not people. See [04-integrations.md](04-integrations.md).
