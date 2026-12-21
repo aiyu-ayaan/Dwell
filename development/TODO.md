@@ -1,0 +1,162 @@
+# TODO
+
+Status on 2026-12-21: research and planning. No code is written. Documents: [docs/README.md](docs/README.md).
+
+This file tracks all work on Dwell. Tick a task when it is done and checked, add new tasks to their phase, and update the status line and "Now" with every change.
+
+## Now
+
+- **Doing:** nothing. Planning is finished.
+- **Next:** the decisions below, then phase 0.
+- **Blocked:** `LICENSE` waits for the licence decision. Until then the public code is not open source. Comparing the admin screens waits for "Plan deck".
+
+## Decisions needed from you
+
+- [ ] **Licence.** Proposed: AGPL-3.0 for the server and admin app, so hosted copies must share their changes. MIT or Apache-2.0 for the SDKs, so closed apps can include them. Learn uses GPL-3.0, which does not cover hosted copies.
+- [ ] **"Plan deck".** You named it as the model for the admin app. It was not found. A link or screenshot is needed to compare the screens.
+- [ ] **First app to connect.** Proposed: one of your own desktop apps, for example Unpack (Rust and Tauri).
+- [ ] **Domain.** `dwellkit.dev` showed no registration on 2026-12-21.
+- [x] **Name.** Dwell
+- [x] **Open source.** Yes
+- [x] **Stack.** Rust backend, frontend as in Learn
+- [x] **Portal.** Admin app for the company's team
+- [x] **Databases.** PostgreSQL, ClickHouse and Valkey, to be confirmed in phase 0
+- [x] **Offline.** Apps keep data while Dwell is down
+- [x] **Notifications.** FCM on Android, a queue on web and desktop, with tracking
+- [x] **Notification limits.** Set in the admin app. They start as 3 promotions a week, quiet from 21:00 to 9:00, and agreement needed
+- [x] **GitHub repository.** Public, `aiyu-ayaan/Dwell`. Phases are also on the dev board
+- [x] **Integrations.** Google Analytics, Search Console, and others with APIs
+
+## Project documents
+
+- [x] Research report
+- [x] Architecture, features and design, integrations
+- [x] This tracker
+- [x] `CLAUDE.md` summary for AI agents
+- [x] `README.md`
+- [ ] `LICENSE`, after the licence is chosen
+
+## Research
+
+- [x] Users, competitors and gaps
+- [x] How each platform works
+- [x] Privacy and Google Play rules
+- [x] Name in registries and app stores
+- [x] Limits of the first integrations
+- [x] One person across web, desktop and Android ([05](docs/05-cross-platform.md))
+- [x] Databases for heavy reads and writes ([06](docs/06-storage.md))
+- [x] Offline delivery in the client libraries ([07](docs/07-client-libraries.md))
+- [x] Notifications with FCM and an inbox ([08](docs/08-notifications.md))
+- [ ] Trademark search for "Dwell"
+- [ ] Talk to 5 to 10 developers of Tauri or Electron apps
+- [ ] Open questions at the end of [04-integrations.md](docs/04-integrations.md)
+
+## Phase 0: Prove the risky parts
+
+Small throwaway experiments.
+
+- [ ] Storage test from [06-storage.md](docs/06-storage.md): ClickHouse against PostgreSQL alone, 100 million events, writes and reports together
+- [ ] Storage failures: stop each store, count lost and repeated events
+- [ ] One person on web, Tauri and Android: link by sign-in, then check the totals by hand
+- [ ] Usage time in a Tauri app: focus, idle, sleep, and closing by force
+- [ ] Offline test: stop the server for a day, compare sent and stored totals
+- [ ] Import one week from Search Console and Google Analytics with a service account
+- [ ] Mock up Overview, a user page and Config in Learn's style
+- [ ] Choose chart colours, checked for contrast and colour blindness
+
+**Done when:** the databases are confirmed or changed, and you have approved the mockups.
+
+## Phase 1: Analytics
+
+- [ ] API contract and shared test cases
+- [ ] Server: projects, keys, event intake, duplicate check, limits
+- [ ] PostgreSQL, Valkey queue, ClickHouse writer, Docker Compose file
+- [ ] Install, visitor, user and session IDs; `reset` at sign-out; signed `identify`
+- [ ] Privacy modes and consent state
+- [ ] Receipts that name the batch; waiting times for full queues
+- [ ] Rust SDK with offline queue and dropped-event count
+- [ ] TypeScript SDK for web, Tauri and Electron, with the same queue rules
+- [ ] Clock correction and events up to 90 days late
+- [ ] Outage tests from [07](docs/07-client-libraries.md)
+- [ ] Active users, usage time, retention, versions, in total and per platform
+- [ ] Shared event list with warnings
+- [ ] User export and delete in the API
+- [ ] Admin app: sign-in, Overview, Analytics
+- [ ] Backup and restore
+- [ ] CI
+
+**Done when:** one real desktop app and one website send data for 30 days, and the retention numbers match a hand count.
+
+## Phase 2: Remote config
+
+- [ ] Typed values, rules and percentage rollout, with values and versions per platform
+- [ ] Saved and built-in values in both SDKs
+- [ ] History, undo and audit log
+- [ ] Config screen
+
+**Done when:** a feature in a real app is switched off remotely, and the app still starts without the network.
+
+## Phase 3: Integrations
+
+- [ ] Encrypted credentials and the daily import job
+- [ ] Search Console
+- [ ] Google Analytics
+- [ ] Connections, and Search and traffic screens
+- [ ] GitHub traffic
+
+**Done when:** 14 days import without help, and an expired key shows a clear error.
+
+## Phase 4: Android
+
+- [ ] Kotlin SDK: events, sessions, config, queue sent by WorkManager
+- [ ] Data safety answers for app developers
+- [ ] Google Play reviews, vitals and reports
+- [ ] Store screen
+
+**Done when:** a real Android app sends correct data after process death and offline use.
+
+## Phase 5: Users and feedback
+
+- [ ] User list, filters and user page
+- [ ] Platforms screen: mix, order, moves
+- [ ] Surveys, triggers and pauses, once per person across platforms
+- [ ] Popups for web, webview desktop and Compose
+- [ ] Team roles
+
+**Done when:** a survey runs on all three platforms, and a deleted user leaves no data behind.
+
+## Phase 6: Notifications
+
+Inbox first. It needs no outside service and tests campaigns on every platform.
+
+- [ ] Campaigns: text, audience, time, end, goal, test send
+- [ ] Agreement to promotions, weekly limit, quiet hours, checked by the server for each person
+- [ ] Settings screen for these limits: installation defaults, project values, audit log
+- [ ] Inbox in the TypeScript, Rust and Kotlin SDKs
+- [ ] `dwell-push`: Firebase Installation ID, permission, channels, taps
+- [ ] Sender with speed limit, restart and removal of dead addresses
+- [ ] Once per person across platforms
+- [ ] Steps, click rate, goal rate and the group that gets nothing
+- [ ] Campaign screens
+- [ ] Check `AndroidConfigV2`: still a preview on 2026-12-21
+
+**Done when:** one campaign reaches a person on web, desktop and Android, is shown once, and its numbers match a hand count.
+
+## Phase 7: Public release
+
+- [ ] Install guide and one-command setup
+- [ ] API reference and a guide for each SDK
+- [ ] Publish to crates.io, npm and Maven Central
+- [ ] Security review
+
+**Done when:** someone else installs it from the guide alone.
+
+## Later
+
+- [ ] Funnels
+- [ ] Browser push for closed websites
+- [ ] "Connect with Google"
+- [ ] Chrome UX Report and Bing Webmaster
+- [ ] A/B tests, crash reports, iOS
+- [ ] Link a website visit to an install without sign-in
+- [ ] ClickHouse on several machines

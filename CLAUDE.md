@@ -1,0 +1,63 @@
+# Dwell
+
+Dwell is an open-source admin app that a product company hosts itself. Its team sees how people use the company's web, desktop and Android apps, changes those apps remotely, collects feedback, sends notifications, and imports data from Google Analytics, Search Console and other services with APIs.
+
+**Status:** planning. No code is written. Do not start development until the owner asks for it.
+
+## Track work in TODO.md
+
+`development/TODO.md` is the only task list. Read it before starting work.
+
+- Tick a task only when it is done and checked.
+- Add new tasks to the phase they belong to.
+- Update the status line and the "Now" section with every change.
+- Decisions belong to the owner. Do not tick or assume one that is still open.
+
+## Documents
+
+| Read | For |
+| --- | --- |
+| `development/docs/README.md` | The plan in short, and what is decided |
+| `development/docs/01-research.md` | Audience, competitors, privacy, name, risks |
+| `development/docs/02-architecture.md` | Stack, data model, platforms, API, security, tests |
+| `development/docs/03-features-and-design.md` | Features, metric definitions, screens, visual direction |
+| `development/docs/04-integrations.md` | Outside services, their access and limits |
+| `development/docs/05-cross-platform.md` | One person on web, desktop and Android |
+| `development/docs/06-storage.md` | Databases, load, path of an event, deletion |
+| `development/docs/07-client-libraries.md` | Library use, offline queue, retries, outages |
+| `development/docs/08-notifications.md` | FCM, inbox, campaigns, tracking |
+
+When a decision changes, update the document and the "Decided" table in the same change.
+
+## Stack
+
+Proposed unless marked as decided.
+
+- **Backend:** Rust (decided). Axum. PostgreSQL with SQLx for settings and people, ClickHouse for events and imported metrics, Valkey for the queue and cache. Phase 0 must confirm the databases.
+- **Admin app:** the same as `../learn` (decided): Astro, Svelte 5, TypeScript, plain CSS variables, pnpm. The Rust server serves the built files.
+- **SDKs:** Rust, TypeScript and Kotlin, with REST for other platforms (decided).
+- **Planned folders:** `server/`, `sdk/`, `admin/`, `contract/`, `development/`.
+
+## Rules
+
+- The admin app is for the company's team. Its end users never sign in.
+- The server applies config and survey rules. SDKs receive final values.
+- People are linked across platforms only by signing in. Never by IP address or device details.
+- Events are never rewritten. Links between IDs are applied when a report runs.
+- Survey answers, consent and deletions go straight to PostgreSQL, never through the queue.
+- Unique people are counted from people. Never add up daily or platform totals.
+- Apps must start and work when Dwell cannot be reached.
+- A library deletes an event from the device only after a receipt that names its batch. Dropped events are counted and reported.
+- An event's ID and original time never change on a retry.
+- Use Firebase Installation IDs, never FCM registration tokens.
+- Notification limits, quiet hours and the need for agreement are settings in the admin app, never fixed in code or in an SDK. A refusal by the person always wins.
+- A person gets a campaign once across all platforms.
+- Click rate is opened divided by shown, never by sent.
+- App keys are public. They must never read analytics or user data.
+- Imported data stays separate from events and always shows its source. Never add its totals to Dwell's own.
+- Service credentials are encrypted, and imports use read-only access where offered.
+- Every feature that stores user data must also support export and delete.
+- A survey never leads into a Google Play review.
+- Use the metric definitions in `03-features-and-design.md`. Do not invent others.
+- Use pnpm, never npm.
+- State what was not checked. Never invent numbers, sources or test results.

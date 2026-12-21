@@ -1,0 +1,147 @@
+# Architecture
+
+Status: proposed. Nothing is built.
+
+## Summary
+
+One Rust program receives events, serves config, runs the imports and serves the admin app. Three stores stand behind it.
+
+```text
+ YOUR APPS                        DWELL                                  TEAM
+ Web        TypeScript SDK ─┐    ┌ Rust server ─────────┐
+ Desktop    Rust or TS SDK ─┤    │ intake, config,      │
+ Android    Kotlin SDK ─────┼──► │ surveys, privacy,    │ ◄────────►  Admin app
+ Others     REST ───────────┘    │ reports, admin API,  │             (static files)
+                                 │ daily import         │
+ SERVICES                        └──┬───────┬────────┬──┘
+ Google Analytics ─┐                │       │        │
+ Search Console ───┼──► import   Valkey  ClickHouse  PostgreSQL
+ GitHub, Play, ... ┘             queue,  events,     team, projects, config,
+                                 cache   imports     surveys, users, consent
+```
+
+## Stack
+
+| Part | Choice | Why |
+| --- | --- | --- |
+| Server | Axum | Also the API choice in Learn's plan |
+| Settings, people and accounts | PostgreSQL with SQLx | Exact, and safe with many changes at once |
+| Team sign-in | `tower-sessions`, `axum-login` | Also Learn's choice |
+| Events and imported metrics | ClickHouse | Made for reports over many rows |
+| Queue, cache, live counts | Valkey, or Redis | Takes in bursts and sends ClickHouse large groups |
+| Setup | One Docker Compose file | Four programs, one command |
+| Admin app | Astro, Svelte 5, TypeScript, CSS variables, pnpm | The same as Learn |
+| API types | `ts-rs`: Rust types are the source | Also Learn's plan |
+| API description | One OpenAPI file | For REST users and SDK authors |
+
+Reasons, load estimates and the path of an event are in [06-storage.md](06-storage.md).
+
+**Rust and the frontend.** The server, the imports and the desktop SDK are Rust. The admin app and web SDK are TypeScript, and the Android SDK is Kotlin.
+
+## Admin app
+
+Learn is a static site with little live data. Dwell is the opposite, so one thing differs:
+
+- Astro builds the page shells as static files. Svelte islands load all data from the admin API.
+- Project and user IDs are not known at build time. They go in the address as a query, for example `/user?id=...`.
+- The Rust program serves the built files, so the server needs no Node.js.
+
+## Repository layout
+
+```text
+Dwell/
+├── server/            Rust: ingest, config, imports, admin API
+├── sdk/
+│   ├── rust/          crate `dwell`
+│   ├── web/           npm `dwell-sdk`
+│   └── android/       Kotlin: `dwell` and `dwell-push`
+├── admin/             Astro and Svelte
+├── contract/          OpenAPI file and shared test cases for all SDKs
+└── development/       research, decisions, TODO
+```
+
+## Data model
+
+| Record | Holds |
+| --- | --- |
+| Project | One product, with its keys and privacy mode |
+| App | One platform build of a project: web, desktop or Android |
+| Install | Random ID, app, first and last seen |
+| Visitor | A person on one install before sign-in, and the user it was linked to |
+| User | ID given by the company's app, traits |
+| Event | Unique ID, name, properties, platform, install, visitor, user, session, device time and server time |
+| Session | Foreground time, version, OS, country |
+| Config | Key, type, default, rules, version history |
+| Survey, Answer | Questions, trigger and rules; reply with its context |
+| Campaign | Text, audience, time, end, goal |
+| Notification settings | Limits for the installation, and changes for each project |
+| Push address | Firebase Installation ID of an install, permission, last refresh |
+| Message state | What one person did with one campaign |
+| Connection | Service, encrypted credentials, last import, last error |
+| Imported metric | Source, day, metric, dimensions, value |
+| Team member | Role: owner, editor or viewer |
+| Audit entry | Who changed or viewed what, and when |
+
+Imported metrics are separate from events, because most services return totals and not people. See [04-integrations.md](04-integrations.md).
+
+## Platforms
+
+How one person is followed across platforms is in [05-cross-platform.md](05-cross-platform.md).
+
+| | Web | Desktop | Android |
+| --- | --- | --- | --- |
+| SDK | TypeScript | Rust; TypeScript for Electron; both for Tauri | Kotlin |
+| Install ID | Random, in `localStorage` | Random, in the app data folder | Random, in app storage |
+| Usage time | Page visible and recently active | Window focused, not idle, not asleep | App in the foreground |
+| Offline queue | IndexedDB | File | SQLite, sent by WorkManager |
+| Last send | `sendBeacon` when the page is hidden | On exit, or at next start | When the app leaves the foreground |
+| Popup | Page elements in a shadow root | Webview; a native Rust app draws it from survey data | Compose, with a View wrapper |
+| Main risk | Ad blockers and cleared storage lower retention | Many windows, tray-only use, no common interface toolkit | Process death, battery limits, store rules |
+
+**The server applies the rules.** It returns final config values and the surveys to show. SDKs stay small, and the same rule is not written three times.
+
+**Kotlin is written by hand.** [UniFFI](https://github.com/mozilla/uniffi-rs) can generate it from Rust, but that adds native libraries for each processor type, and little logic is left to share.
+
+### Google Play rules
+
+- An app or SDK may not download executable code from outside Google Play ([policy](https://support.google.com/googleplay/android-developer/answer/16559646)). Config switches features that were already shipped.
+- The app developer answers for the SDKs inside the app. IDs that can be reset must not be linked to permanent hardware IDs ([policy](https://support.google.com/googleplay/android-developer/answer/10144311)). Dwell publishes ready answers for the Data safety form.
+- Apps with accounts need deletion in the app and through a web link ([policy](https://support.google.com/googleplay/android-developer/answer/13327111)). The delete API supports both.
+
+## API
+
+| Used by | Can do | Key |
+| --- | --- | --- |
+| Apps | Send events, get config, surveys and messages, send answers and push address | Public app key |
+| The company's backend | Identify, export and delete users | Secret key |
+| Admin app | Everything the role allows | Team sign-in |
+
+## Security
+
+- App keys are public. They cannot read analytics or user data.
+- Client events can be forged. Never use them for billing.
+- `identify` needs a token signed by the company's backend. Otherwise anyone could write to another user's record.
+- Service credentials are encrypted. The encryption key is given to the server at start and is never stored with the data. If the key is lost, services must be connected again.
+- Imports use read-only access wherever the service offers it.
+- Opening a user page or exporting data writes an audit entry.
+- Limits on request rate, body size and property count. Every event is checked against a schema.
+- Webhooks and connections must not reach private network addresses.
+
+## Reliability
+
+- Apps work without Dwell, and keep their events until Dwell confirms them. The rules are in [07-client-libraries.md](07-client-libraries.md).
+- Every event has a unique ID, so sending it twice counts once.
+- Device clocks are often wrong, so events keep the device time and a corrected time.
+- The server accepts events once they are in the queue. A power failure can lose about one second of them. Answers, consent and deletions are saved in PostgreSQL first.
+- Backups cover PostgreSQL and ClickHouse, and are tested by restoring them.
+
+## Tests
+
+- **Contract:** every SDK runs the same cases from `contract/`.
+- **Metrics:** small event sets with hand-counted retention, active users and usage time.
+- **Cross-platform:** the cases in [05-cross-platform.md](05-cross-platform.md).
+- **Offline and notifications:** the cases in [07](07-client-libraries.md) and [08](08-notifications.md).
+- **Time:** sleep, clock changes, crashes, offline use, time zones.
+- **Deletion:** after deleting a user, no table or file holds their data. Backups follow their own expiry.
+- **Imports:** recorded responses, including expired access, quota errors and late corrections.
+- **Admin app:** checked at 390 and 1440 pixels, by keyboard, as in Learn.
