@@ -121,3 +121,29 @@ fn two_processes_on_one_folder_are_one_install() {
     assert_eq!((batches.len(), batches[0].0 == batches[1].0, batches[0].1 == batches[1].1), (2, true, true));
     assert_eq!((batches[0].2, batches[1].2), ("second", "first"));
 }
+
+/// Started again by the test below, because the proxy comes from the environment of a process.
+#[test]
+fn behind_a_proxy() {
+    let (Ok(url), Ok(_)) = (std::env::var("DWELL_TEST_URL"), std::env::var("HTTP_PROXY")) else { return };
+    let dwell = Dwell::start(config(&url, &folder("proxy")));
+    dwell.feedback(FeedbackKind::Idea, None, "private");
+    dwell.close(Duration::from_secs(10));
+    let dwell = Dwell::start(config("https://dwell.invalid", &folder("proxy")));
+    dwell.feedback(FeedbackKind::Idea, None, "private");
+    dwell.close(Duration::from_secs(10));
+}
+
+#[test]
+fn what_is_not_encrypted_never_goes_through_a_proxy() {
+    let (server, proxy) = (Server::start(good), std::net::TcpListener::bind("127.0.0.1:0").unwrap());
+    let address = format!("http://{}", proxy.local_addr().unwrap());
+    let seen = std::thread::spawn(move || { let mut line = String::new(); std::io::BufRead::read_line(&mut std::io::BufReader::new(proxy.accept().unwrap().0), &mut line).unwrap(); line });
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+    for name in ["NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy"] { child.env_remove(name); }
+    for name in ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"] { child.env(name, &address); }
+    let ended = child.args(["--exact", "tests::api::behind_a_proxy"]).env("DWELL_TEST_URL", &server.url).output().unwrap();
+    assert!(ended.status.success());
+    assert!(seen.join().unwrap().starts_with("CONNECT dwell.invalid:443"), "only the encrypted one, and through a tunnel");
+    assert!(server.paths().contains(&"/v1/feedback".into()));
+}

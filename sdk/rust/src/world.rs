@@ -45,7 +45,10 @@ impl World for Real {
     fn send(&self, r: &Request) -> Answer {
         let mut call = self.agent.post(&r.url).header("x-app-key", &r.key).header("content-type", "application/json");
         if let Some(etag) = &r.etag { call = call.header("if-none-match", etag) }
-        match call.config().timeout_global(Some(r.timeout)).build().send(&r.body[..]) {
+        let mut call = call.config().timeout_global(Some(r.timeout));
+        // http is allowed only to this computer, so it must not leave it through a proxy.
+        if !r.url.get(..6).is_some_and(|s| s.eq_ignore_ascii_case("https:")) { call = call.proxy(None) }
+        match call.build().send(&r.body[..]) {
             Ok(mut answer) => {
                 let header = |name| answer.headers().get(name).and_then(|v| v.to_str().ok()).map(String::from);
                 let (retry_after, etag) = (header("retry-after"), header("etag"));
