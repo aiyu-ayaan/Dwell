@@ -154,6 +154,15 @@ class DwellFeedbackTest {
         field().assertTextContains("Half a sent")
     }
 
+    @Test fun a_dialog_that_opens_again_does_not_complain() {
+        show()
+        text("Send").performClick()
+        text("Close").performClick()
+        open = true
+        text("Send").assertIsDisplayed()
+        compose.onAllNodesWithText("Write a few words first.").assertCountEquals(0)
+    }
+
     @Test fun says_when_dwell_does_not_take_it() {
         takes = false
         show()

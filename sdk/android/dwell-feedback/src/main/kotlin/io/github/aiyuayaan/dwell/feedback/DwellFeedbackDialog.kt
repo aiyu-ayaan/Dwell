@@ -64,7 +64,8 @@ public fun DwellFeedbackDialog(
     var draft by rememberFeedbackDraft()
     val close = {
         val sent = draft.sent
-        if (sent) draft = FeedbackDraft()
+        // The text stays, but a dialog that opens again begins without complaints.
+        draft = if (sent) FeedbackDraft() else draft.copy(tried = false, failed = false)
         onClose(sent)
         onDismiss()
     }
