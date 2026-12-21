@@ -167,7 +167,7 @@ What the app can choose:
 | What people do | `track`, and `app_opened`. `app_active`, `app_closed` and `events_dropped` are not something people did, so lists of what people do leave them out |
 | Lost events | `events_dropped`. Reports say how many events devices had to throw away |
 
-- `app_opened` is recorded before the first `track` of a session, also when the app calls `track` straight after the start.
+- `app_opened` is recorded before the first `track` of a session, also when the app calls `track` straight after the start. When `track` causes it, its time is 1 millisecond before that event. With the same time, Reports would see no order between the two, and nobody would get from the first step to the second.
 - Time in the background is not usage: no event is sent by the library itself after `app_closed` until the app returns. An app that calls `track` in the background is still recorded.
 - Each library has a test with a known day of use, with an exact number of sessions and events and exact times. After that day has gone through a local Dwell, Overview must show the same numbers as a count by hand.
 
