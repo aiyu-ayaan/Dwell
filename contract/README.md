@@ -28,3 +28,24 @@ All IDs are UUIDs. Times are milliseconds since 1970 on the device clock. `event
 | 429, 503 | Wait for the seconds in `Retry-After`, then send again |
 
 An event is refused when its name is empty or longer than 100 characters, its version is longer than 50, its properties are larger than 8 KB, or it is older than 90 days.
+
+## Ask for controls
+
+`POST /v1/config`, header `x-app-key: app_...`
+
+```json
+{ "install": "7c9e…", "platform": "web", "version": "2.1.0" }
+```
+
+The answer is `{"values": {"pdf_export": true}}` with final values. The rules stay on the server. A control that is missing in the answer has no value: use the one built into the app. A change in the admin app arrives here within about 10 seconds. An app keeps the last answer and starts without waiting for a new one. Values are public, so never put a secret there.
+
+## Send feedback
+
+`POST /v1/feedback`, header `x-app-key: app_...`
+
+```json
+{ "id": "0192…", "install": "7c9e…", "platform": "web", "version": "2.1.0",
+  "kind": "problem", "score": null, "message": "The export stops at page 12." }
+```
+
+`kind` is `problem`, `idea`, `rating` or `other`. A rating needs a `score` from 1 to 5 and may have no message; the others need a message of at most 5,000 characters. Only the answer 200 with `{"id": "..."}` of this feedback means it is saved. `id` never changes on a retry, so sending twice saves it once. 422 means it will never be valid. 429 and 503 mean the same as for events.

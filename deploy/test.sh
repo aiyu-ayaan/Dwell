@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks the whole product through nginx, also while parts are stopped. Takes about a minute.
 #   docker compose -f docker-compose.local.yml up -d --build --wait && ./deploy/test.sh
-# It stops and starts services and adds an app to the local installation. Never point it at a real one.
+# It stops and starts services and adds two apps and an owner to the local installation, and removes them at the end. Never point it at a real one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dc() { docker compose -f docker-compose.local.yml "$@"; }
@@ -12,7 +12,16 @@ url=https://${DWELL_LISTEN:-127.0.0.1:8443}
 curl() { command curl --cacert deploy/certs/cert.pem "$@"; }
 app=$(dc run --rm -T migrate create-app "Test $(date +%s)" web 2>/dev/null); echo "${app%%,*}"
 id=${app#app }; id=${id%%,*}; key=${app##* }
-sent=0
+sent=0; jar=$(mktemp); tester=test-$(date +%s)@dwell.example
+# Only what this run made. An owner that stays would also hide the sign-up of the first person.
+clean() {
+  rm -f "$jar"
+  dc up -d --wait >/dev/null 2>&1 || true
+  dc exec -T postgres psql -qU dwell -d dwell -c "DELETE FROM team_member WHERE email = '$tester'" -c "DELETE FROM app WHERE id IN ($id, ${id2:-$id})" || echo "not cleaned: $tester, app $id ${id2:-}"
+  for table in events activity; do ch "DELETE FROM $table WHERE app IN ($id, ${id2:-$id})" || true; done
+}
+trap clean EXIT
+dc exec -T nginx nginx -s reload 2>/dev/null # it reads its file only when told
 
 # send <expected status>: one batch with one event. Like an app it tries again after 503, and only then
 send() {
@@ -51,18 +60,24 @@ dc up -d --wait intake 2>/dev/null; stored "one of two intakes killed"
 
 api() { curl -s -m 20 -b "$jar" -c "$jar" -H "origin: $DWELL_PUBLIC_URL" -H 'content-type: application/json' "$@"; }
 status() { api -o /dev/null -w '%{http_code}' "$@"; }
-jar=$(mktemp); trap 'rm -f "$jar"' EXIT
-link=$(dc run --rm -T migrate invite-owner test@dwell.example 2>/dev/null)
+link=$(dc run --rm -T migrate invite-owner $tester 2>/dev/null)
 password=$(uuidgen)
 [ "$(status $url/api/me)" = 401 ] || fail "the admin API is open"
 for page in / /index.html /settings/; do [ "$(status $url$page)" = 303 ] || fail "$page opens without a session"; done
 api $url/sign-in/ | grep -q 'Sign in, Dwell' || fail "no sign-in page"; echo "ok: without a session only the sign-in page opens"
 [ "$(status -d '{"token":"'"${link#*#}"'","name":"Test","password":"'$password'"}' $url/api/invites/accept)" = 204 ] || fail "invite"
 [ "$(status -X POST $url/api/sign-out)" = 204 ] && [ "$(status $url/api/me)" = 401 ] || fail "sign-out"
-[ "$(status -d '{"email":"test@dwell.example","password":"'$password'"}' $url/api/sign-in)" = 204 ] || fail "sign-in"
+[ "$(status -d '{"email":"'$tester'","password":"'$password'"}' $url/api/sign-in)" = 204 ] || fail "sign-in"
 [ "$(status $url/)" = 200 ] || fail "no page after sign-in"
-key=$(api -d '{"name":"Made in the API","platforms":["web"]}' $url/api/apps | grep -o 'app_[0-9a-f]*'); sleep 11
+made=$(api -d '{"name":"Made in the API","platforms":["web"]}' $url/api/apps); key=$(grep -o 'app_[0-9a-f]*' <<<"$made"); id2=$(grep -o '"id":[0-9]*' <<<"$made"); id2=${id2#*:}
+[ "$(status -d '{"key":"pdf_export","kind":"switch","name":"PDF","value":true}' $url/api/apps/$id2/controls)" = 201 ] || fail "a control"
+sleep 11
 send 200; sent=$((sent - 1)); echo "ok: owner signs in, adds an app, and its key works"
+app() { curl -s -m 20 -H "x-app-key: $key" -H 'content-type: application/json' -d "$2" $url/v1/$1; }
+[ "$(app config '{"install":"'$(uuidgen)'","platform":"web","version":"1"}')" = '{"values":{"pdf_export":true}}' ] || fail "the app does not get its control"
+note=$(uuidgen); for _ in 1 2; do app feedback '{"id":"'$note'","install":"'$note'","platform":"web","version":"1","kind":"idea","message":"Hello"}' | grep -q "$note" || fail "feedback"; done
+[ "$(api $url/api/feedback?app=$id2 | grep -o "$note" | wc -l)" = 1 ] || fail "feedback is not there exactly once"
+[ "$(curl -s -o /dev/null -w '%{http_code}' $url/v1/unknown)" = 404 ] || fail "an app is sent to the admin app"; echo "ok: the app gets its control, and feedback arrives once"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H 'origin: https://evil.example' -X POST $url/api/apps)" = 403 ] || fail "another website can use the cookie"
 echo "ok: other websites are refused"
 
