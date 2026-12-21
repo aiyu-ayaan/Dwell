@@ -173,6 +173,14 @@ async fn an_app_can_be_changed_and_a_new_one_can_begin_with_its_controls() {
     let second = owner.json(Method::POST, "/api/apps", json!({ "name": "B", "platforms": ["android"], "copy_controls_from": first })).await["id"].clone();
     let copied = owner.get("/api/controls").await.as_array().unwrap().iter().find(|c| c["app"] == second).unwrap().clone();
     assert_eq!((&copied["about"], &copied["unit"], copied["rules"].as_array().unwrap().len(), &copied["rules"][0]["platforms"]), (&json!("The biggest file"), &json!("MB"), 2, &json!(["android"])));
+
+    // While an app has one platform, a line about versions does not name it. With a second one it has to.
+    let b = format!("/api/apps/{second}");
+    let old = json!({ "key": "old", "kind": "switch", "name": "Old", "value": true, "rules": [{ "below": "2.0", "percent": 100, "value": false }] });
+    assert_eq!(owner.status(Method::POST, &format!("{b}/controls"), old).await, 201);
+    assert_eq!(owner.status(Method::PUT, &b, json!({ "name": "B", "platforms": ["web", "android"], "location_detail": "country", "shares_accounts": false })).await, 204);
+    let old = owner.get("/api/controls").await.as_array().unwrap().iter().find(|c| c["key"] == "old").unwrap().clone();
+    assert_eq!((&old["rules"][0]["platforms"], &old["version"]), (&json!(["android"]), &json!(2)));
     s.stop().await;
 }
 

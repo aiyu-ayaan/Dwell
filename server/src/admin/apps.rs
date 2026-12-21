@@ -5,6 +5,7 @@ use axum::{Json, extract::{Path, State}, http::StatusCode, response::IntoRespons
 use dwell_contract::Platform;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sqlx::types::Json as Column;
 use std::{collections::BTreeSet, sync::Arc};
 
 #[derive(Deserialize)] struct Used { app: i32, platform: String, people: u64 }
@@ -86,6 +87,16 @@ pub async fn change(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
     if !before.iter().all(|p| platforms.contains(p)) { return Err(Error::Bad("Web, desktop and Android can be added, but not taken away. Their numbers would lose their place")) }
     sqlx::query("UPDATE app SET name = $2, icon = $3, location_detail = $4, shares_accounts = $5 WHERE id = $1").bind(app).bind(form.name.trim()).bind(&form.icon).bind(&form.location_detail).bind(form.shares_accounts).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO app_platform (app_id, platform) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING").bind(app).bind(&platforms).execute(&mut *tx).await?;
+    if let [only] = &before[..] && platforms.len() > 1 {
+        // So far a line about versions could only mean this platform. From now on it has to say so.
+        for Control { key, mut setting, .. } in controls::read(&mut *tx, Some(&[app])).await? {
+            let mut changed = false;
+            for r in setting.rules.iter_mut().filter(|r| r.platforms.is_empty() && (r.from.is_some() || r.below.is_some())) { r.platforms = form.platforms.iter().copied().filter(|p| p.name() == only).collect(); changed = true }
+            if !changed { continue }
+            sqlx::query("UPDATE control SET rules = $3, version = version + 1 WHERE app_id = $1 AND key = $2").bind(app).bind(&key).bind(Column(&setting.rules)).execute(&mut *tx).await?;
+            super::controls::remember(&mut tx, app, &key, member.id, &setting).await?;
+        }
+    }
     audit(&mut *tx, member.id, Some(app), "app.change", json!({})).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
