@@ -175,7 +175,8 @@ class ContractTest {
         each("events") { case, what ->
             val before = client.status
             val props = case.optJSONObject("props")?.let { p -> p.keys().asSequence().associateWith(p::get) }
-                ?: case.repeated("prop")?.let { mapOf("p" to it) } ?: emptyMap()
+                ?: case.repeated("prop")?.let { mapOf("p" to it) }
+                ?: case.optInt("prop_nested").takeIf { it > 0 }?.let(::nested) ?: emptyMap()
             client.track(case.repeated("name") ?: case.getString("name"), props)
             val good = case.getBoolean("good")
             assertEquals(what, if (good) 0 else 1, client.status.dropped.invalid - before.dropped.invalid)

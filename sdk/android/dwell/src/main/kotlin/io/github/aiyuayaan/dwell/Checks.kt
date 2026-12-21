@@ -1,6 +1,7 @@
 package io.github.aiyuayaan.dwell
 
 import android.util.Base64
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.security.SecureRandom
@@ -19,10 +20,32 @@ internal fun letters(text: String): Int = text.codePointCount(0, text.length)
 /** The properties as JSON, or null when the server would refuse the event. */
 internal fun checked(name: String, props: Map<String, Any?>): String? {
     if (name.isBlank() || letters(name) > 100) return null
-    // org.json writes "\/" for "/", which the server does not count.
-    val json = try { JSONObject(props).toString() as String? } catch (_: RuntimeException) { null }?.replace("\\/", "/")
+    val json = try {
+        // org.json writes "\/" for "/", which the server does not count.
+        if (deeper(props, 20)) null else (JSONObject(props).toString() as String?)?.replace("\\/", "/")
+    } catch (_: RuntimeException) {
+        // Something that is not a value of JSON, or a map that another thread is changing.
+        null
+    }
     return json?.takeIf { it.toByteArray().size <= 8192 }
 }
+
+/** The server refuses a whole batch for one event that is nested too deep. It never goes deeper than `levels`, so a map that contains itself is no danger. */
+private fun deeper(value: Any?, levels: Int): Boolean {
+    val inside: Iterable<Any?> = when (value) {
+        is Map<*, *> -> value.values
+        is Iterable<*> -> value
+        is Array<*> -> value.asIterable()
+        is JSONObject -> value.keys().asSequence().map(value::opt).asIterable()
+        is JSONArray -> (0 until value.length()).map(value::opt)
+        else -> return false
+    }
+    return levels == 0 || inside.any { deeper(it, levels - 1) }
+}
+
+private val id = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+internal fun isId(text: String?): Boolean = text != null && id.matches(text)
 
 internal fun valid(kind: FeedbackKind, score: Int?, message: String): Boolean =
     letters(message) <= 5000 && '\u0000' !in message && (score == null || score in 1..5) &&

@@ -23,13 +23,19 @@ class Phone(val folder: File, val server: TinyServer = TinyServer()) {
     private val timers = ArrayList<Timer>()
     private val queue = ArrayDeque<Runnable>()
     private var running = false
+    /** The process is killed before its thread does what it was given. */
+    var dead = false
+    /** The thread is busy, and does all of it when this is over. */
+    var hold = false
+        set(value) { field = value; if (!value) loop.execute { } }
     var controls = DwellControls()
         private set
 
     private val loop = object : Loop {
         override fun execute(work: Runnable) {
+            if (dead) return
             queue += work
-            if (running) return
+            if (running || hold) return
             running = true
             try { while (queue.isNotEmpty()) queue.removeFirst().run() } finally { running = false }
         }
@@ -67,6 +73,9 @@ class Phone(val folder: File, val server: TinyServer = TinyServer()) {
 
     private fun move(ms: Long) { wall += ms; clock += ms }
 }
+
+/** {"p": {"p": … 1}} with so many levels. */
+fun nested(levels: Int): Map<String, Any?> = (1 until levels).fold(mapOf("p" to 1)) { inside: Map<String, Any?>, _ -> mapOf("p" to inside) }
 
 fun token(sub: String, extra: String = ""): String {
     fun part(text: String) = Base64.encodeToString(text.toByteArray(), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)

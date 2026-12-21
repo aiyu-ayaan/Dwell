@@ -3,6 +3,7 @@ package io.github.aiyuayaan.dwell
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.MalformedURLException
+import java.net.Proxy
 import java.net.URL
 
 private const val LONGEST_ANSWER = 1_000_000
@@ -22,7 +23,7 @@ internal fun post(url: String, key: String, body: String, etag: String, seconds:
     var cancel = {}
     var done = false
     return try {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = URL(url).let { if (it.host in OWN_COMPUTER) it.openConnection(Proxy.NO_PROXY) else it.openConnection() } as HttpURLConnection
         http = c
         // The two timeouts below count for each read, so a slow drip of bytes would go on for ever.
         cancel = later(seconds * 1000L) { c.disconnect() }
