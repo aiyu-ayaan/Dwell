@@ -168,3 +168,8 @@ body[data-platform=web] [data-has]:not([data-has~=web]), body[data-platform=desk
   .rules li { grid-template-columns: 1.5rem minmax(0, 1fr); padding: .8rem; } .rules li > :last-child { grid-column: 2; justify-self: start; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+td a.cell { gap: .35rem; font-weight: 400; } td a.cell:hover { text-decoration: none; } td a.cell:hover .chip { background: var(--hover); }
+dialog .field input, dialog .field select { width: 100%; }
+/* Settings: one line is a name, its value, and where the value comes from. */
+.set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem 1.25rem; align-items: center; padding: .85rem 0; border-bottom: 1px solid var(--hair); } .set:last-child { border-bottom: 0; } .set > div:first-child { display: grid; gap: .1rem; } .set .ctl { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: end; } .set input[type=number] { width: 5rem; min-height: 2.125rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 0 .6rem; }
+@media (max-width: 34rem) { .set { grid-template-columns: minmax(0, 1fr); } .set .ctl { justify-content: start; } }

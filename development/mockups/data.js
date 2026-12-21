@@ -73,3 +73,41 @@ const SERVICES = [
   { s: 'Search Console', app: 'fieldnote', n: 18240, what: 'Clicks', until: '18 Dec' }, { s: 'Search Console', app: 'boards', n: 3110, what: 'Clicks', until: '18 Dec' },
   { s: 'Google Analytics', app: 'fieldnote', n: 41706, what: 'Sessions', until: '20 Dec' }, { s: 'Google Analytics', app: 'boards', n: 9382, what: 'Sessions', until: '20 Dec' },
   { s: 'Google Play', app: 'fieldnote', n: 4.4, what: 'Average rating', until: '19 Dec', stopped: 1 }, { s: 'Google Play', app: 'scan', n: 4.7, what: 'Average rating', until: '20 Dec' } ];
+
+// Config. Every key belongs to one app. A rule reaches a share of the people on some platforms. The first fitting rule decides.
+// when: condition chips [icon or '', text]; part: share of those people the condition fits; pct: a rollout that can be moved.
+const YES = 'On', NO = 'Off';
+const KEYS = {
+  fieldnote: [
+    { k: 'pdf_export', type: 'Yes or no', about: 'Shows the “Export to PDF” button', def: NO, rules: [
+      { p: ['android'], part: 42, when: [['android', 'Android'], ['', 'Version below 2.4.0']], note: 'Older versions crash when they export.', v: NO },
+      { p: ['web'], pct: 50, when: [['web', 'Web']], v: YES }, { p: ['desktop', 'android'], when: [['desktop', 'Desktop'], ['android', 'Android']], v: YES }],
+      log: [['Web from 25% to 50% of people', 'Mira', '18 December, 10:14', { rule: 1, pct: 25 }], ['Android below 2.4.0 switched off', 'Jonas', '16 December, 17:52'], ['Web from 0% to 25% of people', 'Mira', '15 December, 09:30', { rule: 1, pct: 0 }], ['Key created', 'Jonas', '11 December, 14:05']] },
+    { k: 'max_upload_mb', type: 'Number', about: 'Largest file a person can add, in MB', def: '50', rules: [{ p: ['desktop'], when: [['desktop', 'Desktop']], v: '200' }], log: [['Desktop from 50 to 200', 'Jonas', '2 December, 11:20'], ['Key created', 'Jonas', '3 November, 09:12']] },
+    { k: 'min_version', type: 'Text', about: 'Older versions ask people to update', def: 'none', rules: [{ p: ['desktop'], when: [['desktop', 'Desktop']], v: '2.6.0' }, { p: ['android'], when: [['android', 'Android']], v: '2.2.0' }], log: [['Android from 2.0.0 to 2.2.0', 'Mira', '28 November, 16:40'], ['Key created', 'Mira', '3 November, 09:10']] },
+    { k: 'new_editor', type: 'Yes or no', about: 'Turns on the rewritten editor', def: NO, rules: [{ p: ['desktop'], pct: 20, when: [['desktop', 'Desktop']], v: YES }], log: [['Desktop from 5% to 20% of people', 'Jonas', '17 December, 13:00', { rule: 0, pct: 5 }], ['Key created', 'Jonas', '9 December, 10:31']] },
+    { k: 'maintenance_notice', type: 'Text', about: 'Shown at the top of the app when not empty', def: 'empty', rules: [], log: [['Key created', 'Mira', '3 November, 09:15']] } ],
+  scan: [
+    { k: 'pdf_export', type: 'Yes or no', about: 'Saves a scan as PDF', def: YES, rules: [], log: [['Key created', 'Jonas', '14 October, 12:00']] },
+    { k: 'auto_crop', type: 'Yes or no', about: 'Finds the edges of the paper', def: NO, rules: [{ p: ['android'], pct: 60, when: [['android', 'Android']], v: YES }], log: [['Android from 30% to 60% of people', 'Jonas', '19 December, 15:22', { rule: 0, pct: 30 }], ['Key created', 'Jonas', '1 December, 09:00']] },
+    { k: 'max_upload_mb', type: 'Number', about: 'Largest file a person can add, in MB', def: '20', rules: [], log: [['Key created', 'Jonas', '14 October, 12:02']] },
+    { k: 'min_version', type: 'Text', about: 'Older versions ask people to update', def: '1.4.0', rules: [], log: [['Key created', 'Jonas', '14 October, 12:03']] } ],
+  boards: [
+    { k: 'live_cursors', type: 'Yes or no', about: 'Shows where others point on a board', def: NO, rules: [{ p: ['web', 'desktop'], pct: 25, when: [['web', 'Web'], ['desktop', 'Desktop']], v: YES }], log: [['Web and Desktop from 10% to 25% of people', 'Mira', '12 December, 10:02', { rule: 0, pct: 10 }], ['Key created', 'Mira', '5 December, 14:18']] },
+    { k: 'max_upload_mb', type: 'Number', about: 'Largest file a person can add, in MB', def: '100', rules: [], log: [['Key created', 'Mira', '20 September, 08:45']] },
+    { k: 'min_version', type: 'Text', about: 'Older versions ask people to update', def: 'none', rules: [{ p: ['desktop'], when: [['desktop', 'Desktop']], v: '1.8.0' }], log: [['Key created', 'Mira', '20 September, 08:47']] } ] };
+const clone = x => JSON.parse(JSON.stringify(x));
+// A copied key keeps only the rules for platforms the other app has.
+const copyKey = (key, a, from) => ({ ...clone(key), off: false, rules: clone(key.rules).filter(r => r.p.some(p => a.p.includes(p))).map(r => ({ ...r, p: r.p.filter(p => a.p.includes(p)), when: r.when.filter(([i]) => !P[i] || a.p.includes(i)) })), log: [[`Copied from ${from}`, 'You', 'just now']] });
+function keysOf(app) {
+  store.keys ||= {}; const a = appOf(app);
+  if (!store.keys[app]) store.keys[app] = KEYS[app] ? clone(KEYS[app]) : a.copy ? keysOf(a.copy).map(k => copyKey(k, a, appOf(a.copy).name)) : [];
+  return store.keys[app];
+}
+// Values one platform receives: [[value, percent], ...].
+function gets(key, p) {
+  let left = 100; const out = {}, give = (v, n) => n > 0 && (out[v] = (out[v] || 0) + n);
+  if (key.off) return [[NO, 100]];
+  for (const r of key.rules) if (r.p.includes(p)) { const n = left * (r.pct ?? r.part ?? 100) / 100; give(r.v, n); left -= n; }
+  give(key.def, left); return Object.entries(out).map(([v, n]) => [v, Math.round(n)]);
+}

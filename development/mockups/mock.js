@@ -36,7 +36,7 @@ function page(o) {
 }
 const card = (title, sub, body, o = {}) => `<section class="card" ${o.attr || ''}><header><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${o.side || ''}</header><div class="in">${body}</div>${o.foot ? `<footer>${o.foot}</footer>` : ''}</section>`;
 // head: names, a leading > aligns right. rows: [cells, attributes].
-const table = (head, rows) => `<div class="scroll"><table><thead><tr>${head.map(h => `<th ${h[0] === '>' ? 'class="r"' : ''}>${h.replace('>', '')}</th>`).join('')}</tr></thead><tbody>${rows.map(([c, attr = '']) => `<tr ${attr}>${c.map((x, i) => `<td ${head[i][0] === '>' ? 'class="r"' : ''}>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const table = (head, rows) => `<div class="scroll"><table><thead><tr>${head.map(h => `<th ${h[0] === '>' ? 'class="r"' : ''}>${h.replace(/^>/, '')}</th>`).join('')}</tr></thead><tbody>${rows.map(([c, attr = '']) => `<tr ${attr}>${c.map((x, i) => `<td ${head[i][0] === '>' ? 'class="r"' : ''}>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const deltaTag = d => `<span class="delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d)}%</span>`;
 const platIcons = ps => `<span class="picons">${ps.map(p => `<span class="${p}">${icon(p)}<span class="sr">${P[p]} </span></span>`).join('')}</span>`;
 // Lighter means more. Grey, because each colour already means a platform or an app.
@@ -62,7 +62,8 @@ function frame(page, states, crumbs) {
   const groups = [['overview', 'analytics', 'platforms', 'users'], ['config', 'feedback', 'campaigns'], ['search', 'store', 'connections'], ['settings']];
   const label = k => k === 'search' ? 'Search and traffic' : k[0].toUpperCase() + k.slice(1), file = k => k === 'overview' ? 'index' : k;
   const app = $('.app'), main = $('main'), broken = SERVICES.some(s => s.stopped && inScope(s.app)) && !store.fixed, news = here?.isNew ? 0 : { all: 21, fieldnote: 12, scan: 6, boards: 3 }[scope];
-  const choice = (id, m, name, sub) => `<li><a href="?app=${id}" ${id === scope ? 'aria-current="true"' : ''}>${m}<span><strong>${name}</strong><small>${sub}</small></span>${id === scope ? icon('check') : ''}</a></li>`;
+  const base = location.pathname.endsWith('/user.html') ? 'users.html' : location.pathname.endsWith('/add.html') ? 'index.html' : '';
+  const choice = (id, m, name, sub) => `<li><a href="${base}?app=${id}" ${id === scope ? 'aria-current="true"' : ''}>${m}<span><strong>${name}</strong><small>${sub}</small></span>${id === scope ? icon('check') : ''}</a></li>`;
   const allMark = `<span class="appmark every" aria-hidden="true">${icon('apps')}</span>`, about = a => a.isNew ? 'Waiting for the first event' : `${fmt(people(a.id))} people`;
   app.insertAdjacentHTML('beforebegin', '<a class="skip" href="#main">Skip to content</a>');
   app.insertAdjacentHTML('afterbegin', `<aside class="side" id="side"><button class="button menu" data-menu aria-label="Close menu">${icon('close')}</button>
