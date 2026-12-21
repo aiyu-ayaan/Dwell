@@ -111,3 +111,36 @@ function gets(key, p) {
   for (const r of key.rules) if (r.p.includes(p)) { const n = left * (r.pct ?? r.part ?? 100) / 100; give(r.v, n); left -= n; }
   give(key.def, left); return Object.entries(out).map(([v, n]) => [v, Math.round(n)]);
 }
+
+// Features: share of people on each platform who used it in 30 days, and times per person.
+const EVENTS = {
+  fieldnote: [['note_created', { web: .64, desktop: .81, android: .58 }, 14], ['document_exported', { web: .12, desktop: .44, android: .09 }, 5], ['link_shared', { web: .31, desktop: .14, android: .11 }, 3], ['search_used', { web: .42, desktop: .52, android: .47 }, 8], ['photo_added', { web: .05, desktop: .08, android: .36 }, 6]],
+  scan: [['scan_started', { android: .92 }, 11], ['text_recognised', { android: .77 }, 9], ['scan_shared', { android: .48 }, 4], ['folder_created', { android: .16 }, 2]],
+  boards: [['board_opened', { web: .95, desktop: .97 }, 32], ['card_created', { web: .61, desktop: .72 }, 18], ['member_invited', { web: .22, desktop: .09 }, 2], ['card_commented', { web: .38, desktop: .33 }, 7]] };
+const FUNNELS = {
+  fieldnote: ['Write and export', '7 days', [['Creates a note', { web: .64, desktop: .81, android: .58 }], ['Adds a second page', { web: .33, desktop: .62, android: .21 }], ['Exports it', { web: .08, desktop: .39, android: .05 }]]],
+  scan: ['Scan and share', '1 day', [['Starts a scan', { android: .92 }], ['Text is recognised', { android: .77 }], ['Shares it', { android: .41 }]]],
+  boards: ['Start a team board', '14 days', [['Opens a board', { web: .95, desktop: .97 }], ['Creates a card', { web: .61, desktop: .72 }], ['Invites someone', { web: .19, desktop: .08 }]]] };
+// People who did something, each counted once, from the sets of platforms people use.
+const did = (app, rate, p = 'all') => p !== 'all' ? people(app, p) * (rate[p] || 0) : add(Object.entries(MIX[app]).map(([set, n]) => n * (1 - set.split(' ').reduce((q, x) => q * (1 - (rate[x] || 0)), 1))));
+const VERSIONS = {
+  fieldnote: { web: [['5.1', 96], ['5.0', 4]], desktop: [['2.8.1', 61], ['2.7.4', 27], ['Older', 12]], android: [['2.4.1', 41], ['2.4.0', 17], ['2.3.7', 33], ['Older', 9]] },
+  scan: { android: [['1.6.0', 72], ['1.5.2', 20], ['Older', 8]] }, boards: { web: [['3.2', 100]], desktop: [['1.9.2', 70], ['1.8.0', 22], ['Older', 8]] } };
+// Active before and still active, and active earlier but not in these 30 days.
+const RETURNING = { fieldnote: 3870, scan: 1180, boards: 1010, all: 4480 }, QUIET = { fieldnote: 905, scan: 812, boards: 164, all: 1640 };
+// Second platform or app of a person, by which one came first. Both directions add up to the overlap.
+const MOVES = {
+  fieldnote: [['web', 'desktop', 861], ['web', 'android', 655], ['desktop', 'android', 431], ['desktop', 'web', 212], ['android', 'web', 165], ['android', 'desktop', 111]], scan: [], boards: [['web', 'desktop', 171], ['desktop', 'web', 69]],
+  all: [['web', 'desktop', 962], ['web', 'android', 905], ['desktop', 'android', 566], ['android', 'web', 365], ['desktop', 'web', 238], ['android', 'desktop', 157]] };
+const APPMOVES = [['fieldnote', 'scan', 742], ['fieldnote', 'boards', 590], ['scan', 'fieldnote', 353], ['boards', 'fieldnote', 175], ['boards', 'scan', 142], ['scan', 'boards', 58]];
+const PEOPLE = [
+  { id: 'u_48213', name: 'Anna Keller', apps: ['fieldnote'], p: ['web', 'desktop', 'android'], days: 26, seen: 'today, 14:06', from: 'Germany' },
+  { id: 'u_51877', name: 'Tomás Rivera', apps: ['fieldnote', 'scan'], p: ['web', 'android'], days: 19, seen: 'today, 13:51', from: 'Spain' },
+  { id: 'u_50102', name: 'Priya Nair', apps: ['fieldnote', 'scan', 'boards'], p: ['web', 'desktop', 'android'], days: 28, seen: 'today, 13:40', from: 'India' },
+  { id: 'i_7c1e90', name: '', apps: ['scan'], p: ['android'], days: 3, seen: 'today, 13:22', from: 'Brazil' },
+  { id: 'u_33950', name: 'Lars Holm', apps: ['boards'], p: ['web', 'desktop'], days: 21, seen: 'today, 12:58', from: 'Denmark' },
+  { id: 'u_52240', name: 'Mei Tanaka', apps: ['scan'], p: ['android'], days: 11, seen: 'today, 11:15', from: 'Japan' },
+  { id: 'i_b20f4d', name: '', apps: ['fieldnote'], p: ['web'], days: 1, seen: 'today, 10:47', from: 'France' },
+  { id: 'u_41006', name: 'Samuel Osei', apps: ['fieldnote', 'boards'], p: ['web', 'desktop'], days: 17, seen: 'yesterday, 19:30', from: 'Ghana' },
+  { id: 'u_49118', name: 'Eline de Vries', apps: ['fieldnote'], p: ['desktop'], days: 14, seen: 'yesterday, 16:02', from: 'Netherlands' },
+  { id: 'u_29874', name: 'Noah Clarke', apps: ['boards'], p: ['web'], days: 8, seen: '18 December', from: 'Canada' } ];

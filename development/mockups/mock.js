@@ -41,7 +41,12 @@ const deltaTag = d => `<span class="delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}"
 const platIcons = ps => `<span class="picons">${ps.map(p => `<span class="${p}">${icon(p)}<span class="sr">${P[p]} </span></span>`).join('')}</span>`;
 // Lighter means more. Grey, because each colour already means a platform or an app.
 const heat = v => { const t = Math.min(1, v / 55), c = [40, 42, 48].map((a, i) => Math.round(a + ([214, 216, 222][i] - a) * t ** 1.3)); return `background:rgb(${c});color:${c[0] > 118 ? '#111216' : '#fff'}`; };
-const heatGrid = (cols, rows) => `<div class="heatgrid" style="--n:${cols.length}"><span></span>${cols.map(d => `<span class="colh">${d}</span>`).join('')}${rows.map(([name, ...v]) => `<span>${name}</span>` + v.map(x => x === null ? '<span class="heat none">Not yet</span>' : `<span class="heat" style="${heat(x)}">${x}%</span>`).join('')).join('')}</div>`;
+const heatGrid = (cols, rows, none = 'Not yet') => `<div class="heatgrid" style="--n:${cols.length}"><span></span>${cols.map(d => `<span class="colh">${d}</span>`).join('')}${rows.map(([name, ...v]) => `<span>${name}</span>` + v.map(x => x === null ? `<span class="heat none">${none}</span>` : `<span class="heat" style="${heat(x)}">${x}%</span>`).join('')).join('')}</div>`;
+// Rows with a bar behind the name: [name, number, share in percent].
+const bars = rows => `<ul class="mix plain">${rows.map(([name, n, pct]) => `<li><span class="fill" style="width:${pct}%"></span><span>${name}</span><b>${fmt(n)}</b><span>${Math.round(pct)}%</span></li>`).join('')}</ul>`;
+// The filter buttons change what `draw` shows. Runs once at the start.
+const onPlatform = draw => { document.addEventListener('platform', e => draw(e.detail)); draw('all'); };
+const spans = (time, where = 'all') => `<div class="span">${Object.entries(time).filter(([p]) => where === 'all' || p === where).map(([p, [md, a, x]]) => `<div class="${p}"><div class="top">${plat(p)}<b>${mins(md)}</b></div><div class="track" aria-hidden="true"><span class="reach" style="width:${x / 1.4}%"></span><span class="mid" style="left:${md / 1.4}%"></span></div><div class="meta"><span>Average ${mins(a)}</span><span>9 of 10 below ${mins(x)}</span></div></div>`).join('')}</div>`;
 // Which things one person uses: exact sets that add up. kinds: [{ id, name, icon }].
 function overlap(parts, kinds, platforms) {
   const total = add(Object.values(parts)), top = Math.max(...Object.values(parts));
@@ -60,7 +65,7 @@ function tabs(el, list) {
 // Frame: navigation, app switcher, platform filter, dates and the switch between screen states.
 function frame(page, states, crumbs) {
   const groups = [['overview', 'analytics', 'platforms', 'users'], ['config', 'feedback', 'campaigns'], ['search', 'store', 'connections'], ['settings']];
-  const label = k => k === 'search' ? 'Search and traffic' : k[0].toUpperCase() + k.slice(1), file = k => k === 'overview' ? 'index' : k;
+  const label = k => k === 'search' ? 'Search and traffic' : k[0].toUpperCase() + k.slice(1), file = k => k === 'overview' ? 'index' : k; // file names
   const app = $('.app'), main = $('main'), broken = SERVICES.some(s => s.stopped && inScope(s.app)) && !store.fixed, news = here?.isNew ? 0 : { all: 21, fieldnote: 12, scan: 6, boards: 3 }[scope];
   const base = location.pathname.endsWith('/user.html') ? 'users.html' : location.pathname.endsWith('/add.html') ? 'index.html' : '';
   const choice = (id, m, name, sub) => `<li><a href="${base}?app=${id}" ${id === scope ? 'aria-current="true"' : ''}>${m}<span><strong>${name}</strong><small>${sub}</small></span>${id === scope ? icon('check') : ''}</a></li>`;

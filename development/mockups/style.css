@@ -173,3 +173,8 @@ dialog .field input, dialog .field select { width: 100%; }
 /* Settings: one line is a name, its value, and where the value comes from. */
 .set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem 1.25rem; align-items: center; padding: .85rem 0; border-bottom: 1px solid var(--hair); } .set:last-child { border-bottom: 0; } .set > div:first-child { display: grid; gap: .1rem; } .set .ctl { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: end; } .set input[type=number] { width: 5rem; min-height: 2.125rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 0 .6rem; }
 @media (max-width: 34rem) { .set { grid-template-columns: minmax(0, 1fr); } .set .ctl { justify-content: start; } }
+.mix.plain li { grid-template-columns: minmax(0, 1fr) auto 2.75rem; }
+.move { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; } .move > .icon { color: var(--soft); width: .8rem; height: .8rem; }
+.defs { display: flex; flex-wrap: wrap; gap: 1.25rem 2.5rem; } .defs dt { color: var(--soft); font-size: .8125rem; } .defs dd { font-size: 1.25rem; font-weight: 640; letter-spacing: -.015em; } .defs dd small { display: block; font-size: .8125rem; font-weight: 400; letter-spacing: 0; color: var(--soft); }
+.who { display: inline-flex; align-items: center; gap: .65rem; } button.who { background: none; border: 0; padding: 0; min-height: 1.5rem; text-align: left; } .who small { display: block; color: var(--soft); font-weight: 400; }
+td.r + td:not(.r), th.r + th:not(.r) { padding-left: 1.75rem; }

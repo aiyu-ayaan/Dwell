@@ -18,7 +18,7 @@ page({ nav: 'overview', title: 'Overview', lead: '22 November to 21 December 202
         : card('Platforms used by one person', scopePlats.length > 1 ? `${fmt(add(Object.entries(MIX[scope] || {}).filter(([k]) => k.includes(' ')).map(([, n]) => n)))} people use more than one` : 'This app has one platform', here.isNew ? '' : overlap(MIX[scope], scopePlats.map(p => ({ id: p, name: P[p], icon: icon(p) })), true), { foot: scopePlats.length > 1 && 'Linked only by signing in. 62% of active people were signed in, so the real overlap is probably higher.' })}
       ${card('Retention', 'Share of new people who came back', here?.isNew ? '' : heatGrid(['Day 1', 'Day 7', 'Day 30'], [[all ? 'Any app' : 'Any platform', ...RETAIN[scope]], ...(all ? LIVE.map(a => [appTag(a), ...RETAIN[a.id]]) : scopePlats.length > 1 ? scopePlats.map(p => [plat(p), ...RETAIN_P[scope][p]]) : [])]), { foot: scopePlats.length < 2 ? '' : all ? '“Any app” also counts a person who moved from one app to another.' : '“Any platform” also counts a person who moved from web to desktop.' })}
     </div>
-    <div class="row3">${card('Time per person', 'On a day they use the app, median', '<div class="span" id="usage"></div>')}
+    <div class="row3">${card('Time per person', 'On a day they use the app, median', '<div id="usage"></div>')}
       ${card('Latest feedback', '', '<ul class="rows" id="fb"></ul>', { side: `<a class="link" href="${to('feedback')}">View all</a>` })}
       ${card('Other services', 'Counted their own way, never added to yours', '<ul class="rows" id="svc"></ul>')}</div>`,
   empty: ['No events yet', 'Add the Dwell library to your web, desktop or Android app. The first event appears here a few seconds after you open it.', 'Add an app', 'add.html'] });
@@ -45,7 +45,7 @@ if (!here?.isNew) {
   $$('[data-by]').forEach(b => b.onclick = () => { by = b.dataset.by; $$('[data-by]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
   draw(); tableToggle($('#t1'), $('#active'), $('#activetable'));
 
-  $('#usage').innerHTML = Object.entries(TIME[scope]).map(([p, [md, a, x]]) => `<div class="${p}" data-has="${p}"><div class="top">${plat(p)}<b>${mins(md)}</b></div><div class="track" aria-hidden="true"><span class="reach" style="width:${x / 1.4}%"></span><span class="mid" style="left:${md / 1.4}%"></span></div><div class="meta"><span>Average ${mins(a)}</span><span>9 of 10 below ${mins(x)}</span></div></div>`).join('');
+  onPlatform(p => $('#usage').innerHTML = spans(TIME[scope], p));
   $('#fb').innerHTML = FEEDBACK.filter(f => inScope(f.app)).slice(0, 3).map(f => `<li data-has="${f.p}"><p>${f.text}</p><div class="meta">${all ? appTag(appOf(f.app)) : ''}${plat(f.p, `${P[f.p]} ${f.v}`)}<span>${f.when}</span></div></li>`).join('');
   $('#svc').innerHTML = SERVICES.filter(s => inScope(s.app)).map(s => `<li class="pair"><div><strong>${s.s}</strong><div class="soft small">${all ? `${appOf(s.app).name}, ` : ''}${s.what.toLowerCase()}</div></div><div class="r"><strong>${s.n < 10 ? s.n : fmt(s.n)}</strong><div class="small ${s.stopped && !store.fixed ? 'late' : 'soft'}">${s.stopped && !store.fixed ? `<span class="status">${icon('warn')}Stopped ${s.until}</span>` : `Until ${s.until}`}</div></div></li>`).join('') || '<li class="soft">No service is connected to this app.</li>';
 }
