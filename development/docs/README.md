@@ -52,6 +52,7 @@ No product code is written yet, only phase 0 experiments. Research was done on 2
 | 2026-12-21 | Screens use everyday words, for people without a technical job |
 | 2026-12-21 | Country, region and city, shown on a world map |
 | 2026-12-21 | Live data as much as possible, over WebSocket |
+| 2026-12-21 | TypeScript for all new web code, no JavaScript |
 | 2026-12-21 | AGPL-3.0-only for the server and admin app, MIT for the libraries and the API contract |
 
 ## Not planned

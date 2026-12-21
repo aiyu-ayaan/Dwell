@@ -60,6 +60,15 @@ Dwell/
 └── development/       research, decisions, TODO
 ```
 
+## Language rules
+
+- **Server and Rust SDK:** Rust.
+- **Everything for the web:** TypeScript with `strict`: the admin app, the web SDK, build scripts, config files and tests. No hand-written JavaScript.
+- **Web SDK package:** written in TypeScript and published as built JavaScript with type files, so apps without TypeScript can use it too.
+- **Android SDK:** Kotlin.
+
+The mockups were made before this rule and still use JavaScript. New mockup code is TypeScript.
+
 ## Data model
 
 The words changed with the mockups on 2026-12-21 (proposed): what other documents call a project is now an **app**, and its web, desktop and Android versions are its **platforms**.

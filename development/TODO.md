@@ -28,6 +28,7 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 - [x] **Several apps.** Own settings for each app, and a merged view of all
 - [x] **Everyday words.** Screens are for people without a technical job
 - [x] **Location.** Country, region and city, on a world map
+- [x] **TypeScript.** All new web code, no JavaScript
 - [x] **Live data.** As much as possible, over WebSocket
 - [ ] **Live connection on phones.** Proposed: off at first on Android, because it costs battery
 - [x] **GitHub repository.** Public, `aiyu-ayaan/Dwell`. Phases are also on the dev board
@@ -72,6 +73,7 @@ Small throwaway experiments.
 - [ ] Live connections: memory for 10,000 and 100,000, all returning at once, a lost hint ([10](docs/10-live-data.md))
 - [ ] Location of home and mobile connections, with addresses whose place is known
 - [ ] Write the full SDK design for Rust, TypeScript and Kotlin: functions, setup, packages, format, errors, tests, live connection
+- [ ] Move the mockup scripts from JavaScript to TypeScript (`mock.js`, `data.js`, `check.js`, `tools/build-map.mjs` and the scripts inside the pages)
 - [ ] Mock up Feedback, Messages, Website visitors, App store, Connected services and Settings
 - [ ] Mock up Overview, Reports, Devices, Places, People, a person, Controls and Add app in Learn's style, with `/ui-ux-pro-max` and `/frontend-design:frontend-design`. Made in [mockups](mockups), waiting for the owner's approval
 - [ ] Choose chart colours, checked for contrast and colour blindness

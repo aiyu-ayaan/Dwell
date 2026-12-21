@@ -71,5 +71,6 @@ Proposed unless marked as decided.
 - `sdk/` and `contract/` are MIT, everything else is AGPL-3.0-only. Never copy code from the server or admin app into them. Their dependencies must allow use in closed-source apps.
 - For any UI work, mockups included, load the skills `/ui-ux-pro-max` and `/frontend-design:frontend-design` first. The visual direction in `03-features-and-design.md` wins where they disagree.
 - Debug the admin app, mockups and web library in a real browser with Claude in Chrome (skill `/claude-in-chrome`): console, network requests, and the page at 390 and 1440 pixels.
+- Write TypeScript, never JavaScript: admin app, web SDK, scripts, config files and mockups. Use `strict`, and no `any` without a comment that says why. Built `.js` output is not committed.
 - Use pnpm, never npm.
 - State what was not checked. Never invent numbers, sources or test results.
