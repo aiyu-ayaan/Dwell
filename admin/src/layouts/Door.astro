@@ -1,0 +1,11 @@
+---
+import Page from './Page.astro';
+const { title } = Astro.props as { title: string };
+---
+<Page {title}>
+  <main class="door"><div>
+    <div class="brand"><span class="lanes" aria-hidden="true"><i></i><i></i><i></i></span>Dwell</div>
+    <slot />
+    <noscript><p class="bad">Dwell needs JavaScript. Switch it on for this address.</p></noscript>
+  </div></main>
+</Page>

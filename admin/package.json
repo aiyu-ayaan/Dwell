@@ -1,0 +1,24 @@
+{
+  "name": "dwell-admin",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro check && astro build",
+    "test": "node --test \"src/lib/*.test.ts\""
+  },
+  "dependencies": {
+    "@astrojs/svelte": "^9.1.7",
+    "@fontsource-variable/mona-sans": "^5.3.1",
+    "astro": "^7.5.1",
+    "svelte": "^5.61.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@types/node": "^26.0.0",
+    "typescript": "^6.0.3"
+  },
+  "packageManager": "pnpm@12.4.2"
+}

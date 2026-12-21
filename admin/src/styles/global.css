@@ -1,0 +1,56 @@
+/* The greys and type of the mockups, see development/docs/03-features-and-design.md. */
+:root {
+  color-scheme: dark;
+  --page: #15161a; --panel: #1d1e22; --raised: #282a30; --hover: #34363e; --line: #3a3d46; --hair: #2a2c33;
+  --field: #777b88; /* 3:1 on the panel: the edge of a field has to be seen */
+  --ink: #f4f4f2; --soft: #a9acb8; --focus: #8cbcff; --bad: #ff9a94;
+  --web: #338ced; --desktop: #e76624; --android: #00a888;
+  --radius: 12px; --radius-s: 8px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 400 .9375rem/1.5 'Mona Sans Variable', system-ui, sans-serif; min-height: 100dvh; -webkit-font-smoothing: antialiased; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+h1 { font-size: 1.5rem; font-weight: 640; letter-spacing: -.022em; line-height: 1.25; }
+h2 { font-size: 1rem; font-weight: 620; }
+p { text-wrap: pretty; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.soft { color: var(--soft); }
+.bad { color: var(--bad); }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--panel); font-weight: 560; text-decoration: none; }
+.button:hover { background: var(--raised); }
+.button.main { background: var(--ink); border-color: var(--ink); color: var(--page); }
+.button.main:hover { background: #fff; }
+.button:disabled { opacity: .5; cursor: progress; }
+
+/* Sign-in and invite: one column, with the name of the product above it. */
+.door { min-height: 100dvh; display: grid; align-content: center; justify-items: center; padding: 2rem 1rem; }
+.door > div { width: min(24rem, 100%); display: grid; gap: 1.75rem; }
+.brand { display: flex; align-items: center; gap: .75rem; font-size: 1.125rem; font-weight: 660; letter-spacing: -.015em; }
+/* Three lanes, always web, desktop, Android: the main idea of the design. */
+.lanes { display: grid; gap: 3px; width: 1.75rem; }
+.lanes i { height: 5px; border-radius: 3px; }
+.lanes i:nth-child(1) { background: var(--web); width: 100%; }
+.lanes i:nth-child(2) { background: var(--desktop); width: 62%; }
+.lanes i:nth-child(3) { background: var(--android); width: 82%; }
+.form, .form form { display: grid; gap: 1.1rem; }
+.form header { display: grid; gap: .35rem; }
+.field { display: grid; gap: .4rem; }
+.field > label { font-weight: 560; }
+.field small { color: var(--soft); font-size: .8125rem; }
+.field input { width: 100%; min-height: 2.75rem; padding: 0 .8rem; background: var(--panel); border: 1px solid var(--field); border-radius: var(--radius-s); font-size: 1rem; }
+.field input:hover { border-color: var(--soft); }
+.reveal { position: relative; }
+.reveal input { padding-right: 4.5rem; }
+.reveal button { position: absolute; right: .35rem; top: 50%; translate: 0 -50%; min-height: 2.125rem; padding: 0 .65rem; border: 0; border-radius: 6px; background: none; color: var(--soft); font-size: .875rem; }
+.reveal button:hover { color: var(--ink); background: var(--raised); }
+.services { display: grid; gap: .6rem; padding-top: 1.25rem; border-top: 1px solid var(--hair); }
+
+/* Signed in */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem clamp(1rem, 4vw, 2rem); border-bottom: 1px solid var(--hair); }
+.home { max-width: 48rem; margin-inline: auto; padding: 2rem clamp(1rem, 4vw, 2rem) 4rem; display: grid; gap: 1.5rem; }
+.card { background: var(--panel); border: 1px solid var(--hair); border-radius: var(--radius); padding: 1.1rem 1.25rem; display: grid; gap: .75rem; }
+.card li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: .65rem 0; border-bottom: 1px solid var(--hair); overflow-wrap: anywhere; }
+.card li:last-child { border: 0; padding-bottom: 0; }
