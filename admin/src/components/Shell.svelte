@@ -44,9 +44,10 @@
   ];
   let me = $state(kept?.me), apps = $state<App[]>(kept?.apps ?? []), error = $state(''), menu = $state(false), chosen = $state<number>(), days = $state(30), device = $state<Platform>();
   let openMenu = $state<PopoverId | null>(null);
-  let switcher = $state<HTMLDetailsElement>(), account = $state<HTMLDetailsElement>(), opener = $state<HTMLButtonElement>(), closer = $state<HTMLButtonElement>();
+  let sideEl = $state<HTMLElement>(), switcher = $state<HTMLDetailsElement>(), account = $state<HTMLDetailsElement>(), opener = $state<HTMLButtonElement>(), closer = $state<HTMLButtonElement>();
   let rangeWrap = $state<HTMLDivElement>(), rangeBtn = $state<HTMLButtonElement>(), rangeMenu = $state<HTMLDivElement>();
   let themeWrap = $state<HTMLDivElement>(), themeBtn = $state<HTMLButtonElement>(), themeMenu = $state<HTMLDivElement>();
+  let drawerReturnFocus: HTMLElement | null = null;
   const app = $derived(apps.find(a => a.id === chosen)), owner = $derived(me?.member.role === 'owner');
   const news = $derived((app ? [app] : apps).reduce((n, a) => n + a.open_feedback, 0));
   const platforms = $derived(PLATFORMS.filter(p => (app ? [app] : apps).some(a => a.platforms.includes(p))));
@@ -57,6 +58,7 @@
   const activeTheme = $derived(THEMES.find(t => t.value === theme.choice) ?? THEMES[0]);
   const systemLabel = $derived(theme.system === 'dark' ? 'Dark' : 'Light');
   const activeThemeHint = $derived(theme.choice === 'system' ? `Theme: Auto (${systemLabel})` : `Theme: ${activeTheme.label}`);
+  const context = $derived<Context | undefined>(me ? { me, apps, app, owner, reload, days, platform, platforms, query, to } : undefined);
 
   function stepGroup(e: KeyboardEvent) {
     const k = e.key;
@@ -146,24 +148,66 @@
     } catch (e) { if (e instanceof Failed && e.status === 401) location.replace('/sign-in/'); else error = message(e); }
   }
   async function leave() { try { await api('POST', '/sign-out'); location.replace('/sign-in/'); } catch (e) { error = message(e); } }
-  function show(open: boolean) { menu = open; requestAnimationFrame(() => (open ? closer : opener)?.focus()); }
+  function show(open: boolean) {
+    if (open) {
+      drawerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : (opener ?? null);
+      menu = true;
+      requestAnimationFrame(() => closer?.focus());
+    } else {
+      menu = false;
+      const target = drawerReturnFocus?.isConnected ? drawerReturnFocus : opener;
+      drawerReturnFocus = null;
+      requestAnimationFrame(() => target?.focus());
+    }
+  }
+  function onDrawerKey(e: KeyboardEvent) {
+    if (!menu || e.key !== 'Tab' || !sideEl) return;
+    const focusables = Array.from(
+      sideEl.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), summary, input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+    ).filter(el => el.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
   function read() {
+    if (typeof location === 'undefined') return;
     const q = new URLSearchParams(location.search), d = Number(q.get('days')), p = q.get('platform') as Platform;
-    if (q.get('app')) chosen = Number(q.get('app')); if ([7, 90].includes(d)) days = d; if (PLATFORMS.includes(p)) device = p;
+    chosen = q.get('app') ? Number(q.get('app')) : undefined;
+    days = [7, 90].includes(d) ? d : 30;
+    device = PLATFORMS.includes(p) ? p : undefined;
   }
   if (kept) read(); // before the page asks for its numbers
+  $effect(() => {
+    void page;
+    read();
+  });
+  $effect(() => {
+    if (!menu) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  });
   onMount(() => { read(); reload(); });
 </script>
 
 <!-- A page kept by the browser would still show everything after signing out. -->
 <svelte:window onpageshow={e => { if (e.persisted) location.reload(); }}
+  onpopstate={read}
   onclick={e => {
     const target = e.target as Node;
     for (const d of [switcher, account]) if (d && !d.contains(target)) d.open = false;
     if (openMenu === 'range' && rangeWrap && !rangeWrap.contains(target)) closePopover(false);
     if (openMenu === 'theme' && themeWrap && !themeWrap.contains(target)) closePopover(false);
+    if (menu && sideEl?.contains(target) && (target as Element).closest('a[href]')) show(false);
   }}
   onkeydown={e => {
+    if (e.key === 'Tab' && menu) { onDrawerKey(e); return; }
     if (e.key !== 'Escape') return;
     if (openMenu) { closePopover(true); return; }
     for (const d of [switcher, account]) if (d?.open) { d.open = false; d.querySelector('summary')?.focus(); return; }
@@ -172,8 +216,16 @@
 
 <a class="skip" href="#main">Skip to content</a>
 <div class="app">
-  <aside class={['side', menu && 'shown']} id="side">
-    <button class="button menu" bind:this={closer} aria-label="Close menu" onclick={() => show(false)}><Icon name="close" /></button>
+  {#if menu}<button type="button" class="drawer-backdrop" aria-label="Close menu" tabindex="-1" onclick={() => show(false)}></button>{/if}
+  <aside
+    bind:this={sideEl}
+    class={['side', menu && 'shown']}
+    id="side"
+    role={menu ? 'dialog' : undefined}
+    aria-modal={menu ? 'true' : undefined}
+    aria-label={menu ? 'Navigation menu' : undefined}
+  >
+    <button type="button" class="button menu" bind:this={closer} aria-label="Close menu" onclick={() => show(false)}><Icon name="close" /></button>
     {#if me}
       <details class="switch" bind:this={switcher}>
         <summary aria-label="App: {app?.name ?? 'All apps'}. Change app">
@@ -311,13 +363,35 @@
       </div>
     </header>
     <main id="main" tabindex="-1">
-      {#if error}<div class="notice bad" role="alert"><Icon name="warn" /><p>{error}</p><button class="button" onclick={reload}>Try again</button></div>{/if}
-      {#if me}
-        {@const context = { me, apps, app, owner, reload, days, platform, platforms, query, to }}
+      {#if error}<div class="notice bad" role="alert"><Icon name="warn" /><p>{error}</p><button type="button" class="button" onclick={reload}>Try again</button></div>{/if}
+      {#if context}
         {#if chosen && !app}<div class="notice"><Icon name="warn" /><p>This app is gone, or you may not see it. These are all your apps.</p></div>{/if}
         <div class="head"><div><h1>{title}</h1>{#if lead}<p class="soft">{lead}</p>{/if}</div>{@render actions?.(context)}</div>
-        <svelte:boundary>{@render children(context)}{#snippet failed()}<Blank icon="warn" title="This page has a fault" text="Your data is safe. Load the page again, and tell whoever looks after Dwell if it stays like this."><button class="button main" onclick={() => location.reload()}>Load again</button></Blank>{/snippet}</svelte:boundary>
-      {:else if !error}<div class="skeleton" role="status"><span class="sr">Loading</span><i></i><i></i><i></i></div>{/if}
+        <svelte:boundary>{@render children(context)}{#snippet failed()}<Blank icon="warn" title="This page has a fault" text="Your data is safe. Load the page again, and tell whoever looks after Dwell if it stays like this."><button type="button" class="button main" onclick={() => location.reload()}>Load again</button></Blank>{/snippet}</svelte:boundary>
+      {:else if !error}
+        <div class="skeleton" role="status" aria-label="Loading">
+          <span class="sr">Loading</span>
+          <div class="skel-card skel-hero" aria-hidden="true">
+            <div class="skel-kpis">
+              <span class="skel-bar skel-w-sm"></span>
+              <span class="skel-bar skel-w-sm"></span>
+              <span class="skel-bar skel-w-sm"></span>
+              <span class="skel-bar skel-w-sm"></span>
+            </div>
+            <div class="skel-chart"></div>
+          </div>
+          <div class="skel-card" aria-hidden="true">
+            <span class="skel-bar skel-w-md"></span>
+            <span class="skel-bar skel-w-full"></span>
+            <span class="skel-bar skel-w-lg"></span>
+          </div>
+          <div class="skel-card" aria-hidden="true">
+            <span class="skel-bar skel-w-md"></span>
+            <span class="skel-bar skel-w-full"></span>
+            <span class="skel-bar skel-w-lg"></span>
+          </div>
+        </div>
+      {/if}
     </main>
   </div>
 </div>

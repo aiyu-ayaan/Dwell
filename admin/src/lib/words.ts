@@ -6,7 +6,14 @@ export const KIND: Record<Kind, string> = { switch: 'On or off', number: 'Number
 
 export const PLATFORMS = Object.keys(PLATFORM) as Platform[];
 
-export const number = (n: number) => Math.round(n).toLocaleString('en');
+const INT_FORMAT = new Intl.NumberFormat('en', { maximumFractionDigits: 0 });
+const DECIMAL_FORMAT = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
+const VERSION_COLLATOR = new Intl.Collator('en', { numeric: true });
+const WHEN_FORMAT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const DAY_FORMAT = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
+const REGION_NAMES = new Intl.DisplayNames('en', { type: 'region' });
+
+export const number = (n: number) => INT_FORMAT.format(Math.round(n) || 0);
 export const percent = (part: number, all: number) => { const p = all ? part / all * 100 : 0; return p > 0 && p < 1 ? 'under 1%' : `${Math.round(p)}%`; };
 /** A share without the percent sign: "94 of 100". */
 export const outOf = (part: number, all: number) => { const p = all ? part / all * 100 : 0; return p > 0 && p < 1 ? 'Under 1 of 100' : `${Math.round(p)} of 100`; };
@@ -19,12 +26,12 @@ export function duration(seconds: number): string {
 /** What developers call it, made readable: document_exported becomes Document exported. */
 export const sayEvent = (name: string) => { const words = name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_\-.\s]+/g, ' ').trim().toLowerCase(); return words ? words[0].toUpperCase() + words.slice(1) : name; };
 /** The newest of several versions, by numbers: 2.10 is newer than 2.9. */
-export const newest = (versions: string[]) => versions.reduce((a, b) => b.localeCompare(a, 'en', { numeric: true }) > 0 ? b : a, '');
-export const when = (at: string) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+export const newest = (versions: string[]) => versions.reduce((a, b) => VERSION_COLLATOR.compare(b, a) > 0 ? b : a, '');
+export const when = (at: string) => WHEN_FORMAT.format(new Date(at));
 /** `day` is a date without a time. Read as UTC and shown as UTC, so it never moves by one. */
-export const dayName = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
+export const dayName = (day: string) => DAY_FORMAT.format(new Date(`${day}T00:00:00Z`));
 export function country(code: string): string {
-  try { return new Intl.DisplayNames('en', { type: 'region' }).of(code) ?? code; } catch { return code; }
+  try { return REGION_NAMES.of(code) ?? code; } catch { return code; }
 }
 
 /** Percent more or less than before. Without anybody before there is nothing to compare with. */
@@ -37,7 +44,7 @@ export function say(value: unknown, unit = ''): string {
 }
 
 export const FIELD_KIND: Record<NonNullable<Field['kind']>, string> = { text: 'Text', number: 'Number', switch: 'Yes or no', json: 'List', mixed: 'Several kinds' };
-export const decimal = (n: number) => n.toLocaleString('en', { maximumFractionDigits: 2 });
+export const decimal = (n: number) => DECIMAL_FORMAT.format(n);
 export const nameField = (f: { key: string; name: string }) => f.name || sayEvent(f.key);
 /** A value of a custom field. A control is on or off, but a detail is yes or no. */
 export const sayField = (value: unknown, unit = ''): string => typeof value === 'boolean' ? value ? 'Yes' : 'No' : typeof value === 'number' ? `${decimal(value)}${unit && ` ${unit}`}` : say(value);

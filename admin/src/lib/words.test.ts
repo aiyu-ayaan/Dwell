@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { change, dayName, duration, keyFor, newest, outOf, percent, rulesFor, say, sayEvent, sayField, sayRule } from './words.ts';
+import { change, country, dayName, decimal, duration, keyFor, nameField, newest, number, outOf, percent, rulesFor, say, sayChange, sayEvent, sayField, sayRule, when } from './words.ts';
 import { csv } from './csv.ts';
 import { moves, sets } from './paths.ts';
 
@@ -39,4 +39,18 @@ test('people who use several', () => {
 });
 test('a share in words', () => {
   assert.deepEqual([outOf(94, 100), outOf(1, 500), outOf(0, 0)], ['94 of 100', 'Under 1 of 100', '0 of 100']);
+});
+test('cached Intl formatters for numbers, dates and countries', () => {
+  assert.equal(number(12345.6), '12,346');
+  assert.equal(number(-0.1), '0');
+  assert.equal(decimal(1234.567), '1,234.57');
+  assert.equal(decimal(42), '42');
+  assert.equal(country('US'), 'United States');
+  assert.equal(country('DE'), 'Germany');
+  assert.equal(country('not-a-code'), 'not-a-code');
+  assert.match(when('2026-12-21T14:05:00Z'), /\d{1,2}\s[A-Z][a-z]{2}.*\d{2}:\d{2}/);
+  assert.equal(nameField({ key: 'plan_tier', name: '' }), 'Plan tier');
+  assert.equal(nameField({ key: 'plan_tier', name: 'Plan' }), 'Plan');
+  assert.equal(sayChange('app.create'), 'Added an app');
+  assert.equal(sayChange('custom.event'), 'custom.event');
 });
