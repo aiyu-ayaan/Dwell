@@ -12,6 +12,7 @@ test('a rule in words', () => {
   assert.equal(sayRule({ ...all, platforms: ['web'], from: '2.4', below: '3', countries: ['DE'] }), 'Web, versions from 2.4 to before 3, Germany');
   assert.equal(sayRule({ ...all, languages: ['de', 'pt-BR'], systems: ['windows'], system_from: '10' }), 'German or Brazilian Portuguese, Windows version 10 or newer');
   assert.equal(sayRule({ ...all, details: [{ name: 'plan', how: 'is', values: ['pro', 'team'] }, { name: 'seats', how: 'from', values: ['5'] }], percent: 0.5 }), 'plan is pro or team, seats is at least 5, 0.5% of people');
+  assert.match(sayRule({ ...all, starts: '2030-06-15T12:00:00Z', ends: '2031-06-15T12:00:00Z' }), /^from 15 Jun 2030, .*until 15 Jun 2031, /);
   assert.equal(sayGets({ value: 5, built_in: true }, 'MB'), 'The value built into the app');
 });
 test('lines without an effect', () => {

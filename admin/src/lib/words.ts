@@ -5,7 +5,7 @@ export const ROLE: Record<Role, string> = { viewer: 'Can look', editor: 'Can cha
 export const KIND: Record<Kind, string> = { switch: 'On or off', number: 'Number', text: 'Text', json: 'Code, for developers' };
 
 export const SYSTEM: Record<System, string> = { windows: 'Windows', macos: 'macOS', linux: 'Linux', android: 'Android', ios: 'iOS', chromeos: 'ChromeOS' };
-export const HOW: Record<AppDetail['how'], string> = { is: 'be', contains: 'contain', from: 'be at least', below: 'be less than' };
+export const HOW: Record<AppDetail['how'], string> = { is: 'be one of', contains: 'contain one of', from: 'be at least', below: 'be less than' };
 
 export const PLATFORMS = Object.keys(PLATFORM) as Platform[];
 
@@ -13,6 +13,7 @@ const INT_FORMAT = new Intl.NumberFormat('en', { maximumFractionDigits: 0 });
 const DECIMAL_FORMAT = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 const VERSION_COLLATOR = new Intl.Collator('en', { numeric: true });
 const WHEN_FORMAT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const MOMENT_FORMAT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const DAY_FORMAT = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 const REGION_NAMES = new Intl.DisplayNames('en', { type: 'region' }), LANGUAGE_NAMES = new Intl.DisplayNames('en', { type: 'language' });
 
@@ -31,6 +32,8 @@ export const sayEvent = (name: string) => { const words = name.replace(/([a-z])(
 /** The newest of several versions, by numbers: 2.10 is newer than 2.9. */
 export const newest = (versions: string[]) => versions.reduce((a, b) => VERSION_COLLATOR.compare(b, a) > 0 ? b : a, '');
 export const when = (at: string) => WHEN_FORMAT.format(new Date(at));
+/** With the year, for a time that may be far away. */
+const moment = (at: string) => MOMENT_FORMAT.format(new Date(at));
 /** `day` is a date without a time. Read as UTC and shown as UTC, so it never moves by one. */
 export const dayName = (day: string) => DAY_FORMAT.format(new Date(`${day}T00:00:00Z`));
 export function country(code: string): string {
@@ -71,8 +74,8 @@ export function sayRule(r: Rule): string {
     r.languages.map(language).join(' or '),
     between(`${SYSTEM[r.systems[0]]} version`, r.system_from, r.system_below) || r.systems.map(s => SYSTEM[s]).join(' or '),
     ...r.details.map(sayDetail),
-    r.starts && `from ${when(r.starts)}`,
-    r.ends && `until ${when(r.ends)}`,
+    r.starts && `from ${moment(r.starts)}`,
+    r.ends && `until ${moment(r.ends)}`,
     r.percent < 100 ? `${r.percent}% of people` : '',
   ].filter(Boolean).join(', ') || 'Everyone';
 }

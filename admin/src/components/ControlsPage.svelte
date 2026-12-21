@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, message, type App, type Control, type Kind } from '../lib/api';
-  import { keyFor, KIND, say } from '../lib/words';
+  import { download } from '../lib/csv';
+  import { keyFor, KIND, number, sayGets } from '../lib/words';
   import { note } from '../lib/toast.svelte';
   import { unsaved } from '../lib/live.svelte';
   import ControlEditor from './ControlEditor.svelte';
@@ -11,6 +12,7 @@
   let { apps, app }: { apps: App[]; app: App | undefined } = $props();
   const START: Record<Kind, unknown> = { switch: false, number: 0, text: '', json: {} };
   let list = $state<Control[]>(), key = $state(''), error = $state(''), dirty = $state(false);
+  let deleted = $state.raw<Control[]>([]);
   let find = $state(''), about = $state(''), unit = $state('');
   let dialog = $state<HTMLDialogElement>(), name = $state(''), kind = $state<Kind>('switch'), value = $state<unknown>(false), problem = $state(''), busy = $state(false);
   // The uses that most apps have, so nobody starts from an empty form.
@@ -30,10 +32,23 @@
   const nameTaken = $derived(!!newKey && own.some(c => c.key === newKey));
   // Controls that most apps have come first.
   const keys = $derived([...new Map((list ?? []).map(c => [c.key, c.name]))].sort((a, b) => (list ?? []).filter(c => c.key === b[0]).length - (list ?? []).filter(c => c.key === a[0]).length));
-  const brief = (c: Control) => c.off ? 'Off for everyone' : c.rules.length ? 'Different for some people' : `${say(c.value, c.unit).slice(0, 40)} for everyone`;
+  const brief = (c: Control) => c.off ? 'Off for everyone' : c.rules.length ? 'Different for some people' : `${sayGets(c, c.unit).slice(0, 40)} for everyone`;
 
   async function load() { try { list = await api<Control[]>('GET', '/controls'); error = ''; } catch (e) { error = message(e); } }
   onMount(() => { key = new URLSearchParams(location.search).get('key') ?? ''; load(); });
+  // Only for the list at the bottom, so the page works without it.
+  $effect(() => {
+    const id = app?.id; if (!list || !id) { deleted = []; return; }
+    let old = false; api<Control[]>('GET', `/apps/${id}/deleted-controls`).then(d => { if (!old) deleted = d; }, () => { if (!old) deleted = []; });
+    return () => { old = true; };
+  });
+  async function restore(c: Control) {
+    busy = true;
+    try { await api('POST', `/apps/${c.app}/controls/${c.key}/restore`); await load(); pick(c.key); note('Control is back'); } catch (e) { note(message(e)); }
+    busy = false;
+  }
+  /** What everyone gets now, so a developer can build it into the next version. */
+  const values = () => download(`${keyFor(app!.name) || 'controls'}.json`, JSON.stringify(Object.fromEntries(own.filter(c => c.off || !c.built_in).map(c => [c.key, c.off ? false : c.value])), null, 2), 'application/json');
   function pick(next: string) {
     if (dirty) return note('Publish or discard your change first');
     key = next; history.replaceState(null, '', `?app=${app!.id}&key=${next}`);
@@ -58,11 +73,13 @@
     <section class="card"><header><h2>Side by side</h2><p class="soft">Each app has its own controls, so a change in one never reaches another. Select a value to change it.</p></header>
       <div class="scroll"><table><thead><tr><th>Control</th>{#each apps as a (a.id)}<th><AppTag app={a} /></th>{/each}</tr></thead>
         <tbody>{#each keys.filter(([k, n]) => fits(k, n)) as [k, n] (k)}<tr><td>{n}<code class="dev">{k}</code></td>{#each apps as a (a.id)}<td>{#if controlFor(a.id, k)}<a href="?app={a.id}&key={k}">{brief(controlFor(a.id, k)!)}</a>{:else}<span class="soft">Not in this app</span>{/if}</td>{/each}</tr>{:else}<tr><td colspan={apps.length + 1} class="soft">Nothing matches.</td></tr>{/each}</tbody></table></div></section>
-  {:else}<section class="blank"><h2>No controls yet</h2><p class="soft">Choose an app at the top left to make its first control.</p></section>{/if}
+  {:else}<section class="blank"><h2>No controls yet</h2><p class="soft">{apps.length ? 'A control belongs to one app. Choose the app that you want to change without an update.' : 'Add an app first. Then you can change it here without an update.'}</p>{#if !apps.length}<a class="button main" href="/add/">Add an app</a>{/if}</section>
+    {#if apps.length}<section class="card"><header><h2>Your apps</h2></header><ul class="keys">{#each apps as a (a.id)}<li><a href="?app={a.id}"><AppTag app={a} /></a></li>{/each}</ul></section>{/if}{/if}
 {:else if list && app}
   {#if !own.length}
     <section class="blank"><h2>No controls yet</h2><p class="soft">A control changes something in {app.name} without an update. For example, it can show or hide a button.</p>{#if app.role !== 'viewer'}<button type="button" class="button main" onclick={() => start()}>Make the first control</button>{/if}</section>
     {#if app.role !== 'viewer'}<section class="card"><header><h2>Or start with one of these</h2></header>{@render ready()}</section>{/if}
+    {#if deleted.length}<section class="card">{@render gone()}</section>{/if}
   {:else}
     <div class="split">
       <section class="card" aria-label="Controls of {app.name}">
@@ -70,11 +87,14 @@
         {#if hidden.length === own.length}<p class="soft small" role="status">Nothing matches.</p>{/if}
         <ul class="keys">{#each own.filter(c => !hidden.includes(c)) as c (c.key)}<li><button type="button" aria-current={c === open ? 'true' : undefined} onclick={() => pick(c.key)}><span>{c.name}</span><small>{brief(c)}</small></button></li>{/each}</ul>
         {#if app.role !== 'viewer'}<button type="button" class="button" onclick={() => start()}><Icon name="plus" />New control</button>{/if}
+        <button type="button" class="button" onclick={values}>Values for your developer</button><p class="soft small">A file with what everyone gets now, to build into the next version of {app.name}.</p>
+        {#if deleted.length}{@render gone()}{/if}
       </section>
       {#key open.key + open.version}<ControlEditor control={open} {app} {apps} all={list} bind:dirty saved={load} />{/key}
     </div>
   {/if}
 {/if}
+{#snippet gone()}<details class="more"><summary>Deleted controls ({number(deleted.length)})</summary><ul class="rows">{#each deleted as c (c.key)}<li class="line"><div><p>{c.name}</p><code class="dev">{c.key}</code></div>{#if app?.role !== 'viewer'}<button type="button" class="button" disabled={busy || dirty} aria-label="Bring back {c.name}" onclick={() => restore(c)}>Bring back</button>{/if}</li>{/each}</ul></details>{/snippet}
 {#snippet ready()}<div class="choices">{#each READY.filter(r => !own.some(c => c.key === keyFor(r.title))) as r (r.title)}<button type="button" class="choice" onclick={() => start(r)}><span><strong>{r.title}</strong><small>{r.text}</small></span></button>{/each}</div>{/snippet}
 {#if app}
   <dialog bind:this={dialog} aria-labelledby="new-title"><form method="post" onsubmit={create}>
