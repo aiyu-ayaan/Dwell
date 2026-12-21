@@ -250,7 +250,7 @@
         {/each}
       </nav>
       <details class="me" bind:this={account}>
-        <summary aria-label="Your account: {me.member.name}"><span class="face" aria-hidden="true">{me.member.name.slice(0, 1).toUpperCase()}</span><span><strong>{me.member.name}</strong><small>{me.member.email}</small></span><Icon name="updown" /></summary>
+        <summary aria-label="Your account: {me.member.name}"><span class="face" aria-hidden="true">{me.member.name.slice(0, 1).toUpperCase()}</span><span><strong>{me.member.name}</strong>{#if me.member.name !== me.member.email}<small>{me.member.email}</small>{/if}</span><Icon name="updown" /></summary>
         <div class="drop"><a class="add" href="/settings/account/">Your account</a><button class="add" onclick={leave}>Sign out</button></div>
       </details>
     {/if}
@@ -367,7 +367,7 @@
       {#if context}
         {#if chosen && !app}<div class="notice"><Icon name="warn" /><p>This app is gone, or you may not see it. These are all your apps.</p></div>{/if}
         <div class="head"><div><h1>{title}</h1>{#if lead}<p class="soft">{lead}</p>{/if}</div>{@render actions?.(context)}</div>
-        <svelte:boundary>{@render children(context)}{#snippet failed()}<Blank icon="warn" title="This page has a fault" text="Your data is safe. Load the page again, and tell whoever looks after Dwell if it stays like this."><button type="button" class="button main" onclick={() => location.reload()}>Load again</button></Blank>{/snippet}</svelte:boundary>
+        <svelte:boundary onerror={e => console.error(e)}>{@render children(context)}{#snippet failed()}<Blank icon="warn" title="This page has a fault" text="Your data is safe. Load the page again, and tell whoever looks after Dwell if it stays like this."><button type="button" class="button main" onclick={() => location.reload()}>Load again</button></Blank>{/snippet}</svelte:boundary>
       {:else if !error}
         <div class="skeleton" role="status" aria-label="Loading">
           <span class="sr">Loading</span>

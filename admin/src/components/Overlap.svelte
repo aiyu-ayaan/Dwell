@@ -16,6 +16,3 @@
     <span class="cells" aria-hidden="true">{#each list as k (k.id)}<span>{#if !r.path.includes(k.id)}<em></em>{:else if k.platform}<Icon name={k.platform} />{:else}<Mark app={k.app!} tiny />{/if}</span>{/each}</span>
     <span>{said(r.path)}</span><b class="num">{number(r.people)}</b><span class="soft num">{percent(r.people, total)}</span></li>{/each}</ul>
 
-<style>
-  .num { font-variant-numeric: tabular-nums; }
-</style>

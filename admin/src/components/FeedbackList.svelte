@@ -36,11 +36,13 @@
 {:else if list && !shown.length}
   <section class="blank"><h2>{done ? 'Nothing is marked as done' : 'Nothing new'}</h2><p class="soft">{done || kind ? 'Change the choices above to see more.' : 'Apps send feedback with the same key as their numbers. A developer finds the format in contract/README.md.'}</p></section>
 {:else if shown.length}
-  <ul class="letters">{#each shown as f (f.app + f.id)}
-    <li class="card">
-      <div class="meta"><span class="chip">{KINDS[f.kind]}</span>{#if f.score}<strong>{f.score} of 5</strong>{/if}{#if !app}<AppTag app={apps.find(a => a.id === f.app)} />{/if}<span class="with"><Icon name={f.platform} />{PLATFORM[f.platform]} {f.version}</span>{#if f.country}<span>{country(f.country)}</span>{/if}<time datetime={f.at}>{when(f.at)}</time></div>
+  <ul class="card rows letters">{#each shown as f (f.app + f.id)}
+    <li>
+      <div>
       {#if f.message}<p class="letter">{f.message}</p>{/if}
-      {#if mayChange(f.app)}<div class="actions"><button type="button" class="button" disabled={busyId === `${f.app}:${f.id}`} aria-busy={busyId === `${f.app}:${f.id}`} onclick={() => mark(f)}>{done ? 'Move back to new' : 'Mark as done'}</button><button type="button" class="button danger" disabled={busyId === `${f.app}:${f.id}`} onclick={() => remove(f)}>Delete</button></div>{/if}
+      <div class="meta"><span class="chip">{KINDS[f.kind]}</span>{#if f.score}<strong>{f.score} of 5</strong>{/if}{#if !app}<AppTag app={apps.find(a => a.id === f.app)} />{/if}<span class="with"><Icon name={f.platform} />{PLATFORM[f.platform]} {f.version}</span>{#if f.country}<span>{country(f.country)}</span>{/if}<time datetime={f.at}>{when(f.at)}</time></div>
+      </div>
+      {#if mayChange(f.app)}<div class="actions"><button type="button" class="button" disabled={busyId === `${f.app}:${f.id}`} aria-busy={busyId === `${f.app}:${f.id}`} onclick={() => mark(f)}>{done ? 'Move back to new' : 'Mark as done'}</button><button type="button" class="button quiet danger" disabled={busyId === `${f.app}:${f.id}`} onclick={() => remove(f)}>Delete</button></div>{/if}
     </li>{/each}</ul>
   {#if list!.length === 200}<p class="soft">These are the newest 200.</p>{/if}
 {/if}

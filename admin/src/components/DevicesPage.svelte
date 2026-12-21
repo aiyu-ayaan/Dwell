@@ -63,14 +63,12 @@
   <Blank icon="devices" title="Nobody in these days" text="People appear here after they open a connected app. Choose more days at the top." />
 {:else}
   <section class="card" aria-label="People on each">
-    <dl class="defs">
+    <header><h2>How many people use each?</h2><p class="soft small">Out of {number(total)} people</p></header>
+    <ul>
       {#each on as p (p)}
-        <div>
-          <dt><Plat on={p} /></dt>
-          <dd>{number(count(0, p))}<small>{percent(count(0, p), total)} of {number(total)} people</small></dd>
-        </div>
+        <li class="reach" style:--c="var(--{p})" style:--part="{count(0, p) / total * 100}%"><Plat on={p} /><i aria-hidden="true"></i><strong>{number(count(0, p))}</strong><span class="soft">{percent(count(0, p), total)}</span></li>
       {/each}
-    </dl>
+    </ul>
     {#if several}<footer>Together this can be more than 100%, because one person can use several.</footer>{/if}
   </section>
 

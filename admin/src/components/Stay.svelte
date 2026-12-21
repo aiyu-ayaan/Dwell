@@ -13,6 +13,3 @@
   <div class="track" aria-hidden="true"><i style:width="{pct(p.sum.most_time)}%"></i><b style:left="{pct(p.sum.time)}%"></b></div>
   <span class="soft small">9 of 10 people stay below {duration(p.sum.most_time)}</span></div>{/each}</div>
 
-<style>
-  .num { font-variant-numeric: tabular-nums; }
-</style>
