@@ -18,7 +18,7 @@ pub struct Range { days: Option<u64>, platform: Option<Platform>, app: Option<i3
 /// One number of the overview. App 0 and platform "" mean all of them. The app is missing when there is only one.
 #[derive(Deserialize)] struct Total { #[serde(default)] app: i32, platform: String, now: f64, before: f64, #[serde(default)] most: f64 }
 /// Together 1: all days as one.
-#[derive(Deserialize)] struct Spent { #[serde(default)] app: i32, platform: String, day: NaiveDate, together: u8, now: f64, before: f64, most: f64 }
+#[derive(Deserialize)] struct Spent { app: i32, platform: String, day: NaiveDate, together: u8, people: f64, now: f64, before: f64, most: f64 }
 #[derive(Deserialize)] struct OnDay { #[serde(default)] app: i32, platform: String, day: NaiveDate, value: f64 }
 /// How many could have come back after 1, 7 and 30 days, and how many did.
 #[derive(Deserialize)] struct Back { #[serde(default)] app: i32, platform: String, day: NaiveDate, together: u8, now: f64, before: f64, could: [u64; 3], did: [u64; 3] }
@@ -82,20 +82,22 @@ impl Scope {
     fn starts_in(&self, a: &str) -> String { format!("(SELECT {a} AS a, visitor, min(toUInt32(day) * 4 + indexOf(['android', 'desktop', 'web'], platform)) AS first, toDate(intDiv(first, 4)) AS start, ['android', 'desktop', 'web'][first % 4] AS first_on, groupUniqArray(day) AS seen FROM person_activity WHERE {} AND day <= '{}' GROUP BY a, visitor)", self.all, self.today) }
 }
 
-/// Seconds of a person on a day: with everything (app 0, platform ""), with each app unless there is a `single` one, and on each platform. Two devices at the same time count once.
+/// Milliseconds of a person on a day, for each `part`: 0 is everything, 1 to 3 are the platforms, and four times its ID is an app (only with several `apps`). Two devices at the same time count once.
 /// A break of more than 5 minutes between two events is not counted, and neither is what comes after the last event.
-/// Each person and day is grouped once and then split. Most have one visit: its steps are added up, and only several visits are compared for times that overlap.
-pub fn time(of: &str, single: bool) -> String {
-    let (app, apps) = if single { ("", "") } else { ("part.1 AS app, ", ", arrayMap(v -> (v.1.1, ''), visits)") };
-    format!("(SELECT {app}part.2 AS platform, day, visitor,
-        arrayFilter(v -> part.1 IN (0, v.1.1) AND part.2 IN ('', v.2), visits) AS mine,
-        if(length(mine) = 1, [], arrayFlatten(arrayMap(v -> arrayMap(s -> (s[1], s[-1]), arraySplit((t, gap) -> gap > 300000, v.3, arrayDifference(v.3))), mine))) AS spans,
-        if(length(mine) = 1, arraySum(gap -> if(gap > 300000, 0, gap), arrayDifference(mine[1].3)), ifNull(arrayReduce('intervalLengthSum', spans.1, spans.2), 0)) / 1000 AS seconds
-        FROM (SELECT day, visitor, groupArray(((app, session), toString(platform), arraySort(arrayMap(t -> toUnixTimestamp64Milli(t), at)))) AS found, arrayDistinct(found.1) AS ids,
-            if(length(ids) = length(found), found, arrayMap(id -> (id, arrayFirst(v -> v.1 = id, found).2, arraySort(arrayFlatten(arrayMap(v -> v.3, arrayFilter(v -> v.1 = id, found))))), ids)) AS visits
-            FROM person_visits WHERE {of} GROUP BY day, visitor)
-        ARRAY JOIN arrayDistinct(arrayConcat([(toUInt32(0), '')], arrayMap(v -> (toUInt32(0), v.2), visits){apps})) AS part)")
+/// Each visit becomes its spans without a break. Rows of one visit that are not put together yet can miss the step from one to the other, which is `between`.
+pub fn time(of: &str, apps: bool) -> String {
+    let each_app = if apps { ", arrayMap(s -> s.5 * 4, spans)" } else { "" };
+    format!("(SELECT part, day, visitor, if(part = 0, spans, arrayFilter(s -> s.4 = part OR s.5 * 4 = part, spans)) AS mine,
+        if(length(mine) = length(arrayDistinct(mine.3)), [], arrayFlatten(arrayMap(a -> arrayMap(b -> (a.2, b.1), arrayFilter(b -> b.3 = a.3 AND b.1 > a.2 AND b.1 - a.2 <= 300000, mine)), mine))) AS between,
+        toUInt32(if(length(mine) = 1, toUInt64(mine[1].2 - mine[1].1), toUInt64(assumeNotNull(arrayReduce('intervalLengthSum', arrayConcat(mine.1, between.1), arrayConcat(mine.2, between.2)))))) AS ms
+        FROM (SELECT day, visitor, groupArray((span.1, span.2, visit, on, app)) AS spans FROM (
+            SELECT app, day, visitor, indexOf(['web', 'desktop', 'android'], platform) AS on, cityHash64(app, session) AS visit, arraySort(arrayMap(t -> toUnixTimestamp64Milli(t), at)) AS times, arrayDifference(times) AS gaps,
+                arrayJoin(if(arrayMax(gaps) <= 300000, [(times[1], times[-1])], arrayMap(s -> (s[1], s[-1]), arraySplit((t, gap) -> gap > 300000, times, gaps)))) AS span
+            FROM person_visits WHERE {of}) GROUP BY day, visitor)
+        ARRAY JOIN arrayDistinct(arrayConcat([toUInt64(0)], spans.4{each_app})) AS part)")
 }
+/// The platform of a `part`, as in the other reports.
+pub const PART: &str = "['', 'web', 'desktop', 'android'][part % 4 + 1] AS platform";
 
 /// People, new people, visits and typical time: together, for each app, for each platform, and day by day.
 pub async fn overview(State(admin): State<Arc<Admin>>, member: Member, Query(range): Query<Range>) -> Result<Json<Value>, Error> {
@@ -112,11 +114,11 @@ pub async fn overview(State(admin): State<Arc<Admin>>, member: Member, Query(ran
     // In one app everybody starts once. Somebody with several apps starts in each.
     let once = if single { "countIf(" } else { "uniqExactIf(visitor, " };
     let by_day = |sql: String| async move { ch.rows::<OnDay>(&sql).await };
-    let (people, visits, spent, day_people, day_visits, back, now, recent) = tokio::try_join!(
+    let (people, visits, spent, day_visits, back, now, recent) = tokio::try_join!(
         totals(format!("SELECT {app}platform, uniqExactIf(visitor, day >= '{first}') AS now, uniqExactIf(visitor, day < '{first}') AS before, uniqExactIf(visitor, signed_in AND day >= '{first}') AS most FROM person_activity WHERE {both} {sets}")),
         totals(format!("SELECT {app}platform, uniqExactIf(session, day >= '{first}') AS now, uniqExactIf(session, day < '{first}') AS before FROM person_visits WHERE {both} {sets}")),
-        async { ch.rows::<Spent>(&format!("SELECT {app}platform, day, grouping(day) AS together, ifNotFinite(quantileExactIf(0.5)(seconds, day >= '{first}'), 0) AS now, ifNotFinite(quantileExactIf(0.5)(seconds, day < '{first}'), 0) AS before, ifNotFinite(quantileExactIf(0.9)(seconds, day >= '{first}'), 0) AS most FROM {} GROUP BY GROUPING SETS (({app}platform), ({app}platform, day))", time(&both, single))).await },
-        by_day(format!("SELECT day, {app}platform, uniqExact(visitor) AS value FROM person_activity WHERE {this} {daily}")),
+        // Each person and day is one row here, so counting rows is counting people.
+        async { ch.rows::<Spent>(&format!("SELECT toInt32(intDiv(part, 4)) AS app, {PART}, day, grouping(day) AS together, countIf(day >= '{first}') AS people, quantilesExactIf(0.5, 0.9)(ms, day >= '{first}') AS typical, typical[1] / 1000 AS now, quantileExactIf(0.5)(ms, day < '{first}') / 1000 AS before, typical[2] / 1000 AS most FROM {} GROUP BY GROUPING SETS ((part), (part, day))", time(&both, !single))).await },
         by_day(format!("SELECT day, {app}platform, uniqExact(session) AS value FROM person_visits WHERE {this} {daily}")),
         // New people, and of those who could come back in this period: only people whose first, seventh or thirtieth day after the start is in this period and over.
         async { ch.rows::<Back>(&format!("SELECT {a}first_on AS platform, start AS day, grouping(day) AS together, {once}start >= '{first}') AS now, {once}start BETWEEN '{before}' AND toDate('{first}') - 1) AS before, [countIf(start + 1 >= '{first}' AND start + 1 < '{today}'), countIf(start + 7 >= '{first}' AND start + 7 < '{today}'), countIf(start + 30 >= '{first}' AND start + 30 < '{today}')] AS could,
@@ -134,7 +136,8 @@ pub async fn overview(State(admin): State<Arc<Admin>>, member: Member, Query(ran
     fn by_day_map(list: &[OnDay]) -> HashMap<(i32, &str, NaiveDate), f64> {
         list.iter().map(|x| ((x.app, x.platform.as_str(), x.day), x.value)).collect()
     }
-    let (day_people_map, day_visits_map) = (by_day_map(&day_people), by_day_map(&day_visits));
+    let day_visits_map = by_day_map(&day_visits);
+    let day_people_map: HashMap<_, _> = daily.iter().map(|t| ((t.app, t.platform.as_str(), t.day), t.people)).collect();
     let day_fresh_map: HashMap<_, _> = back.iter().filter(|b| b.together == 0).map(|b| ((b.app, b.platform.as_str(), b.day), b.now)).collect();
     let day_spent_map: HashMap<_, _> = daily.iter().map(|t| ((t.app, t.platform.as_str(), t.day), t.now)).collect();
 
