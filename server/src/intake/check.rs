@@ -60,7 +60,7 @@ mod tests {
     }
     fn check(sent_at: i64, events: Vec<Event>, zone: chrono_tz::Tz) -> (Vec<serde_json::Value>, usize) {
         let batch = Batch { batch: Uuid::nil(), sent_at, install: Uuid::nil(), platform: Platform::Web, events };
-        let app = AppInfo { id: 1, time_zone: zone, detail: Detail::City };
+        let app = AppInfo { id: 1, time_zone: zone, detail: Detail::City, sign_in_key: None };
         let (lines, refused) = rows(&batch, &app, &Place::default(), DateTime::from_timestamp_millis(NOW).unwrap());
         (lines.iter().map(|l| serde_json::from_str(l).unwrap()).collect(), refused.len())
     }

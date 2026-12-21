@@ -72,6 +72,7 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/apps/{id}/size", get(apps::size))
         .route("/api/apps/{id}/keys", get(apps::keys).post(apps::add_key))
         .route("/api/apps/{id}/keys/{key}", delete(apps::revoke_key))
+        .route("/api/apps/{id}/sign-in-key", post(apps::new_sign_in_key).delete(apps::remove_sign_in_key))
         .route("/api/controls", get(controls::list))
         .route("/api/apps/{id}/controls", post(controls::create))
         .route("/api/apps/{id}/controls/{key}", put(controls::change).delete(controls::remove))

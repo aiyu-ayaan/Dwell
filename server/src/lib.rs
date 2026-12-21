@@ -3,6 +3,7 @@ pub mod admin;
 pub mod apps;
 pub mod clickhouse;
 pub mod controls;
+pub mod identity;
 pub mod intake;
 pub mod location;
 pub mod migrate;

@@ -1,8 +1,9 @@
 //! Takes batches from apps and puts them into the queue. It never reads analytics.
 mod check;
 mod feedback;
+mod identify;
 
-use crate::{apps::{self, AppInfo}, controls::{self, Control, Who}, location::{address, place::{Place, Places}}, queue, settings};
+use crate::{apps::{self, AppInfo}, controls::{self, Control, Who}, location::{address, place::{Place, Places}}, queue, secret::Key, settings};
 use axum::{Json, Router, extract::{ConnectInfo, DefaultBodyLimit, Request, State}, http::{HeaderMap, HeaderName, Method, StatusCode, header}, middleware::{Next, from_fn_with_state}, response::{IntoResponse, Response}, routing::{get, post}};
 use dwell_contract::{Batch, Config, ConfigRequest, Receipt};
 use ipnet::IpNet;
@@ -24,6 +25,8 @@ struct Intake {
     places: Option<Places>,
     our_proxies: Vec<IpNet>,
     active: Semaphore,
+    /// Opens the keys that sign tokens. Without it everything else works.
+    key: Option<Key>,
 }
 
 pub async fn run(pg: PgPool) -> anyhow::Result<()> {
@@ -31,7 +34,8 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
     let file = settings::env("LOCATION_FILE", "server/data/city.mmdb");
     let places = Places::open(&file).inspect_err(|e| eprintln!("intake: no places, {file}: {e}")).ok();
     let active = Semaphore::new(settings::env("MAX_ACTIVE", "1000").parse()?);
-    let intake = Arc::new(Intake { valkey: queue::manager()?, pg, keys: RwLock::new(None), controls: RwLock::default(), places, our_proxies, active });
+    let key = Key::from_env().inspect_err(|e| eprintln!("intake: apps cannot say who signed in: {e}")).ok();
+    let intake = Arc::new(Intake { valkey: queue::manager()?, pg, keys: RwLock::new(None), controls: RwLock::default(), places, our_proxies, active, key });
     tokio::spawn(refresh(intake.clone()));
 
     // Any website may send, because the key decides which app it is. Nothing here can be read.
@@ -40,6 +44,7 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
         .route("/v1/batch", post(batch))
         .route("/v1/config", post(config))
         .route("/v1/feedback", post(feedback::save))
+        .route("/v1/identify", post(identify::save))
         .layer(DefaultBodyLimit::max(MAX_BODY)).layer(from_fn_with_state(intake.clone(), admit)).layer(cors)
         .route("/health", get(|| async { "ok" }))
         .with_state(intake);

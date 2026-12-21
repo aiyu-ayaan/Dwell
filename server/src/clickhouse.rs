@@ -1,9 +1,10 @@
 //! ClickHouse over its HTTP interface.
 use crate::settings::env;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
+use tokio::sync::Semaphore;
 
 #[derive(Clone)]
-pub struct ClickHouse { http: reqwest::Client, url: String, user: String, password: String }
+pub struct ClickHouse { http: reqwest::Client, url: String, user: String, password: String, reads: Arc<Semaphore> }
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -20,6 +21,8 @@ impl ClickHouse {
             url: env("CLICKHOUSE_URL", "http://127.0.0.1:18123"),
             user: env("CLICKHOUSE_USER", "dwell"),
             password: env("CLICKHOUSE_PASSWORD", "dwell-dev"),
+            // One page asks for more than ten numbers. All at once they need more memory than ClickHouse has.
+            reads: Arc::new(Semaphore::new(2)),
         }
     }
 
@@ -32,13 +35,18 @@ impl ClickHouse {
 
     /// Text goes into `values` and stands in the SQL as {name:String}. Each name begins with "param_".
     pub async fn rows_with<T: serde::de::DeserializeOwned>(&self, sql: &str, values: &[(&str, &str)]) -> anyhow::Result<Vec<T>> {
-        let text = self.send(&[&[("default_format", "JSONEachRow"), ("output_format_json_quote_64bit_integers", "0")], values].concat(), sql.to_owned()).await?;
+        let _turn = self.reads.acquire().await?;
+        let text = self.send(&[&[("max_bytes_before_external_group_by", "500000000"), ("default_format", "JSONEachRow"), ("output_format_json_quote_64bit_integers", "0")], values].concat(), sql.to_owned()).await?;
         text.lines().map(|line| Ok(serde_json::from_str(line)?)).collect()
     }
 
     /// `rows` holds one JSON object per line.
-    pub async fn insert_events(&self, rows: String) -> Result<(), Error> {
-        self.send(&[("query", "INSERT INTO events FORMAT JSONEachRow")], rows).await.map(drop)
+    pub async fn insert_events(&self, rows: String) -> Result<(), Error> { self.insert("INSERT INTO events FORMAT JSONEachRow", rows).await }
+    pub async fn insert_links(&self, rows: String) -> Result<(), Error> { self.insert("INSERT INTO links FORMAT JSONEachRow", rows).await }
+
+    async fn insert(&self, into: &str, rows: String) -> Result<(), Error> {
+        if rows.is_empty() { return Ok(()) }
+        self.send(&[("query", into)], rows).await.map(drop)
     }
 
     async fn send(&self, params: &[(&str, &str)], body: String) -> Result<String, Error> {

@@ -1,5 +1,5 @@
 //! Moves batches from the queue to ClickHouse. Several writers can run at once.
-use crate::{clickhouse::ClickHouse, queue::{self, ROWS, STREAM}, settings};
+use crate::{clickhouse::ClickHouse, queue::{self, LINKS, ROWS, STREAM}, settings};
 use redis::{AsyncCommands, RedisResult, aio::ConnectionManager, streams::{StreamAutoClaimOptions, StreamAutoClaimReply, StreamId, StreamReadOptions, StreamReadReply}};
 use std::time::{Duration, Instant};
 
@@ -53,8 +53,9 @@ async fn read(valkey: &mut ConnectionManager, name: &str, from: &str) -> RedisRe
 // shortcut: a group that ClickHouse always refuses stops the writer, set it aside if that ever happens
 async fn save(valkey: &mut ConnectionManager, ch: &ClickHouse, batches: Vec<StreamId>) -> anyhow::Result<usize> {
     if batches.is_empty() { return Ok(0) }
-    let rows: Vec<String> = batches.iter().filter_map(|b| b.get(ROWS)).collect();
-    ch.insert_events(rows.join("\n")).await?;
+    let lines = |of: &str| batches.iter().filter_map(|b| b.get::<String>(of)).collect::<Vec<_>>().join("\n");
+    ch.insert_events(lines(ROWS)).await?;
+    ch.insert_links(lines(LINKS)).await?;
     let ids: Vec<&str> = batches.iter().map(|b| b.id.as_str()).collect();
     let _: () = redis::pipe().atomic().xack(STREAM, GROUP, &ids).ignore().xdel(STREAM, &ids).ignore().query_async(valkey).await?;
     Ok(batches.len())

@@ -52,6 +52,16 @@ pub struct ConfigRequest { pub install: uuid::Uuid, pub platform: Platform, pub 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Config { pub values: serde_json::Map<String, serde_json::Value> }
 
+/// Says who signed in, so that one person on several devices counts once.
+#[derive(Serialize, Deserialize, Debug)]
+pub struct Identify {
+    pub install: uuid::Uuid,
+    pub visitor: uuid::Uuid,
+    pub platform: Platform,
+    /// A JWT that the company's backend signed with HS256. `sub` is its own ID of the person.
+    pub token: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum FeedbackKind { Problem, Idea, Rating, Other }

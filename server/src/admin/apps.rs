@@ -1,6 +1,6 @@
 //! Apps and their public keys.
 use super::{Admin, access::{Member, Permission}, audit, error::Error};
-use crate::{apps, controls::{Kind, Rule, Setting}};
+use crate::{apps, identity, controls::{Kind, Rule, Setting}};
 use axum::{Json, extract::{Path, State}, http::StatusCode, response::IntoResponse};
 use dwell_contract::Platform;
 use serde::Deserialize;
@@ -11,15 +11,15 @@ use std::{collections::BTreeSet, sync::Arc};
 #[derive(Deserialize)] struct Used { app: i32, platform: String, people: u64 }
 
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Value>, Error> {
-    let rows: Vec<(i32, String, String, Vec<String>, i64, Option<String>, String, bool)> = sqlx::query_as("SELECT id, name, time_zone, ARRAY(SELECT platform FROM app_platform WHERE app_id = app.id ORDER BY array_position(ARRAY['web', 'desktop', 'android'], platform)),
-        (SELECT count(*) FROM feedback WHERE app_id = app.id AND done_at IS NULL), icon, location_detail, shares_accounts FROM app ORDER BY id").fetch_all(&admin.pg).await?;
+    let rows: Vec<(i32, String, String, Vec<String>, i64, Option<String>, String, bool, bool)> = sqlx::query_as("SELECT id, name, time_zone, ARRAY(SELECT platform FROM app_platform WHERE app_id = app.id ORDER BY array_position(ARRAY['web', 'desktop', 'android'], platform)),
+        (SELECT count(*) FROM feedback WHERE app_id = app.id AND done_at IS NULL), icon, location_detail, shares_accounts, sign_in_key IS NOT NULL FROM app ORDER BY id").fetch_all(&admin.pg).await?;
     // The menu is on every page and has to work without ClickHouse. Then `people` is missing.
-    let used = admin.ch.rows::<Used>("SELECT app, platform, uniqExactIf(visitor, day > today() - 30) AS people FROM activity GROUP BY GROUPING SETS ((app), (app, platform))").await.inspect_err(|e| eprintln!("admin: {e}")).ok();
-    Ok(Json(rows.into_iter().filter_map(|(id, name, zone, platforms, open, icon, location, shares)| {
+    let used = admin.ch.rows::<Used>("SELECT app, platform, uniqExactIf(visitor, day > today() - 30) AS people FROM person_activity GROUP BY GROUPING SETS ((app), (app, platform))").await.inspect_err(|e| eprintln!("admin: {e}")).ok();
+    Ok(Json(rows.into_iter().filter_map(|(id, name, zone, platforms, open, icon, location, shares, signs_in)| {
         let role = member.role_in(id)?;
         let people = used.as_ref().map(|u| u.iter().find(|u| u.app == id && u.platform.is_empty()).map_or(0, |u| u.people));
         let connected: Vec<_> = used.iter().flatten().filter(|u| u.app == id && !u.platform.is_empty()).map(|u| &u.platform).collect();
-        Some(json!({ "id": id, "name": name, "time_zone": zone, "platforms": platforms, "role": role, "open_feedback": open, "icon": icon, "location_detail": location, "shares_accounts": shares, "people": people, "connected": connected }))
+        Some(json!({ "id": id, "name": name, "time_zone": zone, "platforms": platforms, "role": role, "open_feedback": open, "icon": icon, "location_detail": location, "shares_accounts": shares, "signs_in": signs_in, "people": people, "connected": connected }))
     }).collect()))
 }
 
@@ -101,7 +101,7 @@ pub async fn change(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
 pub async fn size(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>) -> Result<Json<Value>, Error> {
     member.require(Permission::CreateApp)?;
     let (feedback, controls, keys): (i64, i64, i64) = sqlx::query_as("SELECT (SELECT count(*) FROM feedback WHERE app_id = app.id), (SELECT count(*) FROM control WHERE app_id = app.id), (SELECT count(*) FROM app_key WHERE app_id = app.id AND revoked_at IS NULL) FROM app WHERE id = $1").bind(app).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
-    let s = admin.ch.rows::<Size>(&format!("SELECT uniqExact(event_id) AS events, uniqExact(visitor) AS people FROM events WHERE app = {app}")).await?.pop();
+    let s = admin.ch.rows::<Size>(&format!("SELECT uniqExact(event_id) AS events, uniqExact(visitor) AS people FROM person_events WHERE app = {app}")).await?.pop();
     Ok(Json(json!({ "events": s.as_ref().map_or(0, |s| s.events), "people": s.map_or(0, |s| s.people), "feedback": feedback, "controls": controls, "keys": keys })))
 }
 
@@ -126,7 +126,7 @@ pub async fn remove(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
 /// shortcut: the second time is lost if this service stops within the minute, use the deletion table when consent is built
 pub async fn forget(admin: &Admin, which: String) -> anyhow::Result<()> {
     async fn delete(ch: &crate::clickhouse::ClickHouse, which: &str) -> anyhow::Result<()> {
-        for table in ["events", "activity"] { ch.query(&format!("DELETE FROM {table} WHERE {which}")).await?; }
+        for table in ["events", "activity", "links"] { ch.query(&format!("DELETE FROM {table} WHERE {which}")).await?; }
         Ok(())
     }
     delete(&admin.ch, &which).await?;
@@ -156,5 +156,25 @@ pub async fn revoke_key(State(admin): State<Arc<Admin>>, member: Member, Path((a
     member.require_in(Permission::ChangeApp, app)?;
     if sqlx::query("UPDATE app_key SET revoked_at = now() WHERE key = $1 AND app_id = $2 AND revoked_at IS NULL").bind(key).bind(app).execute(&admin.pg).await?.rows_affected() == 0 { return Err(Error::NotFound) }
     audit(&admin.pg, member.id, Some(app), "key.revoke", json!({})).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Signs the tokens that say who signed in. It is shown once, and the one before stops working.
+pub async fn new_sign_in_key(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>) -> Result<impl IntoResponse, Error> {
+    member.require_in(Permission::ChangeApp, app)?;
+    let mut tx = admin.pg.begin().await?;
+    let key = identity::new_key(&mut *tx, &admin.key, app).await?.ok_or(Error::NotFound)?;
+    audit(&mut *tx, member.id, Some(app), "sign-in-key.create", json!({})).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(json!({ "key": key }))))
+}
+
+/// People who are already linked stay linked.
+pub async fn remove_sign_in_key(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>) -> Result<StatusCode, Error> {
+    member.require_in(Permission::ChangeApp, app)?;
+    let mut tx = admin.pg.begin().await?;
+    if sqlx::query("UPDATE app SET sign_in_key = NULL WHERE id = $1 AND sign_in_key IS NOT NULL").bind(app).execute(&mut *tx).await?.rows_affected() == 0 { return Err(Error::NotFound) }
+    audit(&mut *tx, member.id, Some(app), "sign-in-key.remove", json!({})).await?;
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

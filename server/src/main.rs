@@ -1,9 +1,10 @@
-use dwell_server::{admin, apps, clickhouse::ClickHouse, intake, migrate, settings, writer};
+use dwell_server::{admin, apps, clickhouse::ClickHouse, identity, intake, migrate, secret::Key, settings, writer};
 use sqlx::PgPool;
 
 const HELP: &str = "usage: dwell-server <command>
   migrate                                        create or update the tables
   create-app <name> <web,desktop,android> [zone]  add an app and print its key
+  sign-in-key <app id>                           make and print a new key for the tokens that say who signed in
   invite-owner <email>                           print a link for the first owner, or for one who cannot sign in
   create-owner <email>                           add an owner, the password is read from the input
   admin                                          service: the API of the admin app
@@ -20,6 +21,10 @@ async fn main() -> anyhow::Result<()> {
             let platforms: Vec<String> = platforms.split(',').map(Into::into).collect();
             let (id, key) = apps::create(&postgres().await?, name, &platforms, zone.first().unwrap_or(&"UTC")).await?;
             println!("app {id}, key {key}");
+        }
+        ["sign-in-key", app] => {
+            let made = identity::new_key(&postgres().await?, &Key::from_env()?, app.parse()?).await?;
+            println!("{}", made.ok_or_else(|| anyhow::anyhow!("there is no app {app}"))?);
         }
         ["invite-owner", email] => println!("{}", admin::invite_owner(&postgres().await?, &admin::public_url(), email).await?),
         ["create-owner", email] => {

@@ -19,7 +19,7 @@ pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Path(app): Pa
     member.require_in(Permission::ReadApp, app)?;
     let mut names = described(&admin, app).await?;
     let found: Vec<Found> = admin.ch.rows(&format!("SELECT kv.1 AS key, arraySort(groupUniqArray(100)(name)) AS events, uniqExact(visitor) AS people, groupUniqArray(multiIf(startsWith(kv.2, '\"'), 'text', kv.2 IN ('true', 'false'), 'switch', match(kv.2, '^[-0-9]'), 'number', 'json')) AS kinds
-        FROM (SELECT name, visitor, arrayJoin(JSONExtractKeysAndValuesRaw(props)) AS kv FROM events WHERE app = {app} AND day > today() - 90 AND props != '{{}}')
+        FROM (SELECT name, visitor, arrayJoin(JSONExtractKeysAndValuesRaw(props)) AS kv FROM person_events WHERE app = {app} AND day > today() - 90 AND props != '{{}}')
         WHERE kv.2 != 'null' AND lengthUTF8(kv.1) BETWEEN 1 AND {LONGEST} GROUP BY key ORDER BY people DESC, key LIMIT 200")).await?;
     let mut all: Vec<Value> = found.into_iter().map(|f| {
         let own = names.iter().position(|n| n.0 == f.key).map(|i| names.remove(i));
@@ -72,7 +72,7 @@ pub async fn numbers(State(admin): State<Arc<Admin>>, member: Member, Query(rang
     let this = reports::condition(&admin, &member, &range).await?.ok_or(Error::NotFound)?;
     let (event, only) = which.event.as_deref().map_or(("", ""), |e| (e, " AND name = {event:String}"));
     // A copy of an event that is not merged yet must not count twice.
-    let from = format!("(SELECT visitor, JSONExtractRaw(props, {{key:String}}) AS raw FROM events WHERE {this}{only} AND JSONHas(props, {{key:String}}) AND raw != 'null' LIMIT 1 BY event_id)");
+    let from = format!("(SELECT visitor, JSONExtractRaw(props, {{key:String}}) AS raw FROM person_events WHERE {this}{only} AND JSONHas(props, {{key:String}}) AND raw != 'null' LIMIT 1 BY event_id)");
     let values = [("param_key", which.key.as_str()), ("param_event", event)];
     let (sum, parts) = tokio::try_join!(
         async { admin.ch.rows_with::<Sum>(&format!("SELECT uniqExact(visitor) AS people, count() AS times, uniqExact(raw) AS different, countIf(n IS NOT NULL) AS numbers, ifNull(min(n), 0) AS low, ifNull(quantileExact(0.5)(n), 0) AS typical, ifNull(avg(n), 0) AS average, ifNull(max(n), 0) AS high, ifNull(sum(n), 0) AS total FROM (SELECT visitor, raw, toFloat64OrNull(raw) AS n FROM {from})"), &values).await },

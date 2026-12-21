@@ -6,6 +6,8 @@ use std::time::Duration;
 pub const STREAM: &str = "events";
 /// The field that holds one JSON row per line.
 pub const ROWS: &str = "rows";
+/// The same for links between visitors and people.
+pub const LINKS: &str = "links";
 
 /// Connects at the first use, so a service starts while Valkey is down.
 pub fn manager() -> redis::RedisResult<ConnectionManager> {

@@ -80,7 +80,7 @@ async fn numbers_match_a_hand_count() {
     ch.insert_events((0..9).map(|i| early(Uuid::new_v4(), 1, -60, 100 + i, "open", "web", "2", "PT")).collect::<Vec<_>>().join("\n")).await.unwrap();
 
     let o = owner.get("/api/reports?days=7").await;
-    assert_eq!(o["all"]["sum"], json!({ "people": 12.0, "fresh": 10.0, "visits": 14.0, "time": 0.0, "most_time": 0.0, "back": [0.0, 50.0, null], "before": { "people": 2.0, "fresh": 2.0, "visits": 2.0, "time": 0.0 } }));
+    assert_eq!(o["all"]["sum"], json!({ "people": 12.0, "signed_in": 0.0, "fresh": 10.0, "visits": 14.0, "time": 0.0, "most_time": 0.0, "back": [0.0, 50.0, null], "before": { "people": 2.0, "fresh": 2.0, "visits": 2.0, "time": 0.0 } }));
     assert_eq!((&o["now"], &o["recent"].as_array().unwrap().len(), &o["apps"][0]["sum"]), (&json!(1), &4, &o["all"]["sum"]));
     assert_eq!((&o["all"]["days"]["people"], &o["all"]["days"]["fresh"]), (&json!([0.0, 0.0, 1.0, 1.0, 1.0, 10.0, 1.0]), &json!([0.0, 0.0, 0.0, 0.0, 1.0, 9.0, 0.0])));
     let (web, android) = (&o["platforms"][0], &o["platforms"][1]);
@@ -91,7 +91,7 @@ async fn numbers_match_a_hand_count() {
     let r = owner.get("/api/reports/usage?days=7").await;
     assert_eq!((&r["people"], &r["app_people"], &r["life"]), (&json!(12), &json!([{ "app": id, "people": 12 }]), &json!({ "fresh": 10, "known": 2, "back": 0, "quiet": 0 })));
     assert_eq!(r["normal_day"], json!(14.0 / 7.0));
-    assert_eq!(r["actions"], json!([{ "app": id, "name": "open", "platforms": ["web", "android"], "people": 12, "times": 14 }, { "app": id, "name": "save", "platforms": ["web", "android"], "people": 2, "times": 3 }]));
+    assert_eq!(r["actions"], json!([{ "app": id, "name": "open", "platforms": ["web", "android"], "people": 12, "times": 14, "people_before": 2, "days": [0, 0, 1, 1, 1, 10, 1] }, { "app": id, "name": "save", "platforms": ["web", "android"], "people": 2, "times": 3, "people_before": 0, "days": [0, 0, 0, 0, 1, 0, 1] }]));
     assert_eq!(r["versions"], json!([{ "app": id, "platform": "web", "version": "2", "people": 11 }, { "app": id, "platform": "android", "version": "7", "people": 1 }]));
     let weeks = r["weeks"].as_array().unwrap();
     assert_eq!(weeks.iter().map(|w| w["people"].as_u64().unwrap()).sum::<u64>(), 12, "everybody started in one week");
@@ -144,7 +144,7 @@ async fn numbers_match_a_hand_count() {
     assert_eq!(owner.status(Method::DELETE, &path, json!({ "confirm": "a" })).await, 400);
     assert_eq!(owner.status(Method::DELETE, &path, json!({ "confirm": "A" })).await, 204);
     assert_eq!(owner.get("/api/apps").await, json!([]));
-    for table in ["events", "activity"] { assert_eq!(ch.query(&format!("SELECT count() FROM {table} WHERE app = {id}")).await.unwrap().trim(), "0", "{table}"); }
+    for table in ["events", "activity", "links"] { assert_eq!(ch.query(&format!("SELECT count() FROM {table} WHERE app = {id}")).await.unwrap().trim(), "0", "{table}"); }
     s.stop().await;
 }
 
@@ -210,6 +210,12 @@ async fn fields_are_found_described_and_counted() {
     assert_eq!((&export["days"][6], &export["all"]["days"]["times"]), (&json!(today), &json!([0, 0, 0, 0, 0, 0, 3])));
     let on: Vec<_> = export["platforms"].as_array().unwrap().iter().map(|p| (p["platform"].as_str().unwrap(), p["people"].as_u64().unwrap(), p["times"].as_u64().unwrap())).collect();
     assert_eq!(on, [("web", 1, 2), ("android", 1, 1)]);
+    // Split by a field: the most common value first, and a value with its own days.
+    let split = owner.get(&format!("/api/reports/event?app={id}&days=7&name=export&by=format")).await["values"].clone();
+    assert_eq!(split, json!([{ "value": "pdf", "people": 2, "times": 3, "days": { "people": [0, 0, 0, 0, 0, 0, 2], "times": [0, 0, 0, 0, 0, 0, 3] } }]));
+    let pages = owner.get(&format!("/api/reports/event?app={id}&days=7&name=export&by=pages")).await["values"].clone();
+    assert_eq!(pages.as_array().unwrap().iter().map(|v| v["people"].as_u64().unwrap()).collect::<Vec<_>>(), [1, 1, 1]);
+    assert_eq!((&export["values"], &owner.get(&format!("/api/reports/event?app={id}&days=7&name=export&by=x%27")).await["values"]), (&json!([]), &json!([])));
     assert_eq!(owner.get(&format!("/api/reports/event?app={id}&days=7&name=x%27%20OR%201=1")).await["all"]["times"], 0);
     assert_eq!(owner.status(Method::GET, "/api/reports/event?name=export", Value::Null).await, 400, "one app at a time");
 
@@ -222,5 +228,73 @@ async fn fields_are_found_described_and_counted() {
     assert_eq!(owner.status(Method::DELETE, &format!("{all}/pages"), Value::Null).await, 204);
     assert_eq!(owner.get(&all).await[1]["described"], false, "the numbers stay");
     assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{id}"), json!({ "confirm": "A" })).await, 204);
+    s.stop().await;
+}
+
+/// The story of Anna: web and Android, signed in on both. Ben shares her computer, and Cleo never signs in.
+/// Counted by hand. ClickHouse is shared between tests, so the app gets a random ID.
+#[tokio::test]
+async fn a_person_who_signs_in_counts_once_on_all_devices() {
+    use dwell_contract::{Identify, Platform};
+    use dwell_server::identity::{self, Refused};
+    let s = Server::start().await;
+    let mut owner = s.owner().await;
+    let id = 1_000_000 + (Uuid::new_v4().as_u128() % 1_000_000_000) as i32;
+    sqlx::query(sqlx::AssertSqlSafe(format!("ALTER TABLE app ALTER id RESTART WITH {id}"))).execute(&s.pg).await.unwrap();
+    for name in ["A", "B"] { assert_eq!(owner.json(Method::POST, "/api/apps", json!({ "name": name, "platforms": ["web", "android"], "shares_accounts": true })).await["id"].as_i64().unwrap(), if name == "A" { id.into() } else { i64::from(id) + 1 }); }
+    let ch = ClickHouse::from_env();
+    let (computer, phone, tablet) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let (anna_web, anna_phone, ben, cleo, anna_in_b) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let now = chrono::Utc::now();
+    // Three days ago at noon, and nine days ago: the minutes are the same whatever the time is now.
+    let event = |app: i32, install: Uuid, visitor: Uuid, ago: i64, second: i64, platform: &str| { let day = (now - chrono::TimeDelta::days(ago)).date_naive(); let at = (day.and_hms_opt(12, 0, 0).unwrap() + chrono::TimeDelta::seconds(second)).format("%F %T%.3f").to_string();
+        json!({ "app": app, "name": "open", "ts": at, "corrected": at, "day": day, "event_id": Uuid::new_v4(), "install": install, "visitor": visitor, "session": visitor, "platform": platform, "version": "1", "country": "DE", "region": "", "city": "", "props": "{\"format\":\"pdf\"}" }).to_string() };
+    ch.insert_events([
+        // Anna uses both from second 0 to 100 and 50 to 200: 100 and 150 seconds, together 200.
+        event(id, computer, anna_web, 3, 0, "web"), event(id, computer, anna_web, 3, 100, "web"), event(id, phone, anna_phone, 3, 50, "android"), event(id, phone, anna_phone, 3, 200, "android"),
+        event(id, phone, anna_phone, 9, 0, "android"), event(id, computer, ben, 3, 0, "web"), event(id, tablet, cleo, 3, 0, "android"), event(id + 1, computer, anna_in_b, 3, 0, "web")].join("\n")).await.unwrap();
+    let sum = |o: &Value| (o["people"].as_f64().unwrap(), o["signed_in"].as_f64().unwrap(), o["fresh"].as_f64().unwrap(), o["most_time"].as_f64().unwrap());
+    let overview = format!("/api/reports?days=7&app={id}");
+    assert_eq!(sum(&owner.get(&overview).await["all"]["sum"]), (4.0, 0.0, 3.0, 150.0), "nobody signed in yet");
+
+    let who = |install, visitor, platform| Identify { install, visitor, platform, token: String::new() };
+    let mut links = vec![];
+    for (app, user, who) in [(id, "anna", who(computer, anna_web, Platform::Web)), (id, "anna", who(phone, anna_phone, Platform::Android)), (id, "ben", who(computer, ben, Platform::Web)), (id + 1, "anna", who(computer, anna_in_b, Platform::Web)), (id, "anna", who(computer, anna_web, Platform::Web))] {
+        links.push(identity::link(&s.pg, app, user, &who).await.unwrap());
+    }
+    assert_eq!((links[0].person == links[1].person, links[0].person == links[2].person, links[0].person == links[3].person, links[0] == links[4]), (true, false, true, true));
+    assert!(matches!(identity::link(&s.pg, id, "ben", &who(computer, anna_web, Platform::Web)).await, Err(Refused::Taken)), "the first link stays");
+    assert!(matches!(identity::link(&s.pg, id, "dora", &who(Uuid::new_v4(), Uuid::new_v4(), Platform::Desktop)).await, Err(Refused::Platform)));
+    assert_eq!(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM person WHERE app_id = $1").bind(id).fetch_one(&s.pg).await.unwrap(), 2, "nothing stays of what was refused");
+    ch.insert_links(links.iter().map(|l| serde_json::to_string(l).unwrap()).collect::<Vec<_>>().join("\n")).await.unwrap();
+
+    // The same events, from before the sign-in. Anna is not new, because her phone was here 9 days ago.
+    let o = owner.get(&overview).await;
+    assert_eq!(sum(&o["all"]["sum"]), (3.0, 2.0, 2.0, 200.0), "Anna, Ben and Cleo");
+    let on: Vec<_> = o["platforms"].as_array().unwrap().iter().map(|p| (p["platform"].as_str().unwrap(), p["sum"]["people"].as_f64().unwrap(), p["sum"]["most_time"].as_f64().unwrap())).collect();
+    assert_eq!(on, [("web", 2.0, 100.0), ("android", 2.0, 150.0)]);
+    assert_eq!(sum(&owner.get("/api/reports?days=7").await["all"]["sum"]).0, 3.0, "Anna is one person in both apps");
+    let usage = owner.get("/api/reports/usage?days=7").await;
+    assert_eq!((&usage["people"], &usage["life"]), (&json!(3), &json!({ "fresh": 2, "known": 1, "back": 0, "quiet": 0 })));
+    assert_eq!(owner.get(&format!("/api/reports/devices?days=7&app={id}")).await["platforms"].as_array().unwrap().iter().map(|p| p["path"].as_array().unwrap().len()).max(), Some(2), "she uses two");
+    assert_eq!(owner.get(&format!("/api/reports/field?days=7&app={id}&key=format")).await["people"], 3);
+
+    // One page with both devices, also through an old address with one of her visitors.
+    let anna = links[0].person;
+    for number in [anna, anna_phone] {
+        let shown = owner.get(&format!("/api/apps/{id}/people/{number}?days=7")).await;
+        assert_eq!((&shown["user"], shown["devices"].as_array().unwrap().len(), shown["events"].as_array().unwrap().len(), shown["days"].as_array().unwrap().len()), (&json!("anna"), 2, 4, 2));
+        assert_eq!((shown["minutes"].as_f64().unwrap() * 60.0).round(), 200.0);
+    }
+    let found = owner.get(&format!("/api/people?days=7&app={id}&q=ANN")).await;
+    assert_eq!((found.as_array().unwrap().len(), &found[0]["user"], &found[0]["platforms"]), (1, &json!("anna"), &json!(["web", "android"])));
+    assert_eq!(owner.get(&format!("/api/people?days=7&app={id}")).await.as_array().unwrap().len(), 3);
+    assert_eq!(owner.get(&format!("/api/apps/{id}/people/{anna}/export")).await["events"].as_array().unwrap().len(), 5);
+
+    // Deleting her takes both devices, and leaves Ben his link on the shared computer.
+    assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{id}/people/{anna}"), json!({ "confirm": anna.to_string()[..8] })).await, 204);
+    assert_eq!(sum(&owner.get(&overview).await["all"]["sum"]).0, 2.0);
+    assert_eq!(sqlx::query_as::<_, (i64, i64)>("SELECT (SELECT count(*) FROM person WHERE app_id = $1), (SELECT count(*) FROM visitor WHERE app_id = $1)").bind(id).fetch_one(&s.pg).await.unwrap(), (1, 1));
+    for (app, name) in [(id, "A"), (id + 1, "B")] { assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{app}"), json!({ "confirm": name })).await, 204); }
     s.stop().await;
 }

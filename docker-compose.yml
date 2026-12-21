@@ -44,6 +44,7 @@ services:
       <<: *settings
       LISTEN: 0.0.0.0:8080
       LOCATION_FILE: /data/city.mmdb
+      DWELL_SECRET_KEY: ${DWELL_SECRET_KEY:?set it in .env}
       # nginx, and any proxy of yours in front of it.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
     volumes: ["./server/data:/data:ro"]
