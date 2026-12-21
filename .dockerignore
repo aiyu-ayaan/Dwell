@@ -1,0 +1,7 @@
+*
+!Cargo.toml
+!Cargo.lock
+!contract
+!server
+server/data
+!sdk/rust
