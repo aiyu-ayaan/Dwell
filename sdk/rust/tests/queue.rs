@@ -1,4 +1,5 @@
-use dwell_phase0::{event::Event, queue::Queue};
+use dwell_contract::Event;
+use dwell::queue::Queue;
 
 fn event(i: i64) -> Event {
     Event { event_id: uuid::Uuid::now_v7(), ts: i, visitor: uuid::Uuid::nil(), name: "x".into() }
@@ -46,9 +47,23 @@ fn removes_only_what_was_confirmed() {
     let p = path("rm");
     let mut q = Queue::open(&p, 1 << 20).unwrap();
     for i in 0..10 { q.push(event(i)).unwrap(); }
-    q.remove_first(4).unwrap();
+    q.confirm(&q.next_batch(4)).unwrap();
     q.push(event(10)).unwrap();
     drop(q);
     let q = Queue::open(&p, 1 << 20).unwrap();
     assert_eq!(q.next_batch(99).iter().map(|e| e.ts).collect::<Vec<_>>(), (4..=10).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_drop_during_sending_does_not_delete_unsent_events() {
+    let p = path("inflight");
+    let mut q = Queue::open(&p, 2_000).unwrap();
+    let mut i = 0;
+    while q.dropped == 0 { q.push(event(1000 + i)).unwrap(); i += 1; }
+    let sent = q.next_batch(2);
+    q.push(event(1000 + i)).unwrap(); // the full queue drops the oldest, which is on the way
+    let unsent = q.len() - 1;
+    q.confirm(&sent).unwrap();
+    assert_eq!(q.len(), unsent);
+    assert_eq!(q.next_batch(1)[0].ts, sent[1].ts + 1);
 }

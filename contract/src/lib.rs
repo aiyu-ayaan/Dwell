@@ -1,4 +1,4 @@
-//! What a device sends and what the server answers.
+//! The format between apps and the server. MIT, shared by the server and the Rust SDK.
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
