@@ -1,0 +1,258 @@
+//! Everything the library decides, without threads: what is kept, what is sent next, and what an answer changes.
+use crate::answer::{self, Do, Pace};
+use crate::queue::Queue;
+use crate::state::{Disk, Dropped, State};
+use crate::world::{self, Answer, At, Request, World};
+use crate::{Config, DROPPED, Props, Status, props};
+use dwell_contract::{Batch, Event};
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use uuid::Uuid;
+
+const MINUTE: i64 = 60_000;
+const SESSION: i64 = 30 * MINUTE;
+const ACTIVE_EVERY: i64 = 4 * MINUTE;
+const SEND_AFTER: i64 = 30_000;
+const SEND_COUNT: usize = 20;
+const BATCH_EVENTS: usize = 500;
+const BATCH_BYTES: u64 = 900_000;
+/// Events whose clocks agree this well can share one `sent_at`.
+const SAME_CLOCK: i64 = 1000;
+
+const OPENED: &str = "app_opened";
+const ACTIVE: &str = "app_active";
+const CLOSED: &str = "app_closed";
+
+pub struct Core {
+    pub config: Config,
+    pub world: Arc<dyn World>,
+    pub shared: Arc<Shared>,
+    pub state: State,
+    /// Whether `state` changed since it was saved.
+    pub dirty: bool,
+    pub disk: Disk,
+    pub queue: Queue,
+    /// Where to send, or why not.
+    url: Result<String, String>,
+    in_use: bool,
+    /// The app left the front, and the library adds nothing until it returns.
+    away: bool,
+    /// The last event of this process, on the clock that only counts forward.
+    last: Option<i64>,
+    /// Sending goes on until nothing waits.
+    go: bool,
+    /// Events in one batch. Smaller after the server said "too large".
+    limit: usize,
+    busy: Option<Busy>,
+    pub pace: Pace,
+    pub problem: Option<String>,
+}
+
+/// What the app can read at any time without waiting.
+pub struct Shared { pub status: Mutex<Status> }
+
+/// The one request that is on its way.
+enum Busy { Batch(Uuid, HashSet<Uuid>) }
+
+pub enum Next {
+    Send(Request),
+    /// Nothing before this time on the forward clock.
+    Wait(Option<i64>),
+}
+
+impl Core {
+    /// Reads only the small state file. The events are read by `load`, away from the app's thread.
+    pub fn new(config: Config, world: Arc<dyn World>) -> Self {
+        let (disk, state) = Disk::open(&config.folder);
+        let shared = Arc::new(Shared { status: Mutex::default() });
+        Self {
+            url: world::address(&config.url), queue: Queue::in_memory(config.max_bytes), dirty: true,
+            in_use: false, away: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), problem: None,
+            config, world, shared, state, disk,
+        }
+    }
+
+    pub fn load(&mut self) {
+        let Some(path) = self.disk.events() else { return };
+        match Queue::open(&path, self.config.max_bytes) {
+            Ok(queue) => self.queue = queue,
+            Err(e) => self.queue.problem = Some(format!("events wait in memory only: {e}")),
+        }
+        // The state is not saved with each event, so the last event knows better.
+        if let Some(w) = self.queue.iter().next_back().filter(|w| w.event.visitor == self.state.visitor) {
+            self.state.session = Some(w.event.session);
+            self.state.last_use = w.event.ts;
+        }
+    }
+
+    pub fn consent(&mut self, at: At, yes: bool) {
+        if yes == self.state.analytics && (yes || self.queue.len() == 0) { return }
+        self.state.analytics = yes;
+        self.dirty = true;
+        if yes {
+            if self.in_use { self.record(at, Uuid::now_v7(), OPENED, Props::new()) }
+        } else {
+            self.state.session = None;
+            self.queue.clear();
+        }
+    }
+
+    /// Without `props` the event was not valid.
+    pub fn track(&mut self, at: At, id: Uuid, name: &str, props: Option<Props>) {
+        if !self.state.analytics { return }
+        match props {
+            Some(props) => self.record(at, id, name, props),
+            None => { self.state.dropped.invalid += 1; self.dirty = true }
+        }
+    }
+
+    pub fn use_changed(&mut self, at: At, in_use: bool) {
+        if in_use == self.in_use { return }
+        self.in_use = in_use;
+        self.away = !in_use;
+        self.record(at, Uuid::now_v7(), if in_use { OPENED } else { CLOSED }, Props::new());
+        if in_use { self.pace.hurry() } else { self.go = true }
+    }
+
+    /// Sends now, unless the server asked to wait.
+    pub fn flush(&mut self) {
+        self.go = true;
+        self.pace.hurry();
+    }
+
+    fn session_runs(&self, at: At) -> bool {
+        let idle = match self.last { Some(last) => at.forward - last, None => (at.ts - self.state.last_use).abs() };
+        self.state.session.is_some() && idle < SESSION
+    }
+
+    fn record(&mut self, at: At, id: Uuid, name: &str, props: Props) {
+        if !self.state.analytics { return }
+        if !self.session_runs(at) {
+            // The end of a session that is long over is not a new visit.
+            if name == CLOSED { return }
+            self.state.session = Some(Uuid::new_v4());
+            self.dirty = true;
+            self.push(at, Uuid::now_v7(), OPENED, Props::new());
+            if name == OPENED || name == ACTIVE { return }
+        }
+        self.push(at, id, name, props);
+    }
+
+    fn push(&mut self, at: At, event_id: Uuid, name: &str, props: Props) {
+        let Some(session) = self.state.session else { return };
+        self.queue.push(Event { event_id, ts: at.ts, visitor: self.state.visitor, session, name: name.into(), version: self.config.version.clone(), props }, at.forward);
+        self.state.last_use = at.ts;
+        self.last = Some(at.forward);
+        let full = std::mem::take(&mut self.queue.dropped);
+        if full > 0 { self.state.dropped.full += full; self.dirty = true }
+    }
+
+    /// What to do now. Also records the sign of life.
+    pub fn next(&mut self) -> Next {
+        let at = self.world.at();
+        let now = at.forward;
+        let mut wake: Option<i64> = None;
+        if self.in_use && self.state.analytics && let Some(last) = self.last {
+            if now >= last + ACTIVE_EVERY { self.record(at, Uuid::now_v7(), ACTIVE, Props::new()) }
+            wake = Some(self.last.unwrap_or(now) + ACTIVE_EVERY);
+        }
+        let mut wake_at = |t: i64| Next::Wait(Some(wake.map_or(t, |w| w.min(t))));
+        if self.busy.is_some() || self.url.is_err() { return Next::Wait(wake) }
+        if let Some(until) = self.pace.until(now) { return wake_at(until) }
+        let Some(first) = self.queue.iter().next().filter(|_| self.state.analytics) else { self.go = false; return Next::Wait(wake) };
+        let due = first.forward.map_or(now, |f| f + SEND_AFTER);
+        if !self.go && self.queue.len() < SEND_COUNT && now < due { return wake_at(due) }
+        self.go = true;
+        let batch = self.batch(at);
+        self.busy = Some(Busy::Batch(batch.batch, batch.events.iter().map(|e| e.event_id).collect()));
+        self.request("/v1/batch", &batch)
+    }
+
+    fn request(&self, path: &str, body: &impl serde::Serialize) -> Next {
+        let url = format!("{}{path}", self.url.as_deref().unwrap_or_default());
+        Next::Send(Request { url, key: self.config.app_key.clone(), body: serde_json::to_vec(body).unwrap_or_default(), etag: None, timeout: Duration::from_secs(30) })
+    }
+
+    /// The oldest events that can share one `sent_at`.
+    fn batch(&self, at: At) -> Batch {
+        let (mut n, mut bytes, mut sent_at) = (0, 0, at.ts);
+        for w in self.queue.iter().take(self.limit) {
+            // The present time on the clock the event was recorded with, also when that clock was changed since.
+            let present = w.forward.map_or(at.ts, |f| w.event.ts + at.forward - f);
+            if n == 0 { sent_at = present }
+            bytes += w.bytes;
+            if n > 0 && (bytes > BATCH_BYTES || (present - sent_at).abs() > SAME_CLOCK) { break }
+            n += 1;
+        }
+        Batch { batch: Uuid::now_v7(), sent_at, install: self.state.install, platform: self.config.platform, events: self.queue.next_batch(n) }
+    }
+
+    pub fn answered(&mut self, a: Answer) {
+        let at = self.world.at();
+        match self.busy.take() {
+            None => {}
+            Some(Busy::Batch(id, sent)) => match answer::batch(&a, id) {
+                Do::Done(receipt) => {
+                    // Found among those still here: an event that a full queue dropped meanwhile is counted already.
+                    let refused = |e: &Event| sent.contains(&e.event_id) && receipt.refused.contains(&e.event_id) && e.name != DROPPED;
+                    self.state.dropped.refused += self.queue.iter().filter(|w| refused(&w.event)).count() as u64;
+                    self.arrived(at);
+                    // Before the events go, because they knew when the app was last used.
+                    self.save();
+                    self.queue.confirm(&sent);
+                    self.limit = (self.limit * 2).min(BATCH_EVENTS);
+                    self.report_dropped(at);
+                }
+                Do::Split if sent.len() > 1 => self.limit = sent.len() / 2,
+                other => self.hold(at, &other, &a),
+            },
+        }
+    }
+
+    fn arrived(&mut self, at: At) {
+        self.state.last_sent = Some(at.ts);
+        self.dirty = true;
+        self.pace.ok();
+        self.problem = None;
+    }
+
+    fn hold<T>(&mut self, at: At, todo: &Do<T>, a: &Answer) {
+        match todo {
+            Do::Wait(seconds) => self.pace.wait(*seconds, at.forward, self.world.random()),
+            _ => self.pace.back_off(at.forward, self.world.random()),
+        }
+        self.problem = Some(why(a));
+    }
+
+    fn report_dropped(&mut self, at: At) {
+        // Not a reason to start a visit, or to make one longer after the app was left.
+        if self.state.dropped == Dropped::default() || self.away || !self.session_runs(at) { return }
+        let Dropped { full, refused, invalid } = std::mem::take(&mut self.state.dropped);
+        self.dirty = true;
+        self.record(at, Uuid::now_v7(), DROPPED, props! { "full" => full, "refused" => refused, "invalid" => invalid });
+    }
+
+    fn save(&mut self) {
+        self.dirty = false;
+        self.disk.save(&self.state);
+    }
+
+    /// Saves what changed and shows it to the app.
+    pub fn settle(&mut self) {
+        if self.dirty { self.save() }
+        let long = (!crate::check::version(&self.config.version)).then(|| "every event is refused: the version is longer than 50 characters".into());
+        let problem = self.disk.problem.clone().or(self.queue.problem.clone()).or(self.url.clone().err()).or(long).or(self.problem.clone());
+        let status = Status { waiting: self.queue.len(), dropped: self.state.dropped, last_sent: self.state.last_sent, problem, in_memory: !self.queue.on_disk() || self.disk.problem.is_some() };
+        *crate::lock(&self.shared.status) = status;
+    }
+}
+
+pub fn why(a: &Answer) -> String {
+    match a.status {
+        0 => format!("no answer: {}", a.problem),
+        401 | 403 => "the app key is wrong or switched off".into(),
+        200 => "the answer is not from Dwell, perhaps from a login page".into(),
+        status => format!("the server answered {status}"),
+    }
+}

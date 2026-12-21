@@ -1,0 +1,78 @@
+//! What is remembered between two starts, except the events: one small file, replaced in one step.
+use serde::{Deserialize, Serialize};
+use std::fs::{File, OpenOptions, TryLockError};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct State {
+    pub install: Uuid,
+    pub visitor: Uuid,
+    /// None: the next event starts one.
+    pub session: Option<Uuid>,
+    /// The device clock at the last event.
+    pub last_use: i64,
+    pub analytics: bool,
+    pub dropped: Dropped,
+    pub last_sent: Option<i64>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self { install: Uuid::new_v4(), visitor: Uuid::new_v4(), session: None, last_use: 0, analytics: false, dropped: Dropped::default(), last_sent: None }
+    }
+}
+
+/// Events that were lost, by reason, since the last report about it.
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(default)]
+pub struct Dropped {
+    /// The oldest ones, because no more could wait.
+    pub full: u64,
+    /// The server says they will never be valid.
+    pub refused: u64,
+    /// `track` was called with something the server would refuse.
+    pub invalid: u64,
+}
+
+pub struct Disk {
+    /// None: another process owns the folder, or it cannot be used.
+    folder: Option<PathBuf>,
+    /// Held as long as this process owns the folder.
+    _lock: Option<File>,
+    pub problem: Option<String>,
+}
+
+impl Disk {
+    pub fn open(folder: &Path) -> (Self, State) {
+        // A folder of its own, because the app keeps its files next to it.
+        let folder = folder.join("dwell");
+        let lock = std::fs::create_dir_all(&folder).and_then(|()| File::create(folder.join("lock"))).map_err(TryLockError::Error).and_then(|f| f.try_lock().map(|()| f));
+        // A broken file gives new IDs. The events have a file of their own and stay.
+        let state: State = std::fs::read(folder.join("state.json")).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default();
+        let problem = match lock {
+            Ok(lock) => return (Self { folder: Some(folder), _lock: Some(lock), problem: None }, state),
+            Err(TryLockError::WouldBlock) => "another process uses the folder, so everything is in memory only".into(),
+            Err(TryLockError::Error(e)) => format!("the folder cannot be used, so everything is in memory only: {e}"),
+        };
+        // What waits there is sent by its owner.
+        let state = State { dropped: Dropped::default(), ..state };
+        (Self { folder: None, _lock: None, problem: Some(problem) }, state)
+    }
+
+    pub fn events(&self) -> Option<PathBuf> { self.folder.as_ref().map(|f| f.join("events")) }
+
+    pub fn save(&mut self, state: &State) {
+        let Some(folder) = &self.folder else { return };
+        let write = || {
+            let next = folder.join("state.next");
+            let mut file = File::create(&next)?;
+            file.write_all(&serde_json::to_vec(state)?)?;
+            file.sync_all()?;
+            std::fs::rename(&next, folder.join("state.json"))
+        };
+        self.problem = write().err().map(|e| format!("the state is in memory only: {e}"));
+    }
+}

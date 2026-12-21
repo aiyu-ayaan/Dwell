@@ -1,0 +1,130 @@
+use super::fake::{App, START, receipt, says};
+use crate::props;
+use serde_json::json;
+
+#[test]
+fn nothing_is_kept_before_consent_and_nothing_stays_after_a_no() {
+    let mut app = App::new("consent");
+    app.in_use(true);
+    app.track("early");
+    assert_eq!((app.names().len(), app.asks()), (0, None));
+    app.consent(true);
+    app.track("a");
+    assert_eq!(app.names(), ["app_opened", "a"]);
+    let mut app = app.again(START + 1000);
+    assert!(app.core.state.analytics, "it is remembered");
+    app.consent(false);
+    app.track("late");
+    assert_eq!((app.names().len(), std::fs::metadata(app.folder().join("events")).unwrap().len()), (0, 0));
+    app.core.flush();
+    assert_eq!(app.asks(), None);
+    assert!(!app.again(START + 2000).core.state.analytics);
+}
+
+#[test]
+fn events_go_after_30_seconds_or_when_20_wait() {
+    let mut app = App::new("when");
+    app.consent(true);
+    app.track_with("a", props! { "format" => "pdf", "pages" => 12 });
+    assert_eq!(app.waits(), Some(30.0));
+    app.pass(30.0);
+    let (path, body) = app.asks().unwrap();
+    assert_eq!((path.as_str(), &body["platform"], &body["sent_at"]), ("/v1/batch", &json!("desktop"), &json!(START + 30_000)));
+    let event = &body["events"][1];
+    assert_eq!((&event["name"], &event["ts"], &event["version"], &event["props"]), (&json!("a"), &json!(START), &json!("1.0"), &json!({ "format": "pdf", "pages": 12 })));
+    for _ in 0..3 { app.track("b"); }
+    assert_eq!(app.asks(), None, "one request at a time");
+    app.gets(receipt(&body));
+    assert_eq!(app.status().last_sent, Some(START + 30_000));
+    let (_, body) = app.asks().expect("the rest follows at once");
+    app.gets(receipt(&body));
+    for i in 0..20 { assert_eq!(app.asks(), None, "{i} wait"); app.track("c"); }
+    assert!(app.asks().is_some());
+}
+
+#[test]
+fn a_session_ends_after_30_minutes_also_across_a_restart() {
+    let mut app = App::new("session");
+    app.consent(true);
+    app.track("a");
+    app.pass(29.0 * 60.0);
+    app.set_clock(-86_400_000); // the clock of the device does not matter while the app runs
+    app.track("b");
+    app.pass(30.0 * 60.0);
+    app.track("c");
+    let ts = app.at().ts;
+    let mut app = app.again(ts + 60_000);
+    app.track("d");
+    let mut app = app.again(ts + 60_000 + 30 * 60_000);
+    app.track("e");
+    assert_eq!(app.names(), ["app_opened", "a", "b", "app_opened", "c", "d", "app_opened", "e"]);
+    let mut sessions: Vec<_> = app.core.queue.iter().map(|w| w.event.session).collect();
+    sessions.dedup();
+    assert_eq!(sessions.len(), 3);
+}
+
+#[test]
+fn a_session_goes_on_after_a_restart_when_its_events_are_sent() {
+    let mut app = App::new("sent");
+    app.consent(true);
+    app.track("a");
+    app.core.flush();
+    let (_, body) = app.asks().unwrap();
+    app.core.answered(receipt(&body)); // and the process dies here
+    let mut app = app.again(START + 60_000);
+    app.track("b");
+    assert_eq!(app.names(), ["b"]);
+}
+
+#[test]
+fn a_sign_of_life_only_while_in_use_and_quiet() {
+    let mut app = App::new("active");
+    app.consent(true);
+    app.in_use(true);
+    app.pass(200.0);
+    app.track("a");
+    let (_, body) = app.asks().unwrap();
+    app.gets(receipt(&body));
+    assert_eq!(app.waits(), Some(240.0));
+    app.pass(240.0);
+    app.waits();
+    assert_eq!(app.names(), ["app_active"]);
+    app.in_use(false);
+    app.in_use(false);
+    let (_, body) = app.asks().expect("leaving the front sends");
+    app.gets(receipt(&body));
+    app.pass(3600.0);
+    assert_eq!((app.waits(), app.names().len()), (None, 0), "nothing by itself in the background");
+    app.in_use(true);
+    assert_eq!(app.names(), ["app_opened"]);
+    app.pass(8.0 * 3600.0); // the laptop slept
+    app.asks();
+    assert_eq!(app.names(), ["app_opened", "app_opened"]);
+    app.pass(8.0 * 3600.0);
+    app.in_use(false);
+    assert_eq!(app.names().len(), 2, "closing after hours is no visit");
+}
+
+#[test]
+fn a_too_large_batch_is_halved_until_it_fits() {
+    let mut app = App::new("split");
+    app.consent(true);
+    for _ in 0..599 { app.track("a"); }
+    let mut sizes = Vec::new();
+    while let Some((_, body)) = app.asks() {
+        let n = body["events"].as_array().unwrap().len();
+        sizes.push(n);
+        app.gets(if n > 200 { says(413, "") } else { receipt(&body) });
+    }
+    assert_eq!(sizes, [500, 250, 125, 250, 125, 250, 125, 225, 112, 113]);
+    assert_eq!(app.status().waiting, 0);
+}
+
+#[test]
+fn a_batch_stays_under_900_kb() {
+    let mut app = App::new("bytes");
+    app.consent(true);
+    for _ in 0..200 { app.track_with("a", props! { "x" => "y".repeat(8000) }); }
+    let (_, body) = app.asks().unwrap();
+    assert!((800_000..900_000).contains(&body.to_string().len()));
+}
