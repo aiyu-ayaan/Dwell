@@ -42,6 +42,7 @@ No code is written yet. Research was done on 2026-12-21.
 | 2026-12-21 | Notifications: FCM on Android, a simple queue on web and desktop, with tracking |
 | 2026-12-21 | Notification limits are set in the admin app, for the installation and for each project |
 | 2026-12-21 | Public repository `aiyu-ayaan/Dwell` |
+| 2026-12-21 | AGPL-3.0-only for the server and admin app, MIT for the libraries and the API contract |
 
 ## Not planned
 

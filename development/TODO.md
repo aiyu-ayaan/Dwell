@@ -8,11 +8,11 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 
 - **Doing:** nothing. Planning is finished.
 - **Next:** the decisions below, then phase 0.
-- **Blocked:** `LICENSE` waits for the licence decision. Until then the public code is not open source. Comparing the admin screens waits for "Plan deck".
+- **Blocked:** comparing the admin screens waits for "Plan deck".
 
 ## Decisions needed from you
 
-- [ ] **Licence.** Proposed: AGPL-3.0 for the server and admin app, so hosted copies must share their changes. MIT or Apache-2.0 for the SDKs, so closed apps can include them. Learn uses GPL-3.0, which does not cover hosted copies.
+- [x] **Licence.** AGPL-3.0-only for the server and admin app, MIT for the libraries
 - [ ] **"Plan deck".** You named it as the model for the admin app. It was not found. A link or screenshot is needed to compare the screens.
 - [ ] **First app to connect.** Proposed: one of your own desktop apps, for example Unpack (Rust and Tauri).
 - [ ] **Domain.** `dwellkit.dev` showed no registration on 2026-12-21.
@@ -34,7 +34,7 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 - [x] This tracker
 - [x] `CLAUDE.md` summary for AI agents
 - [x] `README.md`
-- [ ] `LICENSE`, after the licence is chosen
+- [x] `LICENSE` and `sdk/LICENSE`
 
 ## Research
 

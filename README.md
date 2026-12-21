@@ -22,4 +22,5 @@ Backend in Rust. Admin app in Astro and Svelte. Libraries for Rust, TypeScript a
 
 ## Licence
 
-Dwell will be open source. The licence is not chosen yet, so for now no permission to use or copy is given.
+- Server, admin app and everything else: [AGPL-3.0](LICENSE). Anyone who offers a changed version over a network must share its source.
+- Libraries in `sdk/`, and the API contract they share: [MIT](sdk/LICENSE). Closed-source apps may include them.

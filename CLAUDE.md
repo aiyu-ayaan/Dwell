@@ -60,5 +60,6 @@ Proposed unless marked as decided.
 - Every feature that stores user data must also support export and delete.
 - A survey never leads into a Google Play review.
 - Use the metric definitions in `03-features-and-design.md`. Do not invent others.
+- `sdk/` and `contract/` are MIT, everything else is AGPL-3.0-only. Never copy code from the server or admin app into them. Their dependencies must allow use in closed-source apps.
 - Use pnpm, never npm.
 - State what was not checked. Never invent numbers, sources or test results.
