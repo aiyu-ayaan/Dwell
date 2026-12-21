@@ -21,7 +21,7 @@ pub struct Range { days: Option<u64>, platform: Option<Platform>, app: Option<i3
 #[derive(Deserialize)] struct Spent { #[serde(default)] app: i32, platform: String, day: NaiveDate, together: u8, now: f64, before: f64, most: f64 }
 #[derive(Deserialize)] struct OnDay { #[serde(default)] app: i32, platform: String, day: NaiveDate, value: f64 }
 /// How many could have come back after 1, 7 and 30 days, and how many did.
-#[derive(Deserialize)] struct Back { #[serde(default)] app: i32, platform: String, now: f64, before: f64, could: [u64; 3], did: [u64; 3] }
+#[derive(Deserialize)] struct Back { #[serde(default)] app: i32, platform: String, day: NaiveDate, together: u8, now: f64, before: f64, could: [u64; 3], did: [u64; 3] }
 #[derive(Deserialize)] struct Now { now: u64 }
 #[derive(Serialize, Deserialize)] struct Recent { app: i32, name: String, platform: String, at: i64 }
 #[derive(Deserialize)] struct People { people: u64 }
@@ -103,21 +103,21 @@ pub async fn overview(State(admin): State<Arc<Admin>>, member: Member, Query(ran
     let both = format!("{all} AND day BETWEEN '{before}' AND '{today}'");
     // With one app, "all apps" and that app are the same numbers. They are counted once.
     let single = apps.len() == 1;
-    let (sets, daily) = if single { ("GROUP BY GROUPING SETS ((), (platform))", "GROUP BY GROUPING SETS ((day), (day, platform))") } else { ("GROUP BY GROUPING SETS ((), (app), (platform))", "GROUP BY GROUPING SETS ((day), (day, app), (day, platform))") };
+    let (whole, each_day) = if single { ("(), (platform)", "(day), (day, platform)") } else { ("(), (app), (platform)", "(day), (day, app), (day, platform)") };
+    let (sets, daily, started) = (format!("GROUP BY GROUPING SETS ({whole})"), format!("GROUP BY GROUPING SETS ({each_day})"), format!("GROUP BY GROUPING SETS ({whole}, {each_day})"));
     let (app, a) = if single { ("", "") } else { ("app, ", "a AS app, ") };
     let ch = &admin.ch;
     let totals = |sql: String| async move { ch.rows::<Total>(&sql).await };
     let by_day = |sql: String| async move { ch.rows::<OnDay>(&sql).await };
-    let (people, visits, spent, day_people, day_fresh, day_visits, back, now, recent) = tokio::try_join!(
+    let (people, visits, spent, day_people, day_visits, back, now, recent) = tokio::try_join!(
         totals(format!("SELECT {app}platform, uniqExactIf(visitor, day >= '{first}') AS now, uniqExactIf(visitor, day < '{first}') AS before, uniqExactIf(visitor, signed_in AND day >= '{first}') AS most FROM person_activity WHERE {both} {sets}")),
         totals(format!("SELECT {app}platform, uniqExactIf(session, day >= '{first}') AS now, uniqExactIf(session, day < '{first}') AS before FROM person_visits WHERE {both} {sets}")),
         async { ch.rows::<Spent>(&format!("SELECT {app}platform, day, grouping(day) AS together, ifNotFinite(quantileExactIf(0.5)(seconds, day >= '{first}'), 0) AS now, ifNotFinite(quantileExactIf(0.5)(seconds, day < '{first}'), 0) AS before, ifNotFinite(quantileExactIf(0.9)(seconds, day >= '{first}'), 0) AS most FROM {} GROUP BY GROUPING SETS (({app}platform), ({app}platform, day))", time(&both, single))).await },
         by_day(format!("SELECT day, {app}platform, uniqExact(visitor) AS value FROM person_activity WHERE {this} {daily}")),
-        by_day(format!("SELECT start AS day, {a}first_on AS platform, uniqExact(visitor) AS value FROM {starts} WHERE start >= '{first}' {daily}")),
         by_day(format!("SELECT day, {app}platform, uniqExact(session) AS value FROM person_visits WHERE {this} {daily}")),
         // New people, and of those who could come back in this period: only people whose first, seventh or thirtieth day after the start is in this period and over.
-        async { ch.rows::<Back>(&format!("SELECT {a}first_on AS platform, uniqExactIf(visitor, start >= '{first}') AS now, uniqExactIf(visitor, start BETWEEN '{before}' AND toDate('{first}') - 1) AS before, [countIf(start + 1 >= '{first}' AND start + 1 < '{today}'), countIf(start + 7 >= '{first}' AND start + 7 < '{today}'), countIf(start + 30 >= '{first}' AND start + 30 < '{today}')] AS could,
-            [countIf(start + 1 >= '{first}' AND start + 1 < '{today}' AND has(seen, start + 1)), countIf(start + 7 >= '{first}' AND start + 7 < '{today}' AND has(seen, start + 7)), countIf(start + 30 >= '{first}' AND start + 30 < '{today}' AND has(seen, start + 30))] AS did FROM {starts} {sets}")).await },
+        async { ch.rows::<Back>(&format!("SELECT {a}first_on AS platform, start AS day, grouping(day) AS together, uniqExactIf(visitor, start >= '{first}') AS now, uniqExactIf(visitor, start BETWEEN '{before}' AND toDate('{first}') - 1) AS before, [countIf(start + 1 >= '{first}' AND start + 1 < '{today}'), countIf(start + 7 >= '{first}' AND start + 7 < '{today}'), countIf(start + 30 >= '{first}' AND start + 30 < '{today}')] AS could,
+            [countIf(start + 1 >= '{first}' AND start + 1 < '{today}' AND has(seen, start + 1)), countIf(start + 7 >= '{first}' AND start + 7 < '{today}' AND has(seen, start + 7)), countIf(start + 30 >= '{first}' AND start + 30 < '{today}' AND has(seen, start + 30))] AS did FROM {starts} {started}")).await },
         async { ch.rows::<Now>(&format!("SELECT uniqExact(visitor) AS now FROM person_visits WHERE {this} AND last.1 > now() - INTERVAL 5 MINUTE")).await },
         // Without the place: one person is fewer than ten.
         async { ch.rows::<Recent>(&format!("SELECT app, name, platform, toUnixTimestamp64Milli(corrected) AS at FROM person_events WHERE {this} AND day >= today() - 2 AND corrected BETWEEN now() - INTERVAL 1 DAY AND now() ORDER BY corrected DESC LIMIT 1 BY event_id LIMIT 4")).await },
@@ -127,11 +127,12 @@ pub async fn overview(State(admin): State<Arc<Admin>>, member: Member, Query(ran
     let people_map: HashMap<_, _> = people.iter().map(|t| ((t.app, t.platform.as_str()), (t.now, t.before, t.most))).collect();
     let visits_map: HashMap<_, _> = visits.iter().map(|t| ((t.app, t.platform.as_str()), (t.now, t.before, t.most))).collect();
     let spent_map: HashMap<_, _> = whole.iter().map(|t| ((t.app, t.platform.as_str()), (t.now, t.before, t.most))).collect();
-    let back_map: HashMap<_, _> = back.iter().map(|b| ((b.app, b.platform.as_str()), b)).collect();
+    let back_map: HashMap<_, _> = back.iter().filter(|b| b.together == 1).map(|b| ((b.app, b.platform.as_str()), b)).collect();
     fn by_day_map(list: &[OnDay]) -> HashMap<(i32, &str, NaiveDate), f64> {
         list.iter().map(|x| ((x.app, x.platform.as_str(), x.day), x.value)).collect()
     }
-    let (day_people_map, day_fresh_map, day_visits_map) = (by_day_map(&day_people), by_day_map(&day_fresh), by_day_map(&day_visits));
+    let (day_people_map, day_visits_map) = (by_day_map(&day_people), by_day_map(&day_visits));
+    let day_fresh_map: HashMap<_, _> = back.iter().filter(|b| b.together == 0).map(|b| ((b.app, b.platform.as_str(), b.day), b.now)).collect();
     let day_spent_map: HashMap<_, _> = daily.iter().map(|t| ((t.app, t.platform.as_str(), t.day), t.now)).collect();
 
     let sum = |app: i32, platform: &str| {
