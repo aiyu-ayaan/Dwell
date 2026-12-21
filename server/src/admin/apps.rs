@@ -126,7 +126,8 @@ pub async fn remove(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
 /// shortcut: the second time is lost if this service stops within the minute, use the deletion table when consent is built
 pub async fn forget(admin: &Admin, which: String) -> anyhow::Result<()> {
     async fn delete(ch: &crate::clickhouse::ClickHouse, which: &str) -> anyhow::Result<()> {
-        for table in ["events", "activity", "links"] { ch.query(&format!("DELETE FROM {table} WHERE {which}")).await?; }
+        for table in ["events", "activity", "visits", "links"] { ch.query(&format!("DELETE FROM {table} WHERE {which}")).await?; }
+        ch.query("SYSTEM DROP QUERY CACHE").await?; // it may still show who was deleted
         Ok(())
     }
     delete(&admin.ch, &which).await?;

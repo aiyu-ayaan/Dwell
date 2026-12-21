@@ -3,10 +3,12 @@ use crate::clickhouse::ClickHouse;
 use sqlx::PgPool;
 
 // A released file is never changed. Add a new one.
-const CLICKHOUSE: [(&str, &str); 2] = [("0001_events", include_str!("../migrations/clickhouse/0001_events.sql")), ("0002_people", include_str!("../migrations/clickhouse/0002_people.sql"))];
+const CLICKHOUSE: [(&str, &str); 3] = [("0001_events", include_str!("../migrations/clickhouse/0001_events.sql")), ("0002_people", include_str!("../migrations/clickhouse/0002_people.sql")),
+    ("0003_visits", include_str!("../migrations/clickhouse/0003_visits.sql"))];
 
 pub async fn run(pg: &PgPool, ch: &ClickHouse) -> anyhow::Result<()> {
     postgres(pg).await?;
+    let ch = &ch.clone().patient();
     ch.query("CREATE TABLE IF NOT EXISTS migrations (name String, at DateTime DEFAULT now()) ENGINE = MergeTree ORDER BY name").await?;
     let done = ch.query("SELECT name FROM migrations").await?;
     for (name, sql) in CLICKHOUSE {

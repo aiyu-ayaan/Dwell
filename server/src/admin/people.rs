@@ -28,8 +28,8 @@ pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Query(range):
         if ways.is_empty() { return Ok(Json(json!([]))) }
         only = format!(" AND ({})", ways.join(" OR "));
     }
-    let mut people: Vec<Known> = admin.ch.rows(&format!("SELECT app, visitor, arraySort(p -> indexOf(['web', 'desktop', 'android'], p), groupUniqArray(platform)) AS platforms, argMax(version, corrected) AS version, argMax(country, corrected) AS country, uniqExact(day) AS days, uniqExact(session) AS visits, toUnixTimestamp64Milli(max(corrected)) AS last
-        FROM (SELECT app, visitor, platform, version AS version, country AS country, day, session, corrected FROM person_events WHERE {this}{only}) GROUP BY app, visitor ORDER BY last DESC, visitor LIMIT 200")).await?;
+    let mut people: Vec<Known> = admin.ch.rows(&format!("SELECT app, visitor, arraySort(p -> indexOf(['web', 'desktop', 'android'], p), groupUniqArray(platform)) AS platforms, max(l).2 AS version, max(l).3 AS country, uniqExact(day) AS days, uniqExact(session) AS visits, toUnixTimestamp64Milli(max(l).1) AS last
+        FROM (SELECT app, visitor, platform, day, session, last AS l FROM person_visits WHERE {this}{only}) GROUP BY app, visitor ORDER BY last DESC, visitor LIMIT 200")).await?;
     let keys: Vec<Uuid> = people.iter().map(|p| p.visitor).collect();
     let users: Vec<(i32, Uuid, String)> = sqlx::query_as("SELECT app_id, key, user_id FROM person WHERE key = ANY($1)").bind(&keys).fetch_all(&admin.pg).await?;
     for p in &mut people { p.user = users.iter().find(|u| u.0 == p.app && u.1 == p.visitor).map(|u| u.2.clone()) }
@@ -78,7 +78,7 @@ pub async fn show(State(admin): State<Arc<Admin>>, member: Member, Path((app, vi
     let of_person = format!("app = {app} AND visitor = '{}' AND day BETWEEN '{first}' AND '{today}'", someone.key);
     let (span, days, events, devices) = tokio::try_join!(
         async { ch.rows::<Span>(&format!("SELECT toUnixTimestamp64Milli(min(corrected)) AS first, toUnixTimestamp64Milli(max(corrected)) AS last FROM events WHERE {who} HAVING count() > 0")).await },
-        async { ch.rows::<Day>(&format!("SELECT day, platform, seconds / 60 AS minutes FROM {} WHERE app = 0 ORDER BY day", reports::time(&of_person))).await },
+        async { ch.rows::<Day>(&format!("SELECT day, platform, seconds / 60 AS minutes FROM {} ORDER BY day", reports::time(&of_person, true))).await },
         async { ch.rows::<Event>(&format!("SELECT event_id AS id, name, toUnixTimestamp64Milli(corrected) AS at, day, platform, version, props FROM events WHERE {these} ORDER BY corrected DESC LIMIT 1 BY event_id LIMIT 500")).await },
         devices(&admin, &who),
     )?;

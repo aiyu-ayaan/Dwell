@@ -144,7 +144,7 @@ async fn numbers_match_a_hand_count() {
     assert_eq!(owner.status(Method::DELETE, &path, json!({ "confirm": "a" })).await, 400);
     assert_eq!(owner.status(Method::DELETE, &path, json!({ "confirm": "A" })).await, 204);
     assert_eq!(owner.get("/api/apps").await, json!([]));
-    for table in ["events", "activity", "links"] { assert_eq!(ch.query(&format!("SELECT count() FROM {table} WHERE app = {id}")).await.unwrap().trim(), "0", "{table}"); }
+    for table in ["events", "activity", "visits", "links"] { assert_eq!(ch.query(&format!("SELECT count() FROM {table} WHERE app = {id}")).await.unwrap().trim(), "0", "{table}"); }
     s.stop().await;
 }
 
