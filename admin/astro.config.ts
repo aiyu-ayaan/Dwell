@@ -19,10 +19,14 @@ const doors: AstroIntegration = {
 };
 
 export default defineConfig({
+  devToolbar: { enabled: false },
   integrations: [svelte(), doors],
   // The icon of an app may be a link, so pictures can come from any https address.
   // Only scripts and styles from this build run. The server adds the rule against frames, which must be a header.
   security: { csp: { directives: ["default-src 'self'", "img-src 'self' data: https:", "object-src 'none'", "base-uri 'none'", "form-action 'self'"] } },
   // Another port would not work: the server accepts changes only from the address it knows.
-  vite: { server: { strictPort: true, proxy: { '/api': SERVER } } },
+  vite: {
+    optimizeDeps: { exclude: ['astro:toolbar:internal'] },
+    server: { strictPort: true, proxy: { '/api': SERVER } },
+  },
 });
