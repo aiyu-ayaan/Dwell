@@ -2,6 +2,7 @@ mod api;
 mod cases;
 mod controls;
 mod events;
+mod outage;
 mod fake;
 mod people;
 mod queue;

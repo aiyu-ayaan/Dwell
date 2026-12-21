@@ -1,5 +1,4 @@
 use super::fake::{App, START, receipt, says};
-use crate::props;
 use dwell_contract::FeedbackKind;
 use serde_json::json;
 
@@ -104,6 +103,27 @@ fn a_sign_of_life_only_while_in_use_and_quiet() {
     app.pass(8.0 * 3600.0);
     app.in_use(false);
     assert_eq!(app.names().len(), 2, "closing after hours is no visit");
+}
+
+#[test]
+fn an_app_opens_once_for_each_use() {
+    let mut app = App::new("opened");
+    app.consent(true);
+    app.track("a");
+    app.in_use(true); // the window shows a moment after the start
+    app.in_use(false);
+    app.track("in the background");
+    app.in_use(true);
+    app.consent(false);
+    app.consent(true);
+    assert_eq!(app.names(), ["app_opened"], "agreed again while in use");
+    app.reset();
+    app.track("b");
+    app.in_use(false);
+    app.pass(3600.0);
+    app.track("far away");
+    app.in_use(true);
+    assert_eq!(app.names(), ["app_opened", "app_opened", "b", "app_closed", "app_opened", "far away", "app_opened"]);
 }
 
 #[test]

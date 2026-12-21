@@ -3,7 +3,7 @@ use crate::controls::Saved;
 use crate::people::Link;
 use dwell_contract::Feedback;
 use serde::{Deserialize, Serialize};
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{File, TryLockError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;

@@ -2,7 +2,7 @@
 use super::fake::token;
 use super::folder;
 use super::server::{Server, good};
-use crate::{Config, Dwell, FeedbackKind, props};
+use crate::{Config, Dwell, FeedbackKind};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::{Duration, Instant};

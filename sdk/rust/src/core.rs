@@ -39,6 +39,8 @@ pub struct Core {
     pub in_use: bool,
     /// The app left the front, and the library adds nothing until it returns.
     away: bool,
+    /// `app_opened` was recorded for the present use.
+    opened: bool,
     /// The last event of this process, on the clock that only counts forward.
     last: Option<i64>,
     /// Sending goes on until nothing waits.
@@ -62,7 +64,14 @@ pub struct Shared { pub status: Mutex<Status>, pub controls: Controls, pub jobs:
 pub type Job = Box<dyn FnOnce(&mut Core) + Send>;
 
 /// The one request that is on its way.
-pub enum Busy { Controls, Link(Uuid, String), Feedback(Uuid), Batch(Uuid, HashSet<Uuid>) }
+pub enum Busy { Controls, Link(Uuid, String), Feedback(Uuid), Batch(Sent) }
+
+pub struct Sent {
+    batch: Uuid,
+    ids: HashSet<Uuid>,
+    /// Events that a full queue dropped since. The oldest go first, and those are the ones that were sent.
+    overtaken: u64,
+}
 
 pub enum Next {
     Send(Request),
@@ -78,7 +87,7 @@ impl Core {
         let shared = Arc::new(Shared { status: Mutex::default(), controls: Controls::new(&config.controls, &state.controls, jobs.clone()), jobs });
         let core = Self {
             url: world::address(&config.url), queue: Queue::in_memory(config.max_bytes), dirty: true,
-            in_use: false, away: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), asking: Asking::new(), problem: None, sign_in_problem: None, closing: None,
+            in_use: false, away: false, opened: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), asking: Asking::new(), problem: None, sign_in_problem: None, closing: None,
             config, world, shared, state, disk,
         };
         core.show();
@@ -103,11 +112,13 @@ impl Core {
         self.state.analytics = yes;
         self.dirty = true;
         if yes {
-            if self.in_use { self.record(at, Uuid::now_v7(), OPENED, Props::new()) }
+            if self.in_use && !self.opened { self.record(at, Uuid::now_v7(), OPENED, Props::new()) }
         } else {
             self.state.session = None;
+            self.opened = false;
             self.state.links.clear();
             self.queue.clear();
+            if let Some(Busy::Batch(sent)) = &mut self.busy { sent.ids.clear() }
         }
     }
 
@@ -124,8 +135,16 @@ impl Core {
         if in_use == self.in_use { return }
         self.in_use = in_use;
         self.away = !in_use;
-        self.record(at, Uuid::now_v7(), if in_use { OPENED } else { CLOSED }, Props::new());
-        if in_use { self.pace.hurry(); self.asking.pace.hurry() } else { self.go = true }
+        if in_use {
+            // An event just after the start has opened the app already.
+            if !self.opened { self.record(at, Uuid::now_v7(), OPENED, Props::new()) }
+            self.pace.hurry();
+            self.asking.pace.hurry();
+        } else {
+            self.record(at, Uuid::now_v7(), CLOSED, Props::new());
+            self.opened = false;
+            self.go = true;
+        }
     }
 
     /// Needs no consent: the person sends it on purpose, and it has no visitor.
@@ -159,8 +178,10 @@ impl Core {
             if name == CLOSED { return }
             self.state.session = Some(Uuid::new_v4());
             self.dirty = true;
-            self.push(at, Uuid::now_v7(), OPENED, Props::new());
+            self.push(at, id, OPENED, Props::new());
             if name == OPENED || name == ACTIVE { return }
+            // IDs sort by time, and both events have the same time: the opening came first.
+            return self.push(at, Uuid::now_v7(), name, props);
         }
         self.push(at, id, name, props);
     }
@@ -170,8 +191,13 @@ impl Core {
         self.queue.push(Event { event_id, ts: at.ts, visitor: self.state.visitor, session, name: name.into(), version: self.config.version.clone(), props }, at.forward);
         self.state.last_use = at.ts;
         self.last = Some(at.forward);
+        if name == OPENED { self.opened = !self.away }
         let full = std::mem::take(&mut self.queue.dropped);
-        if full > 0 { self.state.dropped.full += full; self.dirty = true }
+        if full > 0 {
+            self.state.dropped.full += full;
+            self.dirty = true;
+            if let Some(Busy::Batch(sent)) = &mut self.busy { sent.overtaken += full }
+        }
     }
 
     /// What to do now. Also records the sign of life.
@@ -205,7 +231,7 @@ impl Core {
         if !self.go && self.queue.len() < SEND_COUNT && now < due { return wake_at(due) }
         self.go = true;
         let batch = self.batch(at);
-        self.busy = Some(Busy::Batch(batch.batch, batch.events.iter().map(|e| e.event_id).collect()));
+        self.busy = Some(Busy::Batch(Sent { batch: batch.batch, ids: batch.events.iter().map(|e| e.event_id).collect(), overtaken: 0 }));
         self.request("/v1/batch", &batch)
     }
 
@@ -243,19 +269,26 @@ impl Core {
                 }
                 other => self.hold(at, &other, &a),
             },
-            Some(Busy::Batch(id, sent)) => match answer::batch(&a, id) {
+            Some(Busy::Batch(Sent { batch, ids, overtaken })) => match answer::batch(&a, batch) {
                 Do::Done(receipt) => {
-                    // Found among those still here: an event that a full queue dropped meanwhile is counted already.
-                    let refused = |e: &Event| sent.contains(&e.event_id) && receipt.refused.contains(&e.event_id) && e.name != DROPPED;
-                    self.state.dropped.refused += self.queue.iter().filter(|w| refused(&w.event)).count() as u64;
+                    let refused: HashSet<Uuid> = receipt.refused.into_iter().filter(|id| ids.contains(id)).collect();
+                    let (mut here, mut here_refused, mut reports) = (0, 0, 0);
+                    for w in self.queue.iter().take_while(|w| ids.contains(&w.event.event_id)) {
+                        here += 1;
+                        if refused.contains(&w.event.event_id) { here_refused += 1; reports += u64::from(w.event.name == DROPPED) }
+                    }
+                    self.state.dropped.refused += here_refused - reports;
+                    // What a full queue dropped while it was on its way has arrived after all, unless it was refused.
+                    let arrived = (ids.len() as u64 - here).min(overtaken).saturating_sub(refused.len() as u64 - here_refused);
+                    self.state.dropped.full = self.state.dropped.full.saturating_sub(arrived);
                     self.arrived(at);
                     // Before the events go, because they knew when the app was last used.
                     self.save();
-                    self.queue.confirm(&sent);
+                    self.queue.confirm(&ids);
                     self.limit = (self.limit * 2).min(BATCH_EVENTS);
                     self.report_dropped(at);
                 }
-                Do::Split if sent.len() > 1 => self.limit = sent.len() / 2,
+                Do::Split if ids.len() > 1 => self.limit = ids.len() / 2,
                 other => self.hold(at, &other, &a),
             },
         }

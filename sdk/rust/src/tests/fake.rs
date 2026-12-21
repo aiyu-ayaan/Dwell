@@ -83,11 +83,6 @@ impl App {
     }
     pub fn status(&self) -> Status { self.core.shared.status.lock().unwrap().clone() }
 
-    /// Sends everything that may go now over the real connection.
-    pub fn send_all(&mut self) {
-        while let Next::Send(r) = self.core.next() { let a = self.world.send(&r); self.core.answered(a); }
-        self.core.settle();
-    }
     /// Does what was handed to the thread that a real app has.
     pub fn work(&mut self) { while let Ok(job) = self.jobs.try_recv() { job(&mut self.core) } }
     pub fn config(&self) -> &crate::Controls { &self.core.shared.controls }

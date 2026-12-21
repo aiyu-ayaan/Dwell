@@ -1,6 +1,6 @@
 use super::fake::{App, START, says};
 use super::folder;
-use crate::{Apply, Config, ControlSettings, Refreshed, Source, props};
+use crate::{Apply, Config, ControlSettings, Refreshed, Source};
 use crate::world::Answer;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, mpsc::channel};
@@ -53,7 +53,7 @@ fn new_values_wait_for_apply_or_the_next_start_and_listeners_are_told() {
     let told = Arc::new(Mutex::new(Vec::new()));
     let list = told.clone();
     let stop = app.config().on_change(move |keys| list.lock().unwrap().extend(keys.to_vec()));
-    app.config().on_change(|_| panic!("a broken listener"));
+    let _ = app.config().on_change(|_| panic!("a broken listener"));
     app.asks();
     app.gets(values(json!({ "a": 1, "b": "built in" })));
     assert_eq!((app.config().whole_number("a", None), app.config().whole_number("a", 7), app.config().source("a"), app.config().source("c")), (0, 7, Source::Default, Source::None));

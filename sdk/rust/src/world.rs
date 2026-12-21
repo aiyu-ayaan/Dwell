@@ -32,7 +32,7 @@ pub struct Real { agent: Agent }
 impl Real {
     pub fn new() -> Self {
         // The certificates of the system, so that the company's own ones count too.
-        let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::ring::default_provider())).build();
+        let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).build();
         Self { agent: Agent::config_builder().max_redirects(0).http_status_as_error(false).tls_config(tls).build().new_agent() }
     }
 }
