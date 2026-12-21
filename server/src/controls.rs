@@ -55,8 +55,8 @@ impl Setting {
 impl Rule {
     fn fits(&self, platform: Platform, version: &str, country: &str, place: u8) -> bool {
         (self.platforms.is_empty() || self.platforms.contains(&platform))
-            && self.from.as_deref().is_none_or(|v| compare(version, v).is_ge())
-            && self.below.as_deref().is_none_or(|v| compare(version, v).is_lt())
+            && self.from.as_deref().is_none_or(|v| compare(version, v).is_some_and(Ordering::is_ge))
+            && self.below.as_deref().is_none_or(|v| compare(version, v).is_some_and(Ordering::is_lt))
             && (self.countries.is_empty() || self.countries.iter().any(|c| c == country))
             && place < self.percent
     }
@@ -69,10 +69,11 @@ fn place_in(key: &str, install: uuid::Uuid) -> u8 {
 }
 
 /// By numbers: 2.10 is newer than 2.9, and 2.0 is the same as 2. What follows "-" or "+" does not count.
-fn compare(a: &str, b: &str) -> Ordering {
-    let parts = |v: &str| v.trim_start_matches('v').split(['-', '+']).next().unwrap_or("").split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
-    let (a, b) = (parts(a), parts(b));
-    (0..a.len().max(b.len())).map(|i| a.get(i).unwrap_or(&0).cmp(b.get(i).unwrap_or(&0))).find(|o| o.is_ne()).unwrap_or(Ordering::Equal)
+/// None for a version without numbers, like "dev". It is neither old nor new, so no line about versions fits it.
+fn compare(a: &str, b: &str) -> Option<Ordering> {
+    let parts = |v: &str| v.trim_start_matches('v').split(['-', '+']).next()?.split('.').map(|p| p.parse::<u64>().ok()).collect::<Option<Vec<_>>>();
+    let (a, b) = (parts(a)?, parts(b)?);
+    Some((0..a.len().max(b.len())).map(|i| a.get(i).unwrap_or(&0).cmp(b.get(i).unwrap_or(&0))).find(|o| o.is_ne()).unwrap_or(Ordering::Equal))
 }
 
 impl Setting {
@@ -125,6 +126,7 @@ mod tests {
         for (platform, version, country, value) in [(Platform::Android, "2.3.9", "DE", false), (Platform::Android, "2.4", "", true), (Platform::Android, "2.10.0-beta", "", true), (Platform::Web, "9", "FR", false), (Platform::Web, "9", "", false), (Platform::Web, "9", "DE", true)] {
             assert_eq!(c.value_for(&who(platform, version, country)), json!(value), "{platform:?} {version} {country}");
         }
+        for version in ["", "dev", "2.x", "99999999999999999999"] { assert_eq!(control(json!([{ "below": "9", "percent": 100, "value": true }])).value_for(&who(Platform::Web, version, "")), json!(false), "{version}"); }
         c.setting.off = true;
         assert_eq!(c.value_for(&who(Platform::Desktop, "1", "")), json!(false));
     }
