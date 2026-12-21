@@ -78,6 +78,14 @@ Live captures of the Dwell admin app (`1280×800`, seeded with `pnpm demo`):
   </tr>
 </table>
 
+## Speed
+
+<p align="center">
+  <img src="docs/benchmark.svg" alt="Chart of report times with 10 million events: the whole app dashboard takes 5.0 seconds the first time and 1.6 seconds when asked again" />
+</p>
+
+Measured on one laptop with made-up events. All numbers and the method are in [docs/benchmark.md](docs/benchmark.md), and `pnpm bench` repeats them on your computer.
+
 ## Quick start
 
 ### Run the full stack locally (`pnpm start`)
@@ -172,6 +180,7 @@ Dwell compiles into a single Rust binary (`dwell-server`) started with a subcomm
 - [`development/docs/README.md`](development/docs/README.md) — Project overview, decisions, and doc index (`01-research.md` through `12-team-access.md`)
 - [`deploy/README.md`](deploy/README.md) — Docker Compose services, environment variables, and production setup
 - [`development/TODO.md`](development/TODO.md) — Phase roadmap and task tracking
+- [`docs/benchmark.md`](docs/benchmark.md) — How fast the reports are, how it was measured, and what was not measured
 
 ## License
 
