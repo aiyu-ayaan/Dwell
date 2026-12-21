@@ -39,6 +39,7 @@ async fn every_route_with_every_role() {
         (put.clone(), format!("/api/apps/{two}/feedback/{item}"), json!({ "done": true }), [401, 404, 403, 404, 404]),
         (delete.clone(), format!("/api/apps/{two}/feedback/{item}"), none.clone(), [401, 404, 403, 404, 404]),
         (get.clone(), "/api/reports".into(), none.clone(), [401, 200, 200, 200, 200]),
+        (get.clone(), format!("/api/reports?app={two}"), none.clone(), [401, 404, 200, 200, 200]),
         (get.clone(), format!("/api/apps/{two}/report"), none.clone(), [401, 404, 200, 200, 200]),
         (post.clone(), "/api/sign-up".into(), json!({ "email": "b@x.example", "password": PASSWORD }), [409; 5]),
         (post.clone(), "/api/team".into(), json!({ "email": "made@x.example", "role": "viewer" }), [401, 403, 403, 403, 201]),
