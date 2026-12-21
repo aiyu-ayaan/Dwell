@@ -71,7 +71,7 @@ const FEEDBACK = [
 // Service, app, headline number, what it counts, last day with data, broken?
 const SERVICES = [
   { s: 'Search Console', app: 'fieldnote', n: 18240, what: 'Clicks', until: '18 Dec' }, { s: 'Search Console', app: 'boards', n: 3110, what: 'Clicks', until: '18 Dec' },
-  { s: 'Google Analytics', app: 'fieldnote', n: 41706, what: 'Sessions', until: '20 Dec' }, { s: 'Google Analytics', app: 'boards', n: 9382, what: 'Sessions', until: '20 Dec' },
+  { s: 'Google Analytics', app: 'fieldnote', n: 41706, what: 'Visits', until: '20 Dec' }, { s: 'Google Analytics', app: 'boards', n: 9382, what: 'Visits', until: '20 Dec' },
   { s: 'Google Play', app: 'fieldnote', n: 4.4, what: 'Average rating', until: '19 Dec', stopped: 1 }, { s: 'Google Play', app: 'scan', n: 4.7, what: 'Average rating', until: '20 Dec' } ];
 
 // Config. Every key belongs to one app. A rule reaches a share of the people on some platforms. The first fitting rule decides.
@@ -152,3 +152,43 @@ const dev = name => `<code class="dev" title="Name your developers use">${esc(na
 const keyName = key => key.name || key.k;
 const say = (key, v) => /^\d/.test(v) ? v + (key.unit || '') : v; // 50 becomes 50 MB
 const BACK = ['Next day', 'After 7 days', 'After 30 days'];
+
+// Where people are. Each person has one main country: the one they used the app from on most days.
+// Shares in percent for each app. What is missing from 100 is not known, for example behind some company networks.
+const COUNTRIES = {
+  fieldnote: { IN: 19, US: 16, DE: 14, GB: 9, FR: 7, NL: 5, BR: 4.5, ES: 4, CA: 3.5, SE: 2.5, PL: 2.4, AU: 2.2, IT: 2, SG: 1.6, KE: 1.2, MX: 1.1, ZA: .9, NZ: .6, MT: .3 },
+  scan: { BR: 24, IN: 22, ID: 11, JP: 8, MX: 7, US: 6, NG: 4.5, PH: 4, TR: 3, EG: 2.4, VN: 2, KE: 1.4, ES: 1.1, SG: .9, MU: .2 },
+  boards: { DK: 21, US: 19, DE: 13, GB: 11, CA: 8, NL: 7, SE: 6, GH: 3, AU: 2.5, IE: 2.2, SG: 1.8, FR: 1.5 } };
+// Region, places near, and share of the people in that country. The rest is in many small places.
+const CITIES = {
+  IN: [['Karnataka', 'Bengaluru', 24], ['Maharashtra', 'Mumbai', 19], ['Delhi', 'Delhi', 14], ['Tamil Nadu', 'Chennai', 9]], US: [['California', 'San Francisco', 13], ['New York', 'New York', 12], ['Texas', 'Austin', 8], ['Washington', 'Seattle', 6]],
+  DE: [['Berlin', 'Berlin', 21], ['Hamburg', 'Hamburg', 14], ['Bavaria', 'Munich', 12], ['Hesse', 'Frankfurt', 7]], GB: [['England', 'London', 38], ['England', 'Manchester', 9], ['Scotland', 'Edinburgh', 7]], BR: [['São Paulo', 'São Paulo', 31], ['Rio de Janeiro', 'Rio de Janeiro', 15], ['Minas Gerais', 'Belo Horizonte', 8]],
+  FR: [['Île-de-France', 'Paris', 36], ['Auvergne-Rhône-Alpes', 'Lyon', 9]], JP: [['Tokyo', 'Tokyo', 34], ['Osaka', 'Osaka', 16]], ID: [['Jakarta', 'Jakarta', 33], ['East Java', 'Surabaya', 12]], NL: [['North Holland', 'Amsterdam', 29], ['South Holland', 'Rotterdam', 14]], DK: [['Capital Region', 'Copenhagen', 47], ['Central Denmark', 'Aarhus', 18]],
+  MX: [['Mexico City', 'Mexico City', 37], ['Jalisco', 'Guadalajara', 11]], CA: [['Ontario', 'Toronto', 31], ['British Columbia', 'Vancouver', 16]], ES: [['Madrid', 'Madrid', 28], ['Catalonia', 'Barcelona', 25]] };
+const SMALL = 10; // places with fewer people are not named
+// People for each country and '' for not known. All parts together are exactly the number of people.
+function countriesOf(app, p = 'all') {
+  const total = people(app, p);
+  if (app !== 'all') {
+    const out = Object.fromEntries(Object.entries(COUNTRIES[app]).map(([c, s]) => [c, Math.round(total * s / 100)]));
+    return { ...out, '': total - add(Object.values(out)) };
+  }
+  // Someone with two apps counts once: between the biggest app and all apps added, so that everything adds up to the total.
+  const parts = LIVE.filter(a => p === 'all' || a.p.includes(p)).map(a => countriesOf(a.id, p)), keys = [...new Set(parts.flatMap(Object.keys))].filter(Boolean);
+  const low = k => Math.max(...parts.map(x => x[k] || 0)), sum = k => add(parts.map(x => x[k] || 0)), every = [...keys, ''];
+  const f = (total - add(every.map(low))) / (add(every.map(sum)) - add(every.map(low)) || 1), out = Object.fromEntries(keys.map(k => [k, Math.round(low(k) + (sum(k) - low(k)) * f)]));
+  return { ...out, '': total - add(Object.values(out)) };
+}
+function citiesOf(code, n) {
+  const named = (CITIES[code] || []).map(([region, city, s]) => ({ region, city, n: Math.round(n * s / 100) })).filter(c => c.n >= SMALL);
+  return { named, rest: n - add(named.map(c => c.n)) };
+}
+const countryName = c => c ? new Intl.DisplayNames('en', { type: 'region' }).of(c) : 'Not known';
+
+// Live data. The product gets it over one WebSocket; here a timer invents it.
+const NOW = { fieldnote: 143, scan: 61, boards: 38, all: 224 }; // people using it at this moment, each counted once
+function invent(app) { // one thing somebody just did
+  const a = appOf(app === 'all' ? ['fieldnote', 'fieldnote', 'scan', 'boards'][Math.floor(Math.random() * 4)] : app), [name, rate] = EVENTS[a.id][Math.floor(Math.random() * EVENTS[a.id].length)];
+  const p = Object.keys(rate)[Math.floor(Math.random() * Object.keys(rate).length)], c = Object.keys(COUNTRIES[a.id])[Math.floor(Math.random() * 6)];
+  return { app: a, p, text: ACTIONS[name], from: countryName(c), at: new Date() };
+}

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dwell mockup</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"></head>
+<body>
+<div class="app"><main></main></div>
+<script src="mock.js"></script><script src="data.js"></script><script src="world.js"></script>
+<script>
+page({ nav: 'places', title: 'Places', lead: here?.isNew ? '' : `<strong class="say" id="say"></strong>`,
+  body: `<section class="card" aria-labelledby="mt"><header><div><h2 id="mt">Where are your people?</h2><p id="hint">Lighter countries have more people. Select one to see its cities.</p></div></header>
+      <div class="in where"><div class="map" id="map"></div><div><div id="places"></div></div></div>
+      <footer>Dwell looks this up from the internet address when an app connects, and does not keep the address. The country is reliable. The city is only near, and can be wrong. Someone using a VPN appears somewhere else. <a data-credit href="https://db-ip.com">IP Geolocation by DB-IP</a></footer></section>` });
+if (!here?.isNew) {
+  let open = null, where = 'all', count = {};
+  const total = () => add(Object.values(count)), share = n => { const s = n / total() * 100; return s && s < 1 ? 'under 1%' : `${Math.round(s)}%`; };
+  const shade = n => { if (!n) return '#33353d'; const top = Math.max(...Object.entries(count).filter(([c]) => c).map(([, v]) => v)), t = .2 + .8 * Math.sqrt(n / top); return `rgb(${[51, 53, 61].map((a, i) => Math.round(a + ([230, 232, 236][i] - a) * t))})`; };
+  $('#map').innerHTML = `<svg viewBox="0 0 1000 436" role="group" aria-label="World map. The list beside it has the same numbers.">${WORLD_OTHER.map(d => `<path d="${d}" fill="#33353d"/>`).join('')}${Object.entries(WORLD).map(([c, d]) => `<path data-c="${c}" d="${d}"/>`).join('')}</svg><div class="tip" hidden></div>
+    <div class="scale" aria-hidden="true"><span>Fewer</span><i></i><span>More</span><span class="none"></span><span>Nobody yet</span></div>`;
+  const tip = $('#map .tip');
+  const draw = () => {
+    count = countriesOf(scope, where); if (open !== null && !count[open]) open = null;
+    const list = Object.entries(count).filter(([c, n]) => c && n).sort((a, b) => b[1] - a[1]), lost = count[''];
+    $('#say').textContent = `People in ${list.length} countries use ${all ? 'your apps' : here.name}${where === 'all' ? '' : ` on ${P[where]}`}. Most are in ${countryName(list[0][0])} (${share(list[0][1])}) and ${countryName(list[1][0])} (${share(list[1][1])}).`;
+    $$('#map [data-c]').forEach(e => { const n = count[e.dataset.c] || 0; e.style.fill = shade(n); e.classList.toggle('some', !!n); e.classList.toggle('open', e.dataset.c === open); });
+    const row = (c, n) => `<li><button data-open="${c}" ${c ? '' : 'disabled'}><span class="fill" style="width:${n / list[0][1] * 100}%"></span><span>${countryName(c)}</span><b>${fmt(n)}</b><span>${share(n)}</span></button></li>`;
+    if (open === null) $('#places').innerHTML = `<h3>All countries</h3><ul class="mix plain countries">${list.map(([c, n]) => row(c, n)).join('')}${lost ? row('', lost) : ''}</ul>`;
+    else {
+      const { named, rest } = citiesOf(open, count[open]);
+      $('#places').innerHTML = `<button class="button" id="back" style="margin-bottom:1rem">Back to all countries</button><h3>${countryName(open)}, ${fmt(count[open])} people</h3>${named.length ? bars([...named.map(c => [`Near ${c.city}${c.region === c.city ? '' : `<small class="dev">${c.region}</small>`}`, c.n, c.n / count[open] * 100]), ...(rest ? [['Other places', rest, rest / count[open] * 100]] : [])]) : '<p class="soft">There are too few people in any one city to show it.</p>'}<p class="soft small" style="padding-top:.75rem">Places with fewer than ${SMALL} people are not named, so that nobody can be picked out.</p>`;
+      $('#back').onclick = () => { const was = open; open = null; draw(); $(`[data-open="${was}"]`).focus(); };
+    }
+    $$('[data-open]').forEach(b => { b.onclick = () => { open = b.dataset.open; draw(); $('#back').focus(); }; b.onmouseenter = () => $(`#map [data-c="${b.dataset.open}"]`)?.classList.add('hint'); b.onmouseleave = () => $$('#map .hint').forEach(e => e.classList.remove('hint')); });
+  };
+  // The list is the way in for keyboards and screen readers, so the shapes are for pointers only.
+  $('#map').onpointermove = e => { const c = e.target.dataset?.c, box = $('#map').getBoundingClientRect(); tip.hidden = !c; if (!c) return; const n = count[c] || 0; tip.innerHTML = `<strong>${countryName(c)}</strong><div><span>${n ? `${fmt(n)} people` : 'Nobody yet'}</span>${n ? `<b>${share(n)}</b>` : ''}</div>`; const x = e.clientX - box.left; tip.style.left = `${Math.max(0, x > box.width / 2 ? x - 198 : x + 14)}px`; tip.style.top = `${Math.max(0, e.clientY - box.top - 70)}px`; };
+  $('#map').onpointerleave = () => (tip.hidden = true);
+  $('#map').onclick = e => { const c = e.target.dataset?.c; if (c && count[c]) { open = c; draw(); } };
+  onPlatform(p => { where = p; draw(); });
+}
+</script>
+</body></html>
