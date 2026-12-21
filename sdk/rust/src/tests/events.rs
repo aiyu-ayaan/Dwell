@@ -27,7 +27,7 @@ fn events_go_after_30_seconds_or_when_20_wait() {
     let mut app = App::new("when");
     app.consent(true);
     app.track_with("a", props! { "format" => "pdf", "pages" => 12 });
-    assert_eq!(app.waits(), Some(30.0));
+    assert_eq!(app.waits(), Some(29.999)); // app_opened came 1 ms before
     app.pass(30.0);
     let (path, body) = app.asks().unwrap();
     assert_eq!((path.as_str(), &body["platform"], &body["sent_at"]), ("/v1/batch", &json!("desktop"), &json!(START + 30_000)));
@@ -127,6 +127,32 @@ fn only_the_end_of_a_wait_the_server_asked_for_ends_it() {
         app.core.flush();
         assert!(app.asks().is_some());
     }
+}
+
+#[test]
+fn every_event_of_a_visit_has_its_own_time() {
+    let times = |app: &App| app.core.queue.iter().map(|w| w.event.ts - START).collect::<Vec<_>>();
+    let mut app = App::new("times");
+    app.consent(true);
+    app.track("a"); // causes app_opened, which comes 1 ms before
+    app.track("b");
+    app.in_use(true);
+    app.track("c");
+    assert_eq!((app.names(), times(&app)), (["app_opened", "a", "b", "c"].map(String::from).to_vec(), vec![-1, 0, 1, 2]));
+    // The correction still agrees: one batch, and the age of each event is right to a millisecond or two.
+    app.pass(30.0);
+    let (_, body) = app.asks().unwrap();
+    assert_eq!((body["events"].as_array().unwrap().len(), &body["sent_at"]), (4, &json!(START + 30_000)));
+    // A clock that somebody set back is not made right here.
+    app.set_clock(-3_600_000);
+    app.track("d");
+    assert_eq!(times(&app).last(), Some(&(30_000 - 3_600_000)));
+
+    let mut app = App::new("times in use");
+    app.consent(true);
+    app.in_use(true);
+    app.track("a");
+    assert_eq!((app.names(), times(&app)), (["app_opened", "a"].map(String::from).to_vec(), vec![0, 1]));
 }
 
 #[test]

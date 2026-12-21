@@ -45,7 +45,7 @@ impl App {
     pub fn folder(&self) -> std::path::PathBuf { Path::new(&self.core.config.folder).join("dwell") }
     pub fn at(&self) -> At { self.world.at() }
     /// Time passes, on both clocks.
-    pub fn pass(&self, seconds: f64) { let mut at = self.world.at.lock().unwrap(); at.ts += (seconds * 1000.0) as i64; at.forward += (seconds * 1000.0) as i64; }
+    pub fn pass(&self, seconds: f64) { let mut at = self.world.at.lock().unwrap(); at.ts += (seconds * 1000.0).round() as i64; at.forward += (seconds * 1000.0).round() as i64; }
     /// Somebody changes the clock of the device.
     pub fn set_clock(&self, by: i64) { self.world.at.lock().unwrap().ts += by }
 

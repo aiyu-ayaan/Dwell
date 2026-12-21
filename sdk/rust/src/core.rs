@@ -41,8 +41,8 @@ pub struct Core {
     away: bool,
     /// `app_opened` was recorded for the present use.
     opened: bool,
-    /// The last event of this process, on the clock that only counts forward.
-    last: Option<i64>,
+    /// The time of the last event of this process.
+    last: Option<At>,
     /// Sending goes on until nothing waits.
     go: bool,
     /// Events in one batch. Smaller after the server said "too large".
@@ -187,7 +187,7 @@ impl Core {
     }
 
     fn session_runs(&self, at: At) -> bool {
-        let idle = match self.last { Some(last) => at.forward - last, None => (at.ts - self.state.last_use).abs() };
+        let idle = match self.last { Some(last) => at.forward - last.forward, None => (at.ts - self.state.last_use).abs() };
         self.state.session.is_some() && idle < SESSION
     }
 
@@ -198,19 +198,24 @@ impl Core {
             if name == CLOSED { return }
             self.state.session = Some(Uuid::new_v4());
             self.dirty = true;
-            self.push(at, id, OPENED, Props::new());
-            if name == OPENED || name == ACTIVE { return }
-            // IDs sort by time, and both events have the same time: the opening came first.
+            if name == OPENED || name == ACTIVE { return self.push(at, id, OPENED, Props::new()) }
+            // Before the event that caused it. Reports about steps see no order in equal times.
+            self.push(at.later(-1), id, OPENED, Props::new());
+            // IDs sort by time too, so the opening has the older one.
             return self.push(at, Uuid::now_v7(), name, props);
         }
         self.push(at, id, name, props);
     }
 
-    fn push(&mut self, at: At, event_id: Uuid, name: &str, props: Props) {
+    fn push(&mut self, mut at: At, event_id: Uuid, name: &str, props: Props) {
         let Some(session) = self.state.session else { return };
+        if let Some(last) = self.last {
+            let jumped = ((at.ts - last.ts) - (at.forward - last.forward)).abs() > SAME_CLOCK;
+            if !jumped && at.ts <= last.ts { at = at.later(last.ts + 1 - at.ts) }
+        }
         self.queue.push(Event { event_id, ts: at.ts, visitor: self.state.visitor, session, name: name.into(), version: self.config.version.clone(), props }, at.forward);
         self.state.last_use = at.ts;
-        self.last = Some(at.forward);
+        self.last = Some(at);
         if name == OPENED { self.opened = !self.away }
         let full = std::mem::take(&mut self.queue.dropped);
         if full > 0 {
@@ -227,8 +232,8 @@ impl Core {
         let now = at.forward;
         let mut wake: Option<i64> = None;
         if self.in_use && self.state.analytics && let Some(last) = self.last {
-            if now >= last + ACTIVE_EVERY { self.record(at, Uuid::now_v7(), ACTIVE, Props::new()) }
-            wake = Some(self.last.unwrap_or(now) + ACTIVE_EVERY);
+            if now >= last.forward + ACTIVE_EVERY { self.record(at, Uuid::now_v7(), ACTIVE, Props::new()) }
+            wake = Some(self.last.map_or(now, |l| l.forward) + ACTIVE_EVERY);
         }
         if self.busy.is_some() || self.url.is_err() { return Next::Wait(wake) }
         if let Some(due) = self.ask_at(now) {

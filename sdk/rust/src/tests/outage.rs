@@ -133,7 +133,7 @@ fn a_clock_that_was_wrong_for_a_while_gives_right_times() {
     let mut times: Vec<_> = dwell.events.lock().unwrap().values().map(|(ts, e)| (ts - START, e["name"].as_str().unwrap().to_string(), e["ts"].as_i64().unwrap() - START)).collect();
     times.sort();
     let m = 60_000;
-    assert_eq!(times, [(0, "a".into(), 0), (0, "app_opened".into(), 0), (10 * m, "b".into(), 10 * m - year), (20 * m, "c".into(), 20 * m)]);
+    assert_eq!(times, [(-1, "app_opened".into(), -1), (0, "a".into(), 0), (10 * m, "b".into(), 10 * m - year), (20 * m, "c".into(), 20 * m)]);
 }
 
 #[test]
@@ -210,17 +210,18 @@ fn a_known_day_of_use() {
     let mut seen: Vec<_> = dwell.events.lock().unwrap().values().cloned().collect();
     seen.sort_by_key(|(ts, e)| (*ts, e["event_id"].to_string()));
     let mut sessions: Vec<Value> = Vec::new();
-    let list: Vec<(usize, String, f64)> = seen.iter().map(|(ts, e)| {
+    let list: Vec<(usize, String, i64)> = seen.iter().map(|(ts, e)| {
         assert_eq!(e["ts"], json!(ts), "the server finds the same time");
         if !sessions.contains(&e["session"]) { sessions.push(e["session"].clone()) }
-        (sessions.len(), e["name"].as_str().unwrap().into(), (ts - START) as f64 / 60_000.0)
+        (sessions.len(), e["name"].as_str().unwrap().into(), ts - START)
     }).collect();
     let (back, second, third) = (15.5, 136.5, 236.5);
-    let wanted = [(1, "app_opened", 0.0), (1, "document_opened", 0.0), (1, "app_active", 4.0), (1, "app_active", 8.0), (1, "document_exported", 10.0), (1, "app_closed", 10.5),
-        (1, "app_opened", back), (1, "app_closed", back + 1.0),
-        (2, "app_opened", second), (2, "app_active", second + 4.0), (2, "app_closed", second + 5.0),
-        (3, "app_opened", third), (3, "import_finished", third)];
-    assert_eq!(list, wanted.map(|(s, n, t)| (s, n.to_string(), t)));
+    // Minutes, and the millisecond that keeps two events in order.
+    let wanted = [(1, "app_opened", 0.0, 0), (1, "document_opened", 0.0, 1), (1, "app_active", 4.0, 1), (1, "app_active", 8.0, 1), (1, "document_exported", 10.0, 0), (1, "app_closed", 10.5, 0),
+        (1, "app_opened", back, 0), (1, "app_closed", back + 1.0, 0),
+        (2, "app_opened", second, 0), (2, "app_active", second + 4.0, 0), (2, "app_closed", second + 5.0, 0),
+        (3, "app_opened", third, -1), (3, "import_finished", third, 0)];
+    assert_eq!(list, wanted.map(|(s, n, minutes, ms)| (s, n.to_string(), (minutes * 60_000.0) as i64 + ms)));
     assert!(seen.iter().all(|(_, e)| e["visitor"] == seen[0].1["visitor"]));
     let At { forward, .. } = app.at();
     assert_eq!((forward - 5) as f64 / 60_000.0, third + 60.0);

@@ -13,6 +13,11 @@ pub struct At {
     pub forward: i64,
 }
 
+impl At {
+    /// On both clocks, so the age of an event stays right.
+    pub fn later(self, ms: i64) -> Self { Self { ts: self.ts + ms, forward: self.forward + ms } }
+}
+
 pub trait World: Send + Sync + 'static {
     fn at(&self) -> At;
     /// From 0 up to 1.
