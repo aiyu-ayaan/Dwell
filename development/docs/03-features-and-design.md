@@ -33,6 +33,7 @@ Dwell is the internal admin app of a product company. One place holds all its pr
 | Lifecycle | New, returning, back after a break, gone quiet |
 | Adoption | Users per feature and per app version |
 | Funnel | Share of users who complete ordered steps. The time limit counts from the first step to the last |
+| Custom field | A detail in the `props` of an event. For each value: distinct people who sent it, and how many events had it. If every value is a number, also lowest, median, average, highest and sum over events |
 
 - A few long sessions distort an average, so the median always stands beside it.
 - A person counts once across platforms only after signing in. Otherwise each install counts. Reports show the signed-in share.
@@ -69,6 +70,7 @@ Imported data appears on the same time axis as Dwell's own data, always labelled
 | --- | --- |
 | Overview | What happens right now, people, who comes back, time, latest feedback, imported totals, import errors |
 | Reports | Events, retention, funnels, versions, usage time |
+| Custom fields | The details that apps send with events: names, values, numbers |
 | Devices | Platform mix, order, moves, features compared |
 | Places | World map, countries, regions and cities. See [11-location.md](11-location.md) |
 | People | List, filters and one page per person |
@@ -102,6 +104,8 @@ The owner asked on 2026-12-21 that people without a technical job understand eve
 | Adoption | Which version do people have? |
 | Config key, rule, default | Control, line, everyone else |
 | Event | What people do |
+| Event property | Custom field |
+| Remote config | Controls. The developer's name stands beside it in the menu |
 
 ## Visual direction
 

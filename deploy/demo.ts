@@ -20,6 +20,12 @@ const DEMOS: Record<string, Demo> = {
     actions: [['card_moved', .85], ['card_created', .6], ['board_shared', .2], ['filter_used', .3]],
     texts: [['idea', null, 'A calendar view of the cards, please.'], ['problem', null, 'Moving a card with the keyboard skips a column.']] },
 };
+// Custom fields: what these actions send along.
+const DETAILS: Record<string, () => Record<string, unknown>> = {
+  document_exported: () => ({ format: pick(['pdf', 'pdf', 'pdf', 'docx', 'markdown']), pages: 1 + Math.floor(Math.random() ** 3 * 60), with_photos: Math.random() < .3 }),
+  note_searched: () => ({ results: Math.floor(Math.random() ** 2 * 40) }), link_shared: () => ({ shared_to: pick(['email', 'message', 'copied link']) }),
+  page_scanned: () => ({ pages: 1 + random(6), quality: pick(['good', 'good', 'dark', 'blurred']) }), board_shared: () => ({ people_invited: 1 + random(8) }), card_moved: () => ({ to_column: pick(['Doing', 'Done', 'Done', 'Waiting']) }),
+};
 // Address ranges of universities, only to be looked up on this computer. Nothing is sent to them. The number is how often one is used.
 const PLACES: [string, number][] = [['129.187', 14], ['134.100', 9], ['130.149', 8], ['14.139', 16], ['128.32', 10], ['128.100', 6], ['131.111', 9], ['130.161', 6], ['147.83', 4], ['133.11', 5], ['143.107', 4], ['149.156', 3], ['128.250', 2]];
 
@@ -72,7 +78,7 @@ for (const [id, key] of apps) {
         let ts = ago ? now - ago * DAY - random(DAY / 3) : now - random(Math.random() < .3 ? 240_000 : DAY / 6);
         const until = Math.min(now, ts + demo.minutes * 60_000 * (.15 + Math.random() ** 2 * 3));
         list.push({ event_id: randomUUID(), ts, visitor, session, name: 'app_opened', version });
-        while ((ts += 15_000 + random(150_000)) < until) { const [name, often] = pick(demo.actions); if (Math.random() < often) list.push({ event_id: randomUUID(), ts, visitor, session, name, version }); }
+        while ((ts += 15_000 + random(150_000)) < until) { const [name, often] = pick(demo.actions); if (Math.random() < often) list.push({ event_id: randomUUID(), ts, visitor, session, name, version, props: DETAILS[name]?.() }); }
       }
       events += list.length;
       for (let at = 0; at < list.length; at += 900) { const batch = randomUUID(); jobs.push(() => send(key, '/v1/batch', from, { batch, sent_at: now, install, platform, events: list.slice(at, at + 900) }, batch)); }

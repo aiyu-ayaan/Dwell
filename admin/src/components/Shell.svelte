@@ -24,7 +24,7 @@
   let { page, title, lead = '', filters = false, crumbs = [], children, actions }: { page: string; title: string; lead?: string; filters?: boolean; crumbs?: { name: string; href: string }[]; children: Snippet<[Context]>; actions?: Snippet<[Context]> } = $props();
 
   const GROUPS: { name: string; links: { id: IconName; name: string; href: string }[] }[] = [
-    { name: 'Understand', links: [{ id: 'overview', name: 'Overview', href: '/' }, { id: 'reports', name: 'Reports', href: '/reports/' }, { id: 'devices', name: 'Devices', href: '/devices/' }, { id: 'places', name: 'Places', href: '/places/' }, { id: 'people', name: 'People', href: '/people/' }] },
+    { name: 'Understand', links: [{ id: 'overview', name: 'Overview', href: '/' }, { id: 'reports', name: 'Reports', href: '/reports/' }, { id: 'fields', name: 'Custom fields', href: '/fields/' }, { id: 'devices', name: 'Devices', href: '/devices/' }, { id: 'places', name: 'Places', href: '/places/' }, { id: 'people', name: 'People', href: '/people/' }] },
     { name: 'Act', links: [{ id: 'controls', name: 'Controls', href: '/controls/' }, { id: 'feedback', name: 'Feedback', href: '/feedback/' }] },
     { name: 'Set up', links: [{ id: 'settings', name: 'Settings', href: '/settings/' }] },
   ];

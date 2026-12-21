@@ -1,4 +1,4 @@
-import type { Kind, Platform, Role, Rule } from './api.ts';
+import type { Field, Kind, Platform, Role, Rule } from './api.ts';
 
 export const PLATFORM: Record<Platform, string> = { web: 'Web', desktop: 'Desktop', android: 'Android' };
 export const ROLE: Record<Role, string> = { viewer: 'Can look', editor: 'Can change', owner: 'Owner' };
@@ -34,6 +34,12 @@ export function say(value: unknown, unit = ''): string {
   return typeof value === 'object' ? JSON.stringify(value) : `${value}${unit && ` ${unit}`}`;
 }
 
+export const FIELD_KIND: Record<NonNullable<Field['kind']>, string> = { text: 'Text', number: 'Number', switch: 'Yes or no', json: 'List', mixed: 'Several kinds' };
+export const decimal = (n: number) => n.toLocaleString('en', { maximumFractionDigits: 2 });
+export const nameField = (f: { key: string; name: string }) => f.name || sayEvent(f.key);
+/** A value of a custom field. A control is on or off, but a detail is yes or no. */
+export const sayField = (value: unknown, unit = ''): string => typeof value === 'boolean' ? value ? 'Yes' : 'No' : typeof value === 'number' ? `${decimal(value)}${unit && ` ${unit}`}` : say(value);
+
 /** One line of a control in words, for example "Web or Android, version 2.4.0 or newer, 50% of people". */
 export function sayRule(r: Rule): string {
   return [
@@ -53,7 +59,7 @@ export const keyFor = (name: string) => name.toLowerCase().normalize('NFD').repl
 
 const CHANGES: Record<string, string> = {
   'app.create': 'Added an app', 'app.change': 'Changed the settings of an app', 'app.remove': 'Deleted an app', 'person.view': 'Looked at a person', 'person.export': 'Downloaded the data of a person', 'person.remove': 'Deleted a person', 'key.create': 'Made a new key', 'key.revoke': 'Switched off a key',
-  'control.create': 'Made a control', 'control.change': 'Changed a control', 'control.remove': 'Deleted a control', 'feedback.remove': 'Deleted feedback',
+  'control.create': 'Made a control', 'control.change': 'Changed a control', 'control.remove': 'Deleted a control', 'feedback.remove': 'Deleted feedback', 'field.change': 'Described a custom field', 'field.remove': 'Removed the description of a custom field',
   'member.join': 'Joined the team', 'member.create': 'Added a person', 'member.change': 'Changed what a person may do', 'member.remove': 'Removed a person', 'member.new-link': 'Made a new sign-in link', 'member.return': 'Came back with a new link',
   'invite.create': 'Invited a person', 'invite.cancel': 'Cancelled an invite', 'password.change': 'Changed their password',
   'provider.add': 'Added a login service', 'provider.secret': 'Replaced the secret of a login service', 'provider.remove': 'Removed a login service', 'identity.connect': 'Connected a login service', 'identity.disconnect': 'Disconnected a login service',

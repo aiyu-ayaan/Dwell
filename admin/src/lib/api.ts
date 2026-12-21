@@ -29,12 +29,16 @@ export type Usage = {
 export type Path = { path: string[]; people: number };
 export type Devices = { people: { app: number; platform: Platform | ''; people: number }[]; platforms: Path[]; apps: Path[]; actions: { app: number; platform: Platform; name: string; people: number }[] };
 export type Places = { small: number; unknown: number; places: { place: string; people: number }[] };
+/** `kind` is null while nothing has arrived. `name` is empty until somebody describes the field. */
+export type Field = { key: string; described: boolean; name: string; about: string; unit: string; kind: 'text' | 'number' | 'switch' | 'json' | 'mixed' | null; events: string[]; people: number };
+/** `numbers` is null when a value is not a number. */
+export type FieldNumbers = { people: number; times: number; different: number; numbers: Record<'low' | 'typical' | 'average' | 'high' | 'total', number> | null; values: { value: unknown; people: number; times: number }[] };
 export type Known = { app: number; visitor: string; platform: Platform; version: string; country: string; days: number; visits: number; last: number };
 export type Person = {
   first: number; last: number; from: string; to: string; days: { day: string; platform: Platform; minutes: number }[];
   events: { id: string; name: string; at: number; day: string; platform: Platform; version: string; props: string }[];
   devices: { install: string; platform: Platform; version: string; country: string; region: string; city: string; first: number; last: number }[];
-  controls: { key: string; name: string; value: unknown }[]; feedback: { id: string; kind: string; score: number | null; message: string; platform: Platform; version: string; at: string }[]; consent: { purpose: string; agreed: boolean; at: string }[];
+  fields: { key: string; name: string; unit: string }[]; controls: { key: string; name: string; value: unknown }[]; feedback: { id: string; kind: string; score: number | null; message: string; platform: Platform; version: string; at: string }[]; consent: { purpose: string; agreed: boolean; at: string }[];
 };
 
 /** Its message is written for the person and can be shown as it is. */

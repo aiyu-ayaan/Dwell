@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { change, dayName, duration, keyFor, newest, percent, rulesFor, say, sayEvent, sayRule } from './words.ts';
+import { change, dayName, duration, keyFor, newest, percent, rulesFor, say, sayEvent, sayField, sayRule } from './words.ts';
 import { csv } from './csv.ts';
 import { moves, sets } from './paths.ts';
 
@@ -25,6 +25,9 @@ test('times, names and shares', () => {
   assert.deepEqual([0, 59, 90, 3600, 4800].map(duration), ['0 sec', '59 sec', '2 min', '1 h', '1 h 20 min']);
   assert.deepEqual(['document_exported', 'openFile', '日本', '__'].map(sayEvent), ['Document exported', 'Open file', '日本', '__']);
   assert.equal(newest(['2.9.1', '2.10.0', '2.9']), '2.10.0'); assert.equal(percent(1, 500), 'under 1%'); assert.equal(percent(0, 0), '0%'); assert.equal(say(50, 'MB'), '50 MB');
+});
+test('values of custom fields', () => {
+  assert.deepEqual([true, 1234.567, '', 'pdf', ['a']].map(v => sayField(v, 'MB')), ['Yes', '1,234.57 MB', 'No text', 'pdf', '["a"]']);
 });
 test('a sheet never runs a name', () => {
   assert.equal(csv([['Name', 'People'], ['=HYPERLINK("x")', 3], ['a,b', -2]]), `Name,People\r\n"'=HYPERLINK(""x"")",3\r\n"a,b",-2`);

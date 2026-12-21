@@ -8,6 +8,7 @@
   import Controls from './Controls.svelte';
   import Devices from './Devices.svelte';
   import Feedback from './Feedback.svelte';
+  import Fields from './Fields.svelte';
   import Logins from './Logins.svelte';
   import Overview from './Overview.svelte';
   import People from './People.svelte';
@@ -20,7 +21,7 @@
 
   /** Each address also has a file in src/pages, so it can be opened directly. */
   const PAGES: Record<string, [Component, string]> = {
-    '/': [Overview, 'Overview'], '/reports/': [Reports, 'Reports'], '/devices/': [Devices, 'Devices'], '/places/': [Places, 'Places'],
+    '/': [Overview, 'Overview'], '/reports/': [Reports, 'Reports'], '/fields/': [Fields, 'Custom fields'], '/devices/': [Devices, 'Devices'], '/places/': [Places, 'Places'],
     '/people/': [People, 'People'], '/people/person/': [Person, 'Person'], '/controls/': [Controls, 'Controls'], '/feedback/': [Feedback, 'Feedback'], '/add/': [Add, 'Add app'],
     '/settings/': [SettingsApps, 'Apps, settings'], '/settings/app/': [SettingsApp, 'App settings'], '/settings/team/': [Team, 'Team'], '/settings/logins/': [Logins, 'Login services'], '/settings/changes/': [Changes, 'Changes'], '/settings/account/': [Account, 'Your account'],
   };

@@ -2,7 +2,7 @@
   import { api, message, type App, type Person } from '../lib/api';
   import { download } from '../lib/csv';
   import { note } from '../lib/toast.svelte';
-  import { country, dayName, duration, number, PLATFORM, PLATFORMS, say, sayEvent, when } from '../lib/words';
+  import { country, dayName, duration, number, PLATFORM, PLATFORMS, say, sayEvent, sayField, when } from '../lib/words';
   import type { Context } from './Shell.svelte';
   import AppTag from './AppTag.svelte';
   import Confirm from './Confirm.svelte';
@@ -18,7 +18,7 @@
   const events = $derived(data.events.filter(e => (!platform || e.platform === platform) && (!picked || e.day === picked)));
   const byDay = $derived([...new Set(events.map(e => e.day))].map(day => ({ day, list: events.filter(e => e.day === day) })));
   const place = (d: Person['devices'][number]) => [d.city && `near ${d.city}`, d.country && country(d.country)].filter(Boolean).join(', ');
-  const extras = (text: string) => { try { return Object.entries(JSON.parse(text) as Record<string, unknown>).map(([k, v]) => `${sayEvent(k)}: ${say(v)}`).join(', '); } catch { return ''; } };
+  const extras = (text: string) => { try { return Object.entries(JSON.parse(text) as Record<string, unknown>).map(([k, v]) => { const f = data.fields.find(f => f.key === k); return `${f?.name ?? sayEvent(k)}: ${sayField(v, f?.unit)}`; }).join(', '); } catch { return ''; } };
   async function save() {
     busy = true;
     try { download(`dwell-person-${short}.json`, JSON.stringify(await api('GET', `/apps/${from.id}/people/${id}/export`), null, 2), 'application/json'); note('Downloaded. The change log says so'); } catch (e) { note(message(e)); }

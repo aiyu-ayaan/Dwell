@@ -7,6 +7,7 @@
     overview: '<path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/>',
     reports: '<path d="M3 17l6-6 4 4 8-9"/>',
     controls: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    fields: '<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1.3"/>',
     feedback: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
     apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
     devices: '<rect x="2.5" y="5" width="13" height="9" rx="1.5"/><path d="M6 18h6M9 14v4"/><rect x="17" y="8.5" width="5" height="10" rx="1.2"/>',
