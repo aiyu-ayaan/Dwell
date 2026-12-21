@@ -10,6 +10,7 @@ fail() { echo "FAILED: $1"; exit 1; }
 source .env
 url=https://${DWELL_LISTEN:-127.0.0.1:8443}
 curl() { command curl --cacert deploy/certs/cert.pem "$@"; }
+dc up -d --wait >/dev/null 2>&1 # "pnpm dev" shows other pages. This is about the product
 app=$(dc run --rm -T migrate create-app "Test $(date +%s)" web 2>/dev/null); echo "${app%%,*}"
 id=${app#app }; id=${id%%,*}; key=${app##* }
 sent=0; jar=$(mktemp); tester=test-$(date +%s)@dwell.example
@@ -18,7 +19,7 @@ clean() {
   rm -f "$jar"
   dc up -d --wait >/dev/null 2>&1 || true
   dc exec -T postgres psql -qU dwell -d dwell -c "DELETE FROM team_member WHERE email = '$tester'" -c "DELETE FROM app WHERE id IN ($id, ${id2:-$id})" || echo "not cleaned: $tester, app $id ${id2:-}"
-  for table in events activity; do ch "DELETE FROM $table WHERE app IN ($id, ${id2:-$id})" || true; done
+  for table in events activity visits links; do ch "DELETE FROM $table WHERE app IN ($id, ${id2:-$id})" || true; done
 }
 trap clean EXIT
 dc exec -T nginx nginx -s reload 2>/dev/null # it reads its file only when told
@@ -79,6 +80,19 @@ note=$(uuidgen); for _ in 1 2; do app feedback '{"id":"'$note'","install":"'$not
 [ "$(api $url/api/feedback?app=$id2 | grep -o "$note" | wc -l)" = 1 ] || fail "feedback is not there exactly once"
 for _ in $(seq 20); do fields=$(api $url/api/apps/$id2/fields); grep -q '"pages"' <<<"$fields" && break; sleep 0.5; done
 grep -q '"pages"' <<<"$fields" || fail "the custom field is not there: $fields"; echo "ok: a custom field appears by itself"
+# One person on two devices. Python plays the company's backend, which signs who it is.
+secret=$(api -X POST $url/api/apps/$id2/sign-in-key | grep -o '"key":"[^"]*"' | cut -d'"' -f4); [ -n "$secret" ] || fail "no key for sign-ins"
+token() { python3 -c 'import base64,hashlib,hmac,json,sys
+b=lambda x: base64.urlsafe_b64encode(x).rstrip(b"=").decode()
+s=b(b"{\"alg\":\"HS256\"}")+"."+b(json.dumps({"sub":sys.argv[1]}).encode())
+print(s+"."+b(hmac.new(sys.argv[2].encode(),s.encode(),hashlib.sha256).digest()))' "$1" "$2"; }
+identify() { curl -s -m 20 -o /dev/null -w '%{http_code}' -H "x-app-key: $key" -H 'content-type: application/json' -d '{"install":"'$1'","visitor":"'$1'","platform":"web","token":"'"$2"'"}' $url/v1/identify; }
+a=$(uuidgen); b=$(uuidgen); sleep 11
+[ "$(identify $a "$(token anna wrong)")" = 403 ] || fail "a token with a wrong key is accepted"
+for who in $a $b $b; do [ "$(identify $who "$(token anna "$secret")")" = 200 ] || fail "nobody was linked"; done
+[ "$(identify $a "$(token ben "$secret")")" = 409 ] || fail "a visitor got a second person"
+for _ in $(seq 40); do linked=$(ch "SELECT uniqExact(visitor), uniqExact(person) FROM links WHERE app = $id2" | tr '\t' ' '); [ "$linked" = "2 1" ] && break; sleep 0.5; done
+[ "$linked" = "2 1" ] || fail "two devices are not one person: $linked"; echo "ok: one person signs in on two devices and is one"
 [ "$(curl -s -o /dev/null -w '%{http_code}' $url/v1/unknown)" = 404 ] || fail "an app is sent to the admin app"; echo "ok: the app gets its control, and feedback arrives once"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H 'origin: https://evil.example' -X POST $url/api/apps)" = 403 ] || fail "another website can use the cookie"
 echo "ok: other websites are refused"

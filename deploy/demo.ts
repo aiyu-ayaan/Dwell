@@ -1,7 +1,7 @@
 // Fills apps with made-up people, so the admin app has something to show. Only for a local installation. "pnpm demo" makes the apps and runs it.
-//   NODE_EXTRA_CA_CERTS=deploy/certs/cert.pem node deploy/demo.ts https://localhost:8443 fieldnote=app_... scan=app_... boards=app_...
+//   NODE_EXTRA_CA_CERTS=deploy/certs/cert.pem node deploy/demo.ts https://localhost:8443 fieldnote=app_...=<sign-in key> scan=...
 // Everything goes through the same endpoints as from a real app.
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 
 type Platform = 'web' | 'desktop' | 'android';
@@ -30,7 +30,7 @@ const DETAILS: Record<string, () => Record<string, unknown>> = {
 const PLACES: [string, number][] = [['129.187', 14], ['134.100', 9], ['130.149', 8], ['14.139', 16], ['128.32', 10], ['128.100', 6], ['131.111', 9], ['130.161', 6], ['147.83', 4], ['133.11', 5], ['143.107', 4], ['149.156', 3], ['128.250', 2]];
 
 const [url, ...given] = process.argv.slice(2), apps = given.map(g => g.split('='));
-if (!apps.length || !apps.every(([id, key]) => DEMOS[id] && key?.startsWith('app_'))) throw new Error('Give the address, then for example fieldnote=app_...');
+if (!apps.length || !apps.every(([id, key, secret]) => DEMOS[id] && key?.startsWith('app_') && secret)) throw new Error('Give the address, then for example fieldnote=app_...=<sign-in key>');
 if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) throw new Error('Made-up numbers belong only on a local installation');
 
 const random = (max: number) => Math.floor(Math.random() * max), pick = <T>(list: readonly T[]): T => list[random(list.length)];
@@ -50,6 +50,12 @@ async function send(key: string, path: string, from: string, body: unknown, name
   throw new Error(`${path} was refused 30 times`);
 }
 
+/** What the company's own backend does after somebody signs in. */
+function token(user: string, secret: string): string {
+  const part = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url'), signed = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: user, exp: Math.floor(Date.now() / 1000) + 3600 })}`;
+  return `${signed}.${createHmac('sha256', secret).update(signed).digest('base64url')}`;
+}
+
 /** Days before today with a visit: many leave soon, some stay for good. */
 function visits(first: number): number[] {
   const loyal = Math.random() ** 1.6, days = [first];
@@ -60,18 +66,16 @@ function visits(first: number): number[] {
   return days;
 }
 
-let events = 0;
-const jobs: (() => Promise<void>)[] = [], people: string[] = [], now = Date.now();
-for (const [id, key] of apps) {
+let events = 0, visitors = 0;
+const jobs: (() => Promise<void>)[] = [], now = Date.now();
+for (const [id, key, secret] of apps) {
   const demo = DEMOS[id];
   for (let i = 0; i < demo.people; i++) {
-    // As if some had signed in: the same person in another app, and on a second device.
-    const visitor = people.length > 50 && Math.random() < .15 ? pick(people) : randomUUID(), from = address();
-    people.push(visitor);
+    const user = Math.random() < .6 ? `user-${1000 + i}` : undefined, from = address();
     const on = demo.platforms.filter(([, share]) => Math.random() < share).map(([p]) => p);
     const start = random(75);
     for (const [n, platform] of (on.length ? on : [demo.platforms[0][0]]).entries()) {
-      const install = randomUUID(), versions = demo.versions[platform]!, slow = random(12), list = [];
+      const install = randomUUID(), visitor = randomUUID(), versions = demo.versions[platform]!, slow = random(12), list = [];
       for (const ago of visits(Math.max(0, start - n * random(12)))) {
         const session = randomUUID(), version = versions[Math.min(versions.length - 1, Math.floor((ago + slow) / 24))];
         // Today's visits are in the last hours, a few of them just now.
@@ -80,7 +84,8 @@ for (const [id, key] of apps) {
         list.push({ event_id: randomUUID(), ts, visitor, session, name: 'app_opened', version });
         while ((ts += 15_000 + random(150_000)) < until) { const [name, often] = pick(demo.actions); if (Math.random() < often) list.push({ event_id: randomUUID(), ts, visitor, session, name, version, props: DETAILS[name]?.() }); }
       }
-      events += list.length;
+      events += list.length; visitors++;
+      if (user) jobs.push(() => send(key, '/v1/identify', from, { install, visitor, platform, token: token(user, secret) }, visitor));
       for (let at = 0; at < list.length; at += 900) { const batch = randomUUID(); jobs.push(() => send(key, '/v1/batch', from, { batch, sent_at: now, install, platform, events: list.slice(at, at + 900) }, batch)); }
     }
   }
@@ -90,4 +95,4 @@ for (const [id, key] of apps) {
   }
 }
 await Promise.all(Array.from({ length: 6 }, async () => { for (let job = jobs.pop(); job; job = jobs.pop()) await job(); }));
-console.log(`Sent ${events} events of ${new Set(people).size} people to ${apps.length} apps. They appear within seconds.`);
+console.log(`Sent ${events} events from ${visitors} browsers and installed apps to ${apps.length} apps. They appear within seconds.`);
