@@ -1,14 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, message, type App, type Detail } from '../lib/api';
+  import { api, message, type App, type Detail, type Field } from '../lib/api';
   import { deleteApp } from '../lib/delete';
   import { note } from '../lib/toast.svelte';
   import { unsaved } from '../lib/live.svelte';
   import { PLATFORM, PLATFORMS, when } from '../lib/words';
   import type { Context } from './Shell.svelte';
+  import AppFields from './AppFields.svelte';
   import Confirm from './Confirm.svelte';
   import Icon from './Icon.svelte';
   import IconInput from './IconInput.svelte';
+  import Load from './Load.svelte';
   import Secret from './Secret.svelte';
   let { edited, owner, reload }: Context & { edited: App } = $props();
   type Key = { key: string; created_at: string };
@@ -51,5 +53,6 @@
   {#if error}<p class="bad" role="alert">{error}</p>{/if}
   {#if keys}<ul class="rows">{#each keys as k (k.key)}<li><Secret label="Made {when(k.created_at)}" value={k.key} />{#if mayChange}<button class="button danger" onclick={() => revoke(k)}>Switch off</button>{/if}</li>{:else}<li class="soft">No key. This app cannot send anything.</li>{/each}</ul>{/if}
   <footer><a href="/add/?connect={edited.id}">Instructions for your developer</a></footer></section>
+<Load path="/apps/{edited.id}/fields" every={0} small>{#snippet children(list: Field[], load)}<AppFields {list} reload={load} app={edited} />{/snippet}</Load>
 {#if owner}<section class="card danger-zone"><header><h2>Delete this app</h2></header><div class="line"><p class="soft">All its numbers, feedback and controls are deleted for the whole team. It cannot be undone.</p><button class="button danger" onclick={() => deleteApp(edited, confirm, () => location.assign('/settings/'))}>Delete {edited.name}</button></div></section>{/if}
 <Confirm bind:this={confirm!} />

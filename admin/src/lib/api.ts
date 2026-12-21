@@ -29,6 +29,9 @@ export type Usage = {
 export type Path = { path: string[]; people: number };
 export type Devices = { people: { app: number; platform: Platform | ''; people: number }[]; platforms: Path[]; apps: Path[]; actions: { app: number; platform: Platform; name: string; people: number }[] };
 export type Places = { small: number; unknown: number; places: { place: string; people: number }[] };
+/** Platform '' means all of them. */
+export type EventPart = { platform: Platform | ''; people: number; times: number; before: { people: number; times: number }; days: { people: number[]; times: number[] } };
+export type EventNumbers = { days: string[]; everyone: number; all: EventPart; platforms: EventPart[] };
 /** `kind` is null while nothing has arrived. `name` is empty until somebody describes the field. */
 export type Field = { key: string; described: boolean; name: string; about: string; unit: string; kind: 'text' | 'number' | 'switch' | 'json' | 'mixed' | null; events: string[]; people: number };
 /** `numbers` is null when a value is not a number. */

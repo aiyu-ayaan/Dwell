@@ -13,7 +13,7 @@
   import Load from './Load.svelte';
   import Plat from './Plat.svelte';
   import Stay from './Stay.svelte';
-  let { data, all, apps, app, days, platform }: Context & { data: Usage | null; all: Overview | null } = $props();
+  let { data, all, apps, app, days, platform, to }: Context & { data: Usage | null; all: Overview | null } = $props();
   const TABS = [['events', 'What do people do?'], ['retention', 'Do they come back?'], ['funnels', 'Where do they stop?'], ['versions', 'Do they update?'], ['time', 'How long do they stay?']] as const;
   type Tab = (typeof TABS)[number][0];
   const BACK = ['After 1 day', '7 days', '30 days'];
@@ -80,8 +80,8 @@
     <div class="line"><p class="soft small">{tab === 'retention' ? 'New people of the last weeks' : `${dayName(data.first)} to ${dayName(data.last)}`}</p>{#if ['events', 'retention', 'versions'].includes(tab)}<button class="button" onclick={save}>Download as a spreadsheet</button>{/if}</div>
     {#if tab === 'events'}
       <div class={app ? 'stack' : 'two'}>{#each used as a (a.id)}{@const did = actions(a.id)}{@const few = app ? 12 : 6}
-        <section class="card"><header><h2>{#if app}What people do most{:else}<AppTag app={a} />{/if}</h2><p class="soft small">How many of the {number(inApp(a.id))} people did it. Each person counts once</p></header>
-          <Bars total={inApp(a.id)} rows={did.slice(0, open[a.id] ? undefined : few).map(x => ({ name: sayEvent(x.name), note: noteOf(x), people: x.people }))} />
+        <section class="card"><header><h2>{#if app}What people do most{:else}<AppTag app={a} />{/if}</h2><p class="soft small">How many of the {number(inApp(a.id))} people did it. Choose a line to see more</p></header>
+          <Bars total={inApp(a.id)} rows={did.slice(0, open[a.id] ? undefined : few).map(x => ({ name: sayEvent(x.name), note: noteOf(x), people: x.people, href: to(`/reports/event/?${new URLSearchParams({ name: x.name })}`, a.id) }))} />
           {@render more(String(a.id), did.length, few)}</section>
       {:else}<p class="soft">Nobody did anything in these days.</p>{/each}</div>
       <div class="checks"><label><input type="checkbox" bind:checked={names} />Show the names that developers use</label></div>

@@ -69,8 +69,7 @@ Imported data appears on the same time axis as Dwell's own data, always labelled
 | Screen | Shows |
 | --- | --- |
 | Overview | What happens right now, people, who comes back, time, latest feedback, imported totals, import errors |
-| Reports | Five plain questions with a short answer each: what people do, whether they come back, where they stop, whether they update, how long they stay. The details follow below, for each app on its own. Names for developers only on request |
-| Custom fields | The details that apps send with events: names, values, numbers |
+| Reports | Five plain questions with a short answer each: what people do, whether they come back, where they stop, whether they update, how long they stay. The details follow below, for each app on its own. Names for developers only on request. Each line opens the event: people and times day by day, compared with the days before, and every detail sent with it |
 | Devices | Platform mix, order, moves, features compared |
 | Places | World map, countries, regions and cities. See [11-location.md](11-location.md) |
 | People | List, filters and one page per person |
@@ -104,7 +103,7 @@ The owner asked on 2026-12-21 that people without a technical job understand eve
 | Adoption | Which version do people have? |
 | Config key, rule, default | Control, line, everyone else |
 | Event | What people do |
-| Event property | Custom field |
+| Event property | Detail, shown with the event in Reports. The list of all is in the settings of the app, with “Custom fields” beside it |
 | Remote config | Controls. The developer's name stands beside it in the menu |
 
 ## Visual direction

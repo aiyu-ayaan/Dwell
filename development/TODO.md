@@ -104,6 +104,7 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [ ] Active users, usage time, retention, versions, in total and per platform
 - [x] Custom fields: found in events, named by the team, values and numbers counted by hand in a test
 - [x] Menu changes the page in place, without loading everything again
+- [x] Reports and custom fields in one place: an event opens with its chart and its details
 - [ ] Filter all reports by the value of a custom field
 - [ ] Shared event list with warnings
 - [ ] User export and delete in the API
