@@ -1,0 +1,30 @@
+//! Apps and their public keys.
+use crate::location::place::Detail;
+use sqlx::PgPool;
+use std::collections::HashMap;
+
+/// What the intake needs to know about the app behind a key.
+#[derive(Clone)]
+pub struct AppInfo { pub id: i32, pub time_zone: chrono_tz::Tz, pub detail: Detail }
+
+/// Returns the app's ID and its public key.
+pub async fn create(pg: &PgPool, name: &str, platforms: &[String], time_zone: &str) -> anyhow::Result<(i32, String)> {
+    time_zone.parse::<chrono_tz::Tz>().map_err(|_| anyhow::anyhow!("unknown time zone: {time_zone}"))?;
+    let key = format!("app_{}", uuid::Uuid::new_v4().simple());
+    let mut tx = pg.begin().await?;
+    let id: i32 = sqlx::query_scalar("INSERT INTO app (name, time_zone) VALUES ($1, $2) RETURNING id").bind(name).bind(time_zone).fetch_one(&mut *tx).await?;
+    sqlx::query("INSERT INTO app_platform (app_id, platform) SELECT $1, unnest($2::text[])").bind(id).bind(platforms).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO app_key (key, app_id) VALUES ($1, $2)").bind(&key).bind(id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok((id, key))
+}
+
+/// Every key that is not revoked. The intake keeps them in memory, so it works while PostgreSQL is down.
+pub async fn keys(pg: &PgPool) -> anyhow::Result<HashMap<String, AppInfo>> {
+    let rows: Vec<(String, i32, String, String)> = sqlx::query_as(
+        "SELECT k.key, a.id, a.time_zone, a.location_detail FROM app_key k JOIN app a ON a.id = k.app_id WHERE k.revoked_at IS NULL").fetch_all(pg).await?;
+    Ok(rows.into_iter().map(|(key, id, zone, detail)| {
+        let detail = match detail.as_str() { "city" => Detail::City, "region" => Detail::Region, "country" => Detail::Country, _ => Detail::Off };
+        (key, AppInfo { id, time_zone: zone.parse().unwrap_or(chrono_tz::UTC), detail })
+    }).collect())
+}
