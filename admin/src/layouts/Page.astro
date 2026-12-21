@@ -11,6 +11,17 @@ const { title } = Astro.props as { title: string };
     <meta name="robots" content="noindex" />
     <title>{title}, Dwell</title>
     <link rel="icon" href="data:," />
+    <script is:inline>
+      (() => {
+        try {
+          const saved = localStorage.getItem('dwell:theme');
+          const light = saved === 'light' || (saved !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
+          const theme = light ? 'light' : 'dark';
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
+        } catch {}
+      })();
+    </script>
   </head>
   <body><slot /></body>
 </html>

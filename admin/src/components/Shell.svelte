@@ -15,6 +15,7 @@
   import { onMount, type Snippet } from 'svelte';
   import { api, Failed, message, type App, type Me, type Platform } from '../lib/api';
   import { live } from '../lib/live.svelte';
+  import { theme, toggleTheme } from '../lib/theme.svelte';
   import { toast } from '../lib/toast.svelte';
   import { number, PLATFORM, PLATFORMS } from '../lib/words';
   import Blank from './Blank.svelte';
@@ -120,6 +121,7 @@
         </div>{/if}
         <select aria-label="Dates" value={days} onchange={e => choose(Number(e.currentTarget.value), device)}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select>
       {/if}
+      <button class="button icon-only" type="button" aria-label={theme.resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme.resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onclick={toggleTheme}><Icon name={(theme.resolved === 'dark' ? 'sun' : 'moon') as unknown as IconName} /></button>
     </header>
     <main id="main" tabindex="-1">
       {#if error}<div class="notice bad" role="alert"><Icon name="warn" /><p>{error}</p><button class="button" onclick={reload}>Try again</button></div>{/if}

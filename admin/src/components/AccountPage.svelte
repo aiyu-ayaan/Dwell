@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, message, type Provider } from '../lib/api';
   import { ROLE } from '../lib/words';
+  import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
   import { note } from '../lib/toast.svelte';
   import type { Context } from './Shell.svelte';
   import Password from './Password.svelte';
@@ -19,6 +20,17 @@
 </script>
 
 <section class="card"><header><h2>{me.member.name}</h2><p class="soft">{me.member.email}</p></header><p>{me.member.role ? `${ROLE[me.member.role]}, all apps.` : 'You have access to single apps.'}</p></section>
+<section class="card">
+  <header><h2>Theme</h2><p class="soft">Choose how Dwell looks on this device.</p></header>
+  <div class="choices" role="radiogroup" aria-label="Theme">
+    {#each [['system', 'System', 'Follow your device'], ['light', 'Light', 'Always bright'], ['dark', 'Dark', 'Always dark']] as [value, label, detail] (value)}
+      <label class="choice">
+        <input type="radio" name="theme" {value} checked={theme.choice === value} onchange={() => setTheme(value as ThemeChoice)} />
+        <span><strong>{label}</strong><small>{detail}</small></span>
+      </label>
+    {/each}
+  </div>
+</section>
 <section class="card"><header><h2>{me.has_password ? 'Change your password' : 'Set a password'}</h2><p class="soft">You are then signed out on every other device.</p></header>
   <form method="post" onsubmit={change}>
     <input class="sr" type="text" value={me.member.email} autocomplete="username" readonly tabindex="-1" aria-hidden="true" />
