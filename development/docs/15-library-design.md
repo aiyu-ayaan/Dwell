@@ -48,6 +48,7 @@ Reports count time between events that are at most 5 minutes apart. Without a si
 
 "In use" is: web, the page is visible and there was input in the last 5 minutes; Android, an activity is started; Rust, what the app says with `set_in_use(bool)`, because a library cannot see windows. A page or activity change within an app is not a new `app_opened`.
 
+- A new page of the same website within 10 seconds adds no `app_opened`.
 - If `track` already started the session, the app coming to the front right after it adds no second `app_opened`.
 - `app_closed` is left out when the session has already ended.
 - `events_dropped` waits until the app is in use again, so that it never makes a visit that did not happen.
@@ -81,7 +82,7 @@ Reports count time between events that are at most 5 minutes apart. Without a si
 
 - One wait covers links, feedback and events, because it is the same server. Controls have a wait of their own.
 - A success sets the failures to zero. `back_off` ends early when the network returns or the app comes to the front. `wait` does not end early.
-- The web library keeps the wait across page loads. Otherwise every click on a website would ask a server that is down.
+- The web library keeps the wait across page loads. Otherwise every click on a website would ask a server that is down. A new key or address ends the old wait.
 
 ## Time
 
@@ -91,6 +92,7 @@ The server finds the right time from the age `sent_at - ts`. That is wrong if th
 - Events of an earlier run: `sent_at` is the device clock.
 - Only events for which `sent_at` agrees within 1 second, or that all come from earlier runs, go into one batch. `ts` never changes.
 - These two values stay on the device.
+- The forward clock must also count while the computer sleeps. Linux: `CLOCK_BOOTTIME`, Apple: `CLOCK_MONOTONIC`, Android: `elapsedRealtime`, Node: the time since the computer started. The clock of a browser can stand still, so there a jump of the device clock of up to 7 days forward counts as sleep, and a longer one as a corrected clock.
 
 ## Controls
 
