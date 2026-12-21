@@ -95,7 +95,7 @@ async fn config(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInf
     let place = intake.place(peer, &headers, &app);
     let who = Who { platform: ask.platform, version: &ask.version, country: place.country.as_deref().unwrap_or(""), install: ask.install };
     let controls = intake.controls.read().unwrap();
-    let values = controls.get(&app.id).into_iter().flatten().map(|c| (c.key.clone(), c.value_for(&who))).collect();
+    let values = controls.get(&app.id).into_iter().flatten().map(|c| (c.key.clone(), c.setting.value_for(&c.key, &who))).collect();
     Json(Config { values }).into_response()
 }
 

@@ -1,28 +1,17 @@
 //! Controls of an app: reading, changing, history. Undo in the app saves an older setting again.
 use super::{Admin, access::{Member, Permission}, audit, error::Error, reports::SMALL};
 use dwell_contract::Platform;
-use crate::controls::{Kind, Rule, Setting};
+use crate::controls::{self, Control, Kind, Setting};
 use axum::{Json, extract::{Path, State}, http::StatusCode, response::IntoResponse};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::types::Json as Column;
 use std::sync::Arc;
 
-type Row = (i32, String, Kind, String, Value, Column<Vec<Rule>>, bool, i32, String, String);
-
 /// Of every app the person may see.
-pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Value>, Error> {
-    let rows: Vec<Row> = if member.role.is_some() {
-        sqlx::query_as("SELECT app_id, key, kind, name, value, rules, off, version, about, unit FROM control ORDER BY lower(name), app_id").fetch_all(&admin.pg).await?
-    } else if member.apps.is_empty() {
-        vec![]
-    } else {
-        let apps: Vec<i32> = member.apps.keys().copied().collect();
-        sqlx::query_as("SELECT app_id, key, kind, name, value, rules, off, version, about, unit FROM control WHERE app_id = ANY($1) ORDER BY lower(name), app_id")
-            .bind(&apps).fetch_all(&admin.pg).await?
-    };
-    Ok(Json(rows.into_iter()
-        .map(|(app, key, kind, name, value, rules, off, version, about, unit)| json!({ "about": about, "unit": unit, "app": app, "key": key, "kind": kind, "version": version, "name": name, "value": value, "rules": rules, "off": off })).collect()))
+pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Vec<Control>>, Error> {
+    let apps: Vec<i32> = member.apps.keys().copied().collect();
+    Ok(Json(controls::read(&admin.pg, member.role.is_none().then_some(&apps)).await?))
 }
 
 async fn platforms(admin: &Admin, app: i32) -> Result<Vec<String>, Error> {
@@ -43,9 +32,7 @@ pub async fn create(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
     if !ok { return Err(Error::Bad("The name for developers starts with a letter and has only a to z, 0 to 9 and _")) }
     form.setting.check(form.kind, &platforms(&admin, app).await?).map_err(Error::Bad)?;
     let (s, mut tx) = (&form.setting, admin.pg.begin().await?);
-    let made = sqlx::query("INSERT INTO control (app_id, key, kind, name, value, rules, off, about, unit) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING")
-        .bind(app).bind(&form.key).bind(form.kind).bind(&s.name).bind(&s.value).bind(Column(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).execute(&mut *tx).await?;
-    if made.rows_affected() == 0 { return Err(Error::Conflict("This app already has a control with this name for developers")) }
+    if !controls::insert(&mut tx, app, &form.key, form.kind, s).await? { return Err(Error::Conflict("This app already has a control with this name for developers")) }
     remember(&mut tx, app, &form.key, member.id, s).await?;
     audit(&mut *tx, member.id, Some(app), "control.create", json!({ "key": form.key })).await?;
     tx.commit().await?;

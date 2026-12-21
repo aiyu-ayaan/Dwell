@@ -3,7 +3,7 @@ use dwell_contract::Platform;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sqlx::{PgPool, types::Json};
+use sqlx::{FromRow, PgConnection, PgExecutor, PgPool, types::Json};
 use std::{cmp::Ordering, collections::HashMap};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, sqlx::Type)]
@@ -33,18 +33,39 @@ pub struct Rule {
 }
 
 /// What the team can change and undo.
-#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
-pub struct Setting { pub name: String, #[serde(default)] pub about: String, #[serde(default)] pub unit: String, pub value: Value, #[serde(default)] pub rules: Vec<Rule>, #[serde(default)] pub off: bool }
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize, FromRow)]
+pub struct Setting {
+    pub name: String,
+    #[serde(default)]
+    pub about: String,
+    #[serde(default)]
+    pub unit: String,
+    pub value: Value,
+    #[serde(default)]
+    #[sqlx(json)]
+    pub rules: Vec<Rule>,
+    #[serde(default)]
+    pub off: bool,
+}
 
-pub struct Control { pub key: String, pub setting: Setting }
+#[derive(Serialize, FromRow)]
+pub struct Control {
+    #[sqlx(rename = "app_id")]
+    pub app: i32,
+    pub key: String,
+    pub kind: Kind,
+    /// Rises with each change, so two people cannot overwrite each other.
+    pub version: i32,
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub setting: Setting,
+}
 
 pub struct Who<'a> { pub platform: Platform, pub version: &'a str, pub country: &'a str, pub install: uuid::Uuid }
 
-impl Control {
-    pub fn value_for(&self, who: &Who) -> Value { self.setting.value_at(who.platform, who.version, who.country, place_in(&self.key, who.install)) }
-}
-
 impl Setting {
+    pub fn value_for(&self, key: &str, who: &Who) -> Value { self.value_at(who.platform, who.version, who.country, place_in(key, who.install)) }
+
     /// `place` is where an install stands in the order of place_in().
     pub fn value_at(&self, platform: Platform, version: &str, country: &str, place: u8) -> Value {
         if self.off { return Value::Bool(false) }
@@ -99,12 +120,24 @@ impl Setting {
     }
 }
 
-/// The controls of every app. The intake keeps them in memory, so it answers while PostgreSQL is down.
+/// The controls of these apps, or of all. One that cannot be read, for example after going back to an older Dwell, is left out:
+/// apps then use the value built into them. It must not stop the others.
+pub async fn read(db: impl PgExecutor<'_>, apps: Option<&[i32]>) -> sqlx::Result<Vec<Control>> {
+    let rows = sqlx::query("SELECT app_id, key, kind, version, name, about, unit, value, rules, off FROM control WHERE $1::int[] IS NULL OR app_id = ANY($1) ORDER BY lower(name), app_id").bind(apps).fetch_all(db).await?;
+    Ok(rows.iter().filter_map(|r| Control::from_row(r).inspect_err(|e| eprintln!("a control cannot be read: {e}")).ok()).collect())
+}
+
+/// False if the app already has one with this key.
+pub async fn insert(db: &mut PgConnection, app: i32, key: &str, kind: Kind, s: &Setting) -> sqlx::Result<bool> {
+    let made = sqlx::query("INSERT INTO control (app_id, key, kind, name, value, rules, off, about, unit) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING")
+        .bind(app).bind(key).bind(kind).bind(&s.name).bind(&s.value).bind(Json(&s.rules)).bind(s.off).bind(&s.about).bind(&s.unit).execute(db).await?;
+    Ok(made.rows_affected() > 0)
+}
+
+/// Of every app. The intake keeps them in memory, so it answers while PostgreSQL is down.
 pub async fn load(pg: &PgPool) -> anyhow::Result<HashMap<i32, Vec<Control>>> {
-    #[allow(clippy::type_complexity)]
-    let rows: Vec<(i32, String, String, Value, Json<Vec<Rule>>, bool)> = sqlx::query_as("SELECT app_id, key, name, value, rules, off FROM control").fetch_all(pg).await?;
     let mut apps = HashMap::<i32, Vec<Control>>::new();
-    for (app, key, name, value, Json(rules), off) in rows { apps.entry(app).or_default().push(Control { key, setting: Setting { name, value, rules, off, ..Default::default() } }) }
+    for c in read(pg, None).await? { apps.entry(c.app).or_default().push(c) }
     Ok(apps)
 }
 
@@ -114,7 +147,7 @@ mod tests {
     use serde_json::json;
     use uuid::Uuid;
 
-    fn control(rules: Value) -> Control { Control { key: "pdf_export".into(), setting: Setting { name: "PDF".into(), value: json!(false), rules: serde_json::from_value(rules).unwrap(), ..Default::default() } } }
+    fn control(rules: Value) -> Setting { Setting { name: "PDF".into(), value: json!(false), rules: serde_json::from_value(rules).unwrap(), ..Default::default() } }
     fn who(platform: Platform, version: &'static str, country: &'static str) -> Who<'static> { Who { platform, version, country, install: Uuid::nil() } }
 
     #[test]
@@ -124,17 +157,17 @@ mod tests {
             { "platforms": ["android", "desktop"], "percent": 100, "value": true },
             { "countries": ["DE"], "percent": 100, "value": true }]));
         for (platform, version, country, value) in [(Platform::Android, "2.3.9", "DE", false), (Platform::Android, "2.4", "", true), (Platform::Android, "2.10.0-beta", "", true), (Platform::Web, "9", "FR", false), (Platform::Web, "9", "", false), (Platform::Web, "9", "DE", true)] {
-            assert_eq!(c.value_for(&who(platform, version, country)), json!(value), "{platform:?} {version} {country}");
+            assert_eq!(c.value_for("pdf_export", &who(platform, version, country)), json!(value), "{platform:?} {version} {country}");
         }
-        for version in ["", "dev", "2.x", "99999999999999999999"] { assert_eq!(control(json!([{ "below": "9", "percent": 100, "value": true }])).value_for(&who(Platform::Web, version, "")), json!(false), "{version}"); }
-        c.setting.off = true;
-        assert_eq!(c.value_for(&who(Platform::Desktop, "1", "")), json!(false));
+        for version in ["", "dev", "2.x", "99999999999999999999"] { assert_eq!(control(json!([{ "below": "9", "percent": 100, "value": true }])).value_for("pdf_export", &who(Platform::Web, version, "")), json!(false), "{version}"); }
+        c.off = true;
+        assert_eq!(c.value_for("pdf_export", &who(Platform::Desktop, "1", "")), json!(false));
     }
 
     #[test]
     fn a_higher_share_only_adds_people() {
         let people: Vec<Uuid> = (0..10_000).map(|_| Uuid::new_v4()).collect();
-        let on = |percent: u8| people.iter().filter(|p| control(json!([{ "percent": percent, "value": true }])).value_for(&Who { install: **p, ..who(Platform::Web, "1", "") }) == json!(true)).collect::<Vec<_>>();
+        let on = |percent: u8| people.iter().filter(|p| control(json!([{ "percent": percent, "value": true }])).value_for("pdf_export", &Who { install: **p, ..who(Platform::Web, "1", "") }) == json!(true)).collect::<Vec<_>>();
         let (none, some, more, every) = (on(0), on(20), on(50), on(100));
         assert!(none.is_empty() && every.len() == people.len() && some.iter().all(|p| more.contains(p)));
         assert!((1_700..2_300).contains(&some.len()) && (4_600..5_400).contains(&more.len()), "{} {}", some.len(), more.len());

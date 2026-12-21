@@ -1,12 +1,11 @@
 //! Single people: a list, one page for each, export and deletion. Who looks at a person is written down.
 //! Somebody who signed in has all their devices on one page. Everybody else is one visitor on one device.
 use super::{Admin, access::{Member, Permission}, apps::{Typed, forget}, audit, error::Error, fields, reports};
-use crate::controls::{Control, Rule, Setting, Who};
+use crate::controls::{self, Who};
 use axum::{Json, extract::{Path, Query, State}, http::StatusCode};
 use dwell_contract::Platform;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::types::Json as Column;
 use std::{collections::HashMap, sync::Arc};
 use uuid::Uuid;
 
@@ -63,12 +62,6 @@ async fn devices(admin: &Admin, who: &str) -> anyhow::Result<Vec<Device>> {
         FROM (SELECT install, platform AS p, version AS v, country AS c, region AS r, city AS i, corrected AS t FROM events WHERE {who}) GROUP BY install, p ORDER BY last DESC")).await
 }
 
-async fn app_controls(admin: &Admin, app: i32) -> sqlx::Result<Vec<Control>> {
-    let rows: Vec<(String, String, Value, Column<Vec<Rule>>, bool)> =
-        sqlx::query_as("SELECT key, name, value, rules, off FROM control WHERE app_id = $1").bind(app).fetch_all(&admin.pg).await?;
-    Ok(rows.into_iter().map(|(key, name, value, Column(rules), off)| Control { key, setting: Setting { name, value, rules, off, ..Default::default() } }).collect())
-}
-
 type Said = (Uuid, String, Option<i16>, String, String, String, chrono::DateTime<chrono::Utc>);
 async fn feedback(admin: &Admin, app: i32, installs: &[Uuid], limit: Option<i64>) -> sqlx::Result<Vec<Value>> {
     let rows: Vec<Said> = sqlx::query_as("SELECT id, kind, score, message, platform, version, received_at FROM feedback WHERE app_id = $1 AND install = ANY($2) ORDER BY received_at DESC LIMIT $3").bind(app).bind(installs).bind(limit).fetch_all(&admin.pg).await?;
@@ -96,7 +89,7 @@ pub async fn show(State(admin): State<Arc<Admin>>, member: Member, Path((app, vi
     let Some(span) = span.first() else { return Err(Error::NotFound) };
     let installs: Vec<Uuid> = devices.iter().map(|d| d.install).collect();
     let (controls, described, _, said, agreed) = tokio::try_join!(
-        async { if devices.is_empty() { Ok(vec![]) } else { app_controls(&admin, app).await } },
+        async { if devices.is_empty() { Ok(vec![]) } else { controls::read(&admin.pg, Some(&[app])).await } },
         fields::described(&admin, app),
         audit(&admin.pg, member.id, Some(app), "person.view", json!({})),
         feedback(&admin, app, &installs, Some(200)),
@@ -105,7 +98,7 @@ pub async fn show(State(admin): State<Arc<Admin>>, member: Member, Path((app, vi
     let gets: Vec<_> = devices.first().map(|d| {
         let platform = match d.platform.as_str() { "web" => Platform::Web, "desktop" => Platform::Desktop, _ => Platform::Android };
         let who = Who { platform, version: &d.version, country: &d.country, install: d.install };
-        controls.into_iter().map(|c| json!({ "key": c.key, "name": c.setting.name, "value": c.value_for(&who) })).collect()
+        controls.into_iter().map(|c| json!({ "key": c.key, "name": c.setting.name, "value": c.setting.value_for(&c.key, &who) })).collect()
     }).unwrap_or_default();
     let names: Vec<_> = described.into_iter().map(|(key, name, _, unit)| json!({ "key": key, "name": name, "unit": unit })).collect();
     // Platform "" is the whole day: two devices at the same time count once.

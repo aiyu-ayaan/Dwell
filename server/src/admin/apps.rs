@@ -1,11 +1,10 @@
 //! Apps and their public keys.
 use super::{Admin, access::{Member, Permission}, audit, error::Error};
-use crate::{apps, identity, controls::{Kind, Rule, Setting}};
+use crate::{apps, identity, controls::{self, Control}};
 use axum::{Json, extract::{Path, State}, http::StatusCode, response::IntoResponse};
 use dwell_contract::Platform;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::types::Json as Column;
 use std::{collections::BTreeSet, sync::Arc};
 
 #[derive(Deserialize)] struct Used { app: i32, platform: String, people: u64 }
@@ -57,15 +56,12 @@ pub async fn create(State(admin): State<Arc<Admin>>, member: Member, Json(form):
     let mut tx = admin.pg.begin().await?;
     sqlx::query("UPDATE app SET icon = $2, shares_accounts = $3 WHERE id = $1").bind(id).bind(&form.icon).bind(form.shares_accounts).execute(&mut *tx).await?;
     if let Some(from) = form.copy_controls_from {
-        let rows: Vec<(String, Kind, String, String, String, Value, Column<Vec<Rule>>, bool)> = sqlx::query_as("SELECT key, kind, name, about, unit, value, rules, off FROM control WHERE app_id = $1").bind(from).fetch_all(&mut *tx).await?;
-        for (key, kind, name, about, unit, value, Column(rules), off) in rows {
+        for Control { key, kind, mut setting, .. } in controls::read(&mut *tx, Some(&[from])).await? {
             // Lines for devices that the new app does not have are left out.
-            let rules = rules.into_iter().filter_map(|mut r| { let all = r.platforms.is_empty(); r.platforms.retain(|p| platforms.iter().any(|q| q == p.name())); (all || !r.platforms.is_empty()).then_some(r) }).collect();
-            let setting = Setting { name, about, unit, value, rules, off };
+            setting.rules.retain_mut(|r| { let all = r.platforms.is_empty(); r.platforms.retain(|p| platforms.iter().any(|q| q == p.name())); all || !r.platforms.is_empty() });
             // A line with a version may have been for one device only, and now it would be for several.
             if setting.check(kind, &platforms).is_err() { continue }
-            sqlx::query("INSERT INTO control (app_id, key, kind, name, about, unit, value, rules, off) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)")
-                .bind(id).bind(&key).bind(kind).bind(&setting.name).bind(&setting.about).bind(&setting.unit).bind(&setting.value).bind(Column(&setting.rules)).bind(setting.off).execute(&mut *tx).await?;
+            controls::insert(&mut tx, id, &key, kind, &setting).await?;
             super::controls::remember(&mut tx, id, &key, member.id, &setting).await?;
         }
     }

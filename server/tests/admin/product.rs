@@ -27,6 +27,12 @@ async fn a_control_keeps_its_history_and_nobody_overwrites_somebody_else() {
 
     let loaded = dwell_server::controls::load(&s.pg).await.unwrap();
     assert_eq!(loaded[&(app.as_i64().unwrap() as i32)][0].setting.rules[0].percent, 50, "what apps get");
+    // A line from a newer Dwell, seen by an older one.
+    assert_eq!(owner.status(Method::POST, &all, new("other")).await, 201);
+    sqlx::query("UPDATE control SET rules = '[{\"percent\": 5, \"value\": true, \"moon\": \"full\"}]' WHERE key = 'pdf_export'").execute(&s.pg).await.unwrap();
+    let left = dwell_server::controls::load(&s.pg).await.unwrap();
+    assert_eq!(left.values().flatten().map(|c| c.key.as_str()).collect::<Vec<_>>(), ["other"], "one that cannot be read does not stop the others");
+    assert_eq!(owner.status(Method::DELETE, &format!("{all}/other"), Value::Null).await, 204);
     assert_eq!(owner.status(Method::DELETE, &one, Value::Null).await, 204);
     assert_eq!(owner.get("/api/controls").await, json!([]));
     s.stop().await;
@@ -129,9 +135,9 @@ async fn numbers_match_a_hand_count() {
     assert_eq!(owner.status(Method::POST, &format!("/api/apps/{id}/controls"), json!({ "key": "beta", "kind": "switch", "name": "Beta", "value": false })).await, 201);
     let half = json!({ "name": "Beta", "value": false, "rules": [{ "platforms": ["web"], "percent": 50, "value": true }] });
     let preview = owner.json(Method::POST, &format!("/api/apps/{id}/controls/beta/preview"), half.clone()).await;
-    let control = dwell_server::controls::Control { key: "beta".into(), setting: serde_json::from_value(half).unwrap() };
+    let control: dwell_server::controls::Setting = serde_json::from_value(half).unwrap();
     let installs: Vec<Uuid> = ch.query(&format!("SELECT DISTINCT install FROM events WHERE app = {id} AND platform = 'web' FORMAT TSV")).await.unwrap().lines().map(|l| l.parse().unwrap()).collect();
-    let on = installs.iter().filter(|i| control.value_for(&dwell_server::controls::Who { platform: dwell_contract::Platform::Web, version: "2", country: "", install: **i }) == json!(true)).count();
+    let on = installs.iter().filter(|i| control.value_for("beta", &dwell_server::controls::Who { platform: dwell_contract::Platform::Web, version: "2", country: "", install: **i }) == json!(true)).count();
     let sum = |v: bool| preview.as_array().unwrap().iter().filter(|p| p["value"] == json!(v)).map(|p| p["people"].as_u64().unwrap()).sum::<u64>() as usize;
     assert_eq!((sum(true), sum(false)), (on, installs.len() - on));
     let one_country = json!({ "name": "Beta", "value": false, "rules": [{ "countries": ["DE"], "percent": 100, "value": true }] });
