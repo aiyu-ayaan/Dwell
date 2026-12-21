@@ -18,6 +18,7 @@ Phase 1 started on 2026-12-21. Research was done the same day.
 | [10-live-data.md](10-live-data.md) | What is live, over which connection, and what happens when it breaks |
 | [11-location.md](11-location.md) | Country, region and city: how, how exact, and privacy |
 | [12-team-access.md](12-team-access.md) | Team sign-in, login services, roles, protection, admin API |
+| [13-design-system.md](13-design-system.md) | Colours, type, spacing, parts and the design audit of the admin app |
 | [../TODO.md](../TODO.md) | Open decisions, phases and tasks |
 
 ## The plan in short

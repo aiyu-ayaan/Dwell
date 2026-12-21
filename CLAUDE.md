@@ -2,7 +2,7 @@
 
 Dwell is an open-source admin app that a product company hosts itself. Its team sees how people use the company's web, desktop and Android apps, changes those apps remotely, collects feedback, sends notifications, and imports data from Google Analytics, Search Console and other services with APIs.
 
-**Status:** phase 1, started on 2026-12-21. Product code lives in `server/`, `sdk/`, `contract/` and `deploy/`; events are taken in and stored, reports and the admin app are not built; there is no `experiments/` folder. Phase 0 still has open tasks in `development/TODO.md`.
+**Status:** phase 1, started on 2026-12-21. Product code lives in `server/`, `sdk/`, `contract/` and `deploy/`; events are taken in and stored, and the admin app has reports, custom fields, controls, feedback, people and settings; there is no `experiments/` folder. Phase 0 still has open tasks in `development/TODO.md`.
 
 ## Track work in TODO.md
 
@@ -33,6 +33,7 @@ Dwell is an open-source admin app that a product company hosts itself. Its team 
 | `development/docs/10-live-data.md` | WebSocket, what is live, broken connections |
 | `development/docs/11-location.md` | Country, region, city, accuracy, privacy |
 | `development/docs/12-team-access.md` | Team sign-in, login services, roles, admin API |
+| `development/docs/13-design-system.md` | Tokens, parts to use again, moving between pages |
 
 When a decision changes, update the document and the "Decided" table in the same change.
 
