@@ -98,6 +98,13 @@ function test() {
   run('pnpm', ['test'], `${root}/admin`);
   run('pnpm', ['run', 'check'], `${root}/admin`);
   run('pnpm', ['build'], `${root}/admin`);
+  // The libraries. Each package has its own store, or pnpm would mix up their links.
+  const web = `${root}/sdk/web`;
+  if (env.PNPM_CONFIG_VIRTUAL_STORE_DIR) env.PNPM_CONFIG_VIRTUAL_STORE_DIR = `${homedir()}/.cache/dwell-sdk-web`;
+  if (!existsSync(`${web}/node_modules`)) run('pnpm', ['install', '--frozen-lockfile'], web);
+  run('pnpm', ['test'], web);
+  if (process.env.ANDROID_HOME) run('./gradlew', ['test', 'lint'], `${root}/sdk/android`);
+  else console.log('\nThe Android library was not tested: ANDROID_HOME is not set.');
 }
 
 const jobs: Record<string, () => unknown> = { dev, start, demo, test, bench, stop: () => { run('docker', [...LOCAL, 'down', '--remove-orphans']); run('docker', [...DB, 'down']); } };
