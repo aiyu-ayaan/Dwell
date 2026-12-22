@@ -102,7 +102,7 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [x] Receipts that name the batch; waiting times for full queues
 - [x] Rust SDK with offline queue and dropped-event count (#22). Not tried: Windows, macOS, a real Tauri app, a power cut
 - [x] TypeScript SDK for web, Tauri and Electron, with the same queue rules (#23). Not tried: Firefox, Safari, a phone, a real Tauri app
-- [ ] An example app for each library with the real code: consent, events, sign-in, controls, feedback ([15](docs/15-library-design.md#examples))
+- [x] An example app for each library with the real code: consent, events, sign-in, controls, feedback ([15](docs/15-library-design.md#examples))
 - [x] Clock correction and events up to 90 days late, also when the clock changes while events wait
 - [ ] Outage tests from [07](docs/07-client-libraries.md#tests) (run in every library, with shortened times; open: a real day, 100,000 devices at the same moment, an Android backup on a second device)
 - [ ] Publish the libraries on crates.io, npm and Maven Central. Names and versions are the owner's decision
@@ -131,7 +131,7 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 ## Phase 2: Remote config
 
 - [x] Typed values, rules and percentage rollout, with values and versions per platform
-- [ ] Saved and built-in values in both SDKs
+- [x] Saved and built-in values in both SDKs, and in the Rust library
 - [x] History, undo and audit log
 - [x] Config screen, with ready-made starts and the code for the developer
 - [x] Lines for a language, a system version and a detail of the app (the app has to send them)
@@ -153,8 +153,8 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 
 ## Phase 4: Android
 
-- [ ] Kotlin SDK: events, sessions, config, queue sent by WorkManager
-- [ ] Data safety answers for app developers
+- [x] Kotlin SDK: events, sessions, config, queue sent by WorkManager (#24). Tried on an emulator, not on a real phone
+- [x] Data safety answers for app developers ([sdk/android](../sdk/android/README.md))
 - [ ] Google Play reviews, vitals and reports
 - [ ] Store screen
 
