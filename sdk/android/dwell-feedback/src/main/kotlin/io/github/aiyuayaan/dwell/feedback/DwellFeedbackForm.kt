@@ -74,7 +74,7 @@ private val ROOM_FOR_BUTTONS = 280.dp
 /** The field takes more than can be sent, so that a long text can be made shorter there. Without an end, Android would end the app when it saves the screen. */
 private const val MOST_TYPED = 10_000
 
-private fun short(text: String) = if (text.length <= MOST_TYPED) text else text.take(MOST_TYPED).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }
+internal fun short(text: String) = if (text.length <= MOST_TYPED) text else text.take(MOST_TYPED).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }
 
 /**
  * The form without a dialog around it and without a memory, for a sheet or a screen of your own. Keep the draft with [rememberFeedbackDraft].

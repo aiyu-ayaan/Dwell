@@ -173,6 +173,8 @@ With no Compose at all: `Dwell.feedback(FeedbackKind.PROBLEM, message = "The exp
 
 Never lead from a rating to a Google Play review.
 
+After damage to the storage of the phone, the number of lost events is a minimum: what cannot be read cannot be counted.
+
 ## Status
 
 `Dwell.status()` is for a debug screen: events that wait, events that were lost and why, when Dwell last took something, the last problem in words, and whether the storage failed.

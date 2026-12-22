@@ -105,7 +105,8 @@ private class Kept(private val saved: SavedStateHandle) : ViewModel(), MutableSt
 }
 
 /** Plain values and no class of ours, because an update of the app may have other names. */
-private fun listOf(draft: FeedbackDraft): ArrayList<Any?> = arrayListOf(draft.kind?.name, draft.score, draft.message, draft.sent)
+// An app can set the draft itself. Android ends an app whose saved state is large.
+internal fun listOf(draft: FeedbackDraft): ArrayList<Any?> = arrayListOf(draft.kind?.name, draft.score, short(draft.message), draft.sent)
 
 private fun draftOf(list: List<Any?>) =
     FeedbackDraft(FeedbackKind.entries.find { it.name == list[0] }, list[1] as Int?, list[2] as String, sent = list[3] as Boolean)

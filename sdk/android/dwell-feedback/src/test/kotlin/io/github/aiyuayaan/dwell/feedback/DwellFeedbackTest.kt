@@ -282,4 +282,8 @@ class DwellFeedbackTest {
         field().performScrollTo().assertIsDisplayed()
         text("Something else").performScrollTo().assertIsDisplayed()
     }
+
+    @Test fun a_long_text_set_by_the_app_is_saved_short() {
+        assertEquals(10_000, (listOf(FeedbackDraft(message = "x".repeat(600_000)))[2] as String).length)
+    }
 }
