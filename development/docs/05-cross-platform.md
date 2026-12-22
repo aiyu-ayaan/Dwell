@@ -33,6 +33,8 @@ Every event keeps the IDs it had when it happened. Events are never rewritten.
 3. Reports look up the link when they run. Earlier events of that visitor then belong to the user without changing stored data.
 4. At sign-out the app calls `reset`, which makes a new visitor ID. Without this, two people on one computer become one. PostHog and Mixpanel both advise it ([PostHog](https://posthog.com/docs/product-analytics/identify), [Mixpanel](https://docs.mixpanel.com/docs/tracking-methods/id-management/identifying-users-simplified)).
 
+**Planned (#25):** the library follows the app's own login, so the app calls neither `identify` nor `reset`. The server then also accepts tokens of a login service, checked with its public keys. The rule above stays: only a sign-in links people.
+
 | Situation | Result |
 | --- | --- |
 | Same user signs in on a second platform | Same person, one more install |

@@ -97,6 +97,7 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [ ] Fill `consent`; refuse late events of deleted people
 - [ ] Load test of the new server through nginx, as in phase 0
 - [ ] Install, visitor, user and session IDs; `reset` at sign-out; signed `identify`
+- [ ] The libraries notice sign-in and sign-out by themselves, and the server accepts tokens of the app's own login service, so that an app needs no `identify` or `reset` in its code (#25)
 - [ ] Privacy modes and consent state
 - [x] Receipts that name the batch; waiting times for full queues
 - [ ] Rust SDK with offline queue and dropped-event count (queue done; sending and saving the dropped count are open)
