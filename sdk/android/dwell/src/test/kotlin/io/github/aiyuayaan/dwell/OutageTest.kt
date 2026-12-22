@@ -593,6 +593,36 @@ class OutageTest {
         assertFalse(disk.exists())
     }
 
+    @Test fun a_burst_keeps_its_order_and_the_place_of_what_comes_between() {
+        val client = agreed()
+        client.toFront()
+        client.flush()
+        phone.hold = true
+        repeat(700) { client.track("a") }
+        client.track("")
+        client.reset()
+        repeat(700) { client.track("b") }
+        phone.hold = false
+        assertEquals(1L, client.status.dropped.invalid + server.batches().flatMap { it.events }.filter { it.getString("name") == "events_dropped" }.sumOf { it.getJSONObject("props").getLong("invalid") })
+        client.flush()
+        val events = server.batches().flatMap { it.events }.filter { it.getString("name") in "ab" }
+        assertEquals("a".repeat(700) + "b".repeat(700), events.joinToString("") { it.getString("name") })
+        assertEquals("another visitor after the sign-out", listOf(1, 1), events.groupBy { it.getString("name") }.values.map { all -> all.distinctBy { it.getString("visitor") }.size })
+        assertNotEquals(events.first().getString("visitor"), events.last().getString("visitor"))
+        for (visit in events.groupBy { it.getString("session") }.values) visit.map { it.getLong("ts") }.let { assertEquals("each its own time", it.sorted().distinct(), it) }
+        assertEquals(0, client.status.waiting)
+    }
+
+    @Test fun a_burst_goes_on_in_memory_when_the_storage_fails() {
+        val client = agreed()
+        SQLiteDatabase.openDatabase(File(folder.root, "queue.db").path, null, 0).use { it.execSQL("CREATE TRIGGER full BEFORE INSERT ON events WHEN NEW.name = 'x3' BEGIN SELECT RAISE(FAIL, 'the disk is full'); END") }
+        phone.hold = true
+        repeat(6) { client.track("x$it") }
+        phone.hold = false
+        client.flush()
+        assertEquals(listOf("app_opened") + (0..5).map { "x$it" }, server.batches().flatMap { it.names })
+    }
+
     @Test fun batches_hold_at_most_500_events_and_900_kilobytes() {
         server.answer = { null }
         val client = agreed()

@@ -4,6 +4,7 @@ import androidx.work.ExistingWorkPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
 
 private const val SESSION_ENDS = 30 * 60_000L
 private const val SAME_LOOK = 10_000L
@@ -21,6 +22,10 @@ internal class Client(private val env: Env, private val controls: DwellControls)
     private lateinit var store: Store
     private lateinit var pause: Pause
     private var asker: Asker? = null
+
+    private class Job(val event: Boolean, val work: () -> Unit)
+    /** What the app called, in that order. */
+    private val jobs = ConcurrentLinkedQueue<Job>()
 
     private var front = false
     /** The app was seen leaving the front, so what comes now happens in the background. */
@@ -106,7 +111,8 @@ internal class Client(private val env: Env, private val controls: DwellControls)
     fun track(name: String, props: Map<String, Any?>) {
         val at = env.now()
         val json = checked(name, props)
-        act { if (json != null) record(name, json, at) else if (consent) store.change { store.count(Store.INVALID, 1) } }
+        jobs += Job(true) { if (json != null) record(name, json, at) else if (consent) store.change { store.count(Store.INVALID, 1) } }
+        env.loop.execute(::next)
     }
 
     fun identify(token: String) = act {
@@ -203,8 +209,24 @@ internal class Client(private val env: Env, private val controls: DwellControls)
 
     // From here on only on the loop.
 
-    private fun act(work: () -> Unit) = env.loop.execute {
-        guarded(work)
+    private fun act(work: () -> Unit) {
+        jobs += Job(false, work)
+        env.loop.execute(::next)
+    }
+
+    /**
+     * Does the next job. Events that wait one behind the other are saved together, because each saving on its own waits for the disk.
+     * Recording an event again in memory, after the storage failed, changes nothing outside the store that a second time would harm.
+     */
+    private fun next() {
+        val first = jobs.poll() ?: return
+        guarded {
+            if (first.event) {
+                val events = arrayListOf(first)
+                while (events.size < MOST_EVENTS && jobs.peek()?.event == true) events += jobs.remove()
+                store.change { events.forEach { it.work() } }
+            } else first.work()
+        }
         guarded(::turn)
     }
 
