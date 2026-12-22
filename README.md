@@ -86,6 +86,22 @@ Live captures of the Dwell admin app (`1280×800`, seeded with `pnpm demo`):
 
 Measured on one laptop with made-up events. All numbers and the method are in [docs/benchmark.md](docs/benchmark.md), and `pnpm bench` repeats them on your computer.
 
+## Client libraries
+
+| Platform | Library | Guide | Example |
+| --- | --- | --- | --- |
+| Rust desktop programs, Tauri | crate `dwell` | [sdk/rust](sdk/rust/README.md) | [`examples/desktop.rs`](sdk/rust/examples/desktop.rs) |
+| Websites, Electron, pages in Tauri | package `dwell-sdk` | [sdk/web](sdk/web/README.md) | [`example/`](sdk/web/example) |
+| Android (Kotlin) | `dwell`, `dwell-feedback` (Compose) | [sdk/android](sdk/android/README.md) | [`example/`](sdk/android/example) |
+
+- **Nothing is recorded before the person agrees.** Your app asks and calls the library with the answer.
+- **Offline is normal.** Events wait on the device and are deleted only after a receipt. A full queue counts what it drops.
+- **Remote controls and feedback** need no consent for usage data. The web and Android libraries have a feedback dialog that you can change.
+- **One person on several devices** counts once when your app calls `identify` with a token that your backend signs, and `reset` at sign-out. An app without sign-in skips both, and each install counts as one person.
+- **Planned:** the libraries notice sign-in and sign-out by themselves, and Dwell accepts the tokens of your login service, so your app needs no such code ([#25](https://github.com/aiyu-ayaan/Dwell/issues/25)). This is not built yet.
+
+The libraries are not published to crates.io, npm or Maven Central, so for now they are used from this repository. Tried so far in tests, headless and real Chrome, Electron on Linux and an Android emulator. Not yet tried: Windows, macOS, Firefox, Safari, a real phone and a real Tauri app.
+
 ## Quick start
 
 ### Run the full stack locally (`pnpm start`)
@@ -110,7 +126,7 @@ The databases run in Docker from ready images. The services run with cargo and t
 pnpm dev       # Ctrl+C ends it, the databases run until "pnpm stop"
 pnpm demo      # optional, while "pnpm dev" runs: adds Fieldnote, Scan and Boards with made-up people
 pnpm bench     # optional: how long reports take with 10 million made-up events, see docs/benchmark.md
-pnpm test      # runs cargo clippy, cargo test --workspace, admin tests, astro check, and admin build
+pnpm test      # clippy, all Rust tests, the admin app (tests, check, build), the web library, and Android when ANDROID_HOME is set
 ```
 
 ### Production deployment (`docker-compose.yml`)
