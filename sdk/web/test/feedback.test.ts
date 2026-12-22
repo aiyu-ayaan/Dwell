@@ -40,7 +40,7 @@ test('the usual way, only with the keyboard', { skip }, async () => {
   await tab.key('Enter');
   assert.deepEqual(await tab.read('sent'), [['idea', null, 'More colours  k']]);
   assert.deepEqual(await tab.read(`[at.getElementById('title').textContent, at.getElementById('sent').textContent, ${FOCUS}]`), ['Thank you', 'Your feedback is on its way.', 'title']);
-  await tab.key('Escape');
+  await tab.key('Escape'); await tab.until('!at');
   assert.deepEqual(await tab.read(`[!!at, document.activeElement.id, told]`), [false, 'opener', [{ kind: 'idea', score: null, message: 'More colours  k' }, 'closed']]);
   assert.deepEqual(await tab.read('keys'), [], 'no key reaches the shortcuts of the page');
   assert.deepEqual(tab.errors, []);
@@ -90,7 +90,7 @@ test('every option', { skip }, async () => {
 test('the draft, the counter, and a page without a connection', { skip }, async () => {
   const tab = await page();
   await tab.read(`start({ kind: 'idea', score: 'optional' })`);
-  await tab.read(click('[name=score][value="2"]')); await tab.read(`at.querySelector('textarea').focus()`); await tab.type('half a thought'); await tab.key('Escape');
+  await tab.read(click('[name=score][value="2"]')); await tab.read(`at.querySelector('textarea').focus()`); await tab.type('half a thought'); await tab.key('Escape'); await tab.until('!at');
   assert.deepEqual(await tab.read(`[!!at, told]`), [false, ['closed']]);
   await tab.read(`start({ score: 'optional' })`);
   assert.deepEqual(await tab.read(`[at.querySelector('textarea').value, [...at.querySelectorAll(':checked')].map(e => e.value), ${shown('.clear')}]`), ['half a thought', ['idea', '2'], true]);
@@ -111,7 +111,7 @@ test('a second call, a press outside, and a page that takes the dialog away', { 
   await tab.read('start()'); await tab.read('start()');
   assert.equal(await tab.read(`document.querySelectorAll('dwell-feedback').length`), 1);
   await tab.press(720, 450); assert.equal(await tab.read('!!at'), true);
-  await tab.press(5, 5); assert.deepEqual(await tab.read('[!!at, document.activeElement.id]'), [false, 'opener']);
+  await tab.press(5, 5); await tab.until('!at'); assert.deepEqual(await tab.read('[!!at, document.activeElement.id]'), [false, 'opener']);
 
   await tab.read('start()'); await tab.key('Tab'); await tab.type('kept');
   await tab.read(`document.querySelector('dwell-feedback').remove()`);
@@ -125,7 +125,7 @@ test('a second call, a press outside, and a page that takes the dialog away', { 
   assert.equal(await tab.read(`at.querySelector('dialog').matches(':modal')`), false);
   await tab.read('start()'); await new Promise(done => setTimeout(done, 100));
   assert.deepEqual(await tab.read(`[at.querySelector('dialog').matches(':modal'), document.querySelectorAll('dwell-feedback').length, at.querySelector('textarea').value, ${FOCUS}, told]`), [true, 1, 'kept', 'problem', []]);
-  await tab.key('Escape'); assert.deepEqual(await tab.read('[!!at, document.activeElement.id, told]'), [false, 'opener', ['closed']]);
+  await tab.key('Escape'); await tab.until('!at'); assert.deepEqual(await tab.read('[!!at, document.activeElement.id, told]'), [false, 'opener', ['closed']]);
   await tab.close();
 });
 
