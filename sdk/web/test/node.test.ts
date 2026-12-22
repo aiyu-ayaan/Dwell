@@ -93,6 +93,23 @@ test('a refusal in a second process wins, also after a restart', async () => {
   await next.close();
 });
 
+test('a no and then a yes in a second process: what waited before the no is gone, what comes after the yes stays', async () => {
+  const f = folder(), open = () => createDwell({ folder: f, url: 'http://127.0.0.1:1', appKey: 'app_x', version: '1' }), first = open(), second = open();
+  first.setConsent(true); first.track('before');
+  second.setConsent(false); second.setConsent(true);
+  assert.equal((await first.status()).waiting, 0);
+  first.track('after');
+  assert.deepEqual([(await first.status()).consent, (await first.status()).waiting], [true, 2]);
+  second.setConsent(false); first.setConsent(true); // the owner has not looked in between
+  assert.equal((await first.status()).waiting, 0);
+  first.track('again'); second.setConsent(false); second.setConsent(true);
+  await second.close();
+  cpSync(f, `${f}-killed`, { recursive: true }); rmSync(join(`${f}-killed`, 'dwell.lock')); await first.close();
+  const next = createDwell({ folder: `${f}-killed`, url: 'http://127.0.0.1:1', appKey: 'app_x', version: '1' });
+  assert.deepEqual([(await next.status()).consent, (await next.status()).waiting], [true, 0]);
+  await next.close(); rmSync(`${f}-killed`, { recursive: true });
+});
+
 test('http to the own computer uses no proxy', async () => {
   let proxied = 0, direct = 0;
   const count = (run: () => void) => new Promise<Server>(done => { const s = createServer((_, response) => { run(); response.writeHead(204).end(); }).on('connect', (_, socket) => { run(); socket.end(); }).listen(0, '127.0.0.1', () => done(s)); });

@@ -31,13 +31,15 @@ export class FileStore extends MemoryStore {
   private lock: string;
   /** Is there while consent is refused. A second process cannot write to the log, but it can make this. */
   private refused: string;
+  /** Is there when a second process took the refusal back. The owner still has to delete what waited before it. */
+  private before: string;
   private written = 0;
   private compactAt = 0;
   private beat?: NodeJS.Timeout;
 
   constructor(folder: string, max = MAX) {
     super(max);
-    this.file = join(String(folder), 'dwell.log'); this.lock = join(String(folder), 'dwell.lock'); this.refused = join(String(folder), 'dwell.refused');
+    this.file = join(String(folder), 'dwell.log'); this.lock = join(String(folder), 'dwell.lock'); this.refused = join(String(folder), 'dwell.refused'); this.before = join(String(folder), 'dwell.refused.before');
     try {
       mkdirSync(folder, { recursive: true, mode: 0o700 });
       this.saved = this.own();
@@ -98,14 +100,22 @@ export class FileStore extends MemoryStore {
 
   override get(key: string) {
     const value = super.get(key);
-    if (key !== 'consent' || value === '0' || !existsSync(this.refused)) return value;
-    this.change({ do: 'set', key: 'consent', value: '0' }); this.change({ do: 'set', key: 'session', value: null });
+    if (key !== 'consent' || value === '0') return value;
+    const no = existsSync(this.refused), before = this.saved && existsSync(this.before);
+    if (!no && !before) return value;
+    if (no) this.change({ do: 'set', key: 'consent', value: '0' });
+    this.change({ do: 'set', key: 'session', value: null });
     void this.forget();
-    return '0';
+    if (before) try { rmSync(this.before, { force: true }); } catch { /* then it is deleted once more */ }
+    return no ? '0' : value;
   }
   /** A refusal is on the disk when this returns. */
   override set(key: string, value: string | null) {
-    if (key === 'consent') try { if (value === '0') writeNow(this.refused, ''); else rmSync(this.refused, { force: true }); } catch { /* then it counts for this process */ }
+    if (key === 'consent') try {
+      if (value === '0') writeNow(this.refused, '');
+      else if (this.saved) { this.get(key); rmSync(this.refused, { force: true }); rmSync(this.before, { force: true }); }
+      else if (existsSync(this.refused)) renameSync(this.refused, this.before);
+    } catch { /* then it counts for this process */ }
     super.set(key, value);
   }
 
