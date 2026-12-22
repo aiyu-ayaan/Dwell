@@ -99,31 +99,97 @@ fn withdrawn_consent_takes_links_with_it_and_odd_tokens_do_nothing() {
     linked(&mut app, "7");
 }
 
-#[test]
-fn a_no_in_a_second_process_counts_for_the_owner_too() {
-    let mut owner = App::new("refused");
+/// Two running processes: the first one owns the folder.
+fn two(name: &str) -> (App, App) {
+    let mut owner = App::new(name);
     owner.consent(true);
     owner.track("a");
     owner.core.flush();
     let mut second = App::start(owner.core.config.clone(), START);
     assert!(second.status().consent && !second.status().saved);
+    second.track("b");
+    second.core.flush();
+    (owner, second)
+}
+
+#[test]
+fn a_no_reaches_every_running_process() {
+    for by_owner in [true, false] {
+        let (mut owner, mut second) = two(&format!("a no by {by_owner}"));
+        if by_owner { owner.consent(false) } else { second.consent(false) }
+        for app in [&mut owner, &mut second] {
+            assert_eq!((app.asks(), app.status().consent, app.status().waiting), (None, false, 0));
+            app.track("c");
+            assert_eq!(app.status().waiting, 0);
+        }
+        // Another process that starts now knows it before its first turn, and so does the owner at its next start.
+        assert!(!App::start(owner.core.config.clone(), START).status().consent);
+        drop(second);
+        assert!(!owner.again(START + 1000).status().consent);
+    }
+}
+
+#[test]
+fn a_yes_counts_where_it_was_said_and_at_the_next_start() {
+    let (mut owner, mut second) = two("a yes");
     second.consent(false);
-    assert_eq!((owner.asks(), owner.status().consent, owner.status().waiting), (None, false, 0));
-    // A later yes in the owner wins, also when it had no turn since the no.
+    // The owner had no turn since the no. What waited before it is deleted all the same.
     owner.consent(true);
+    assert_eq!((owner.status().consent, owner.names().len()), (true, 0));
+    owner.track("d");
+    assert!(owner.asks().is_some());
+    assert_eq!(owner.names(), ["app_opened", "d"]);
+    assert_eq!((second.asks(), second.status().consent), (None, false), "the one that said no goes on with it");
+    drop(second);
+    assert!(App::start(owner.core.config.clone(), START).status().consent);
+    let mut owner = owner.again(START + 1000);
+    assert!(owner.asks().is_some() && owner.status().consent);
+
+    // An owner that saw the no is not turned on again because a file went away.
+    let (mut owner, mut second) = two("a yes elsewhere");
+    second.consent(false);
+    assert_eq!(owner.asks(), None);
     second.consent(true);
-    second.consent(false);
-    owner.consent(true);
-    owner.track("b");
-    assert_eq!((owner.asks(), owner.names()), (None, vec!["app_opened".to_string(), "b".into()]));
-    // The second one still thinks it is a no, and says it again.
-    second.consent(false);
-    // The owner ends without another turn.
-    let config = owner.core.config.clone();
-    drop(owner);
-    let mut owner = App::start(config, START + 1000);
-    owner.core.settle();
-    assert_eq!((owner.status().consent, owner.names().len()), (false, 0));
-    owner.consent(true);
-    assert!(owner.again(START + 2000).core.state.analytics, "it was heeded once");
+    assert_eq!((owner.asks(), owner.status().consent, second.status().consent), (None, false, true));
+}
+
+#[test]
+fn a_no_needs_neither_the_thread_nor_the_state_file() {
+    let mut app = App::new("no at once");
+    app.consent(true);
+    app.track("a");
+    // The thread hangs in a slow disk, and then the process is killed.
+    app.dwell.set_consent(false);
+    let mut app = app.again(START + 1000);
+    assert!(!app.status().consent);
+    assert_eq!((app.asks(), app.status().waiting), (None, 0));
+
+    app.consent(true);
+    std::fs::create_dir(app.folder().join("state.next")).unwrap();
+    app.consent(false);
+    assert!(app.status().problem.unwrap().contains("memory only"));
+    assert!(!app.again(START + 2000).status().consent);
+}
+
+#[test]
+fn an_answer_that_cannot_be_saved_is_a_problem() {
+    let mut app = App::new("no folder");
+    app.consent(true);
+    std::fs::remove_dir_all(app.folder()).unwrap();
+    std::fs::write(app.folder(), "").unwrap();
+    app.consent(false);
+    let s = app.status();
+    assert!(!s.consent && !s.saved && s.problem.unwrap().contains("the answer about consent"));
+    // The storage is back.
+    std::fs::remove_file(app.folder()).unwrap();
+    app.consent(false);
+    assert!(app.folder().join("refused").exists() && !app.status().problem.unwrap_or_default().contains("the answer"));
+
+    // A no that nobody can take away stays a no.
+    let mut app = App::new("stuck");
+    std::fs::create_dir(app.folder().join("refused")).unwrap();
+    app.consent(true);
+    assert_eq!(app.asks(), None);
+    let s = app.status();
+    assert!(!s.consent && s.problem.unwrap().contains("the answer about consent"));
 }

@@ -32,6 +32,8 @@ impl App {
         // Tests that are not about controls start with an answer.
         (core.asking.missing, core.asking.asked) = (false, Some(5));
         let dwell = Dwell::of(&core, world.clone());
+        // This thread does the work, so nothing here waits for it.
+        let _ = dwell.0.thread.set(std::thread::current().id());
         Self { core, world, jobs, dwell }
     }
 
@@ -54,7 +56,7 @@ impl App {
         self.dwell.track(name, props);
         self.work();
     }
-    pub fn consent(&mut self, yes: bool) { self.core.consent(self.at(), yes); self.core.settle() }
+    pub fn consent(&mut self, yes: bool) { self.dwell.set_consent(yes); self.work() }
     pub fn in_use(&mut self, yes: bool) { self.core.use_changed(self.at(), yes); self.core.settle() }
 
     pub fn identify(&mut self, sub: &str) { self.core.identify(token(sub)); self.core.settle() }

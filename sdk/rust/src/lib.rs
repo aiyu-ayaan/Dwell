@@ -88,7 +88,7 @@ const LAST_SAVE: Duration = Duration::from_secs(1);
 #[derive(Clone)]
 pub struct Dwell(Arc<Inner>);
 
-struct Inner { shared: Arc<Shared>, world: Arc<dyn World>, install: Uuid, platform: Platform, version: String, thread: OnceLock<ThreadId> }
+struct Inner { shared: Arc<Shared>, world: Arc<dyn World>, install: Uuid, platform: Platform, version: String, refusal: PathBuf, thread: OnceLock<ThreadId> }
 
 impl Dwell {
     /// Always gives a working object. If the folder cannot be used it works from memory, and [`status`](Self::status) says so.
@@ -109,13 +109,14 @@ impl Dwell {
     }
 
     fn of(core: &Core, world: Arc<dyn World>) -> Self {
-        Self(Arc::new(Inner { shared: core.shared.clone(), world, install: core.state.install, platform: core.config.platform, version: core.config.version.clone(), thread: OnceLock::new() }))
+        Self(Arc::new(Inner { shared: core.shared.clone(), world, install: core.state.install, platform: core.config.platform, version: core.config.version.clone(), refusal: state::refusal(&core.config.folder), thread: OnceLock::new() }))
     }
 
-    /// Remembered: it is on the disk when this returns, which takes a moment and at most a second. Before the first `true` no event is kept or sent. `false` deletes what waits.
+    /// Remembered: it is on the disk when this returns, which takes a moment and at most a second. Before the first `true` no event is kept or sent. `false` deletes what waits, and counts for every process that uses the folder.
     pub fn set_consent(&self, analytics: bool) {
         let (at, (tell, told)) = (self.0.world.at(), channel());
-        self.0.tell(move |core| { core.consent(at, analytics); core.settle(); drop(tell) });
+        let saved = state::save_answer(&self.0.refusal, analytics);
+        self.0.tell(move |core| { core.consent(at, analytics, saved); core.settle(); drop(tell) });
         self.0.wait(told, LAST_SAVE);
     }
 

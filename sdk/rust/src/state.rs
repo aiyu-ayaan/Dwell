@@ -46,44 +46,56 @@ pub struct Dropped {
 }
 
 pub struct Disk {
-    /// A no in a process that does not own the folder. The owner finds it.
+    /// This file is the no, for every process that uses the folder.
     refusal: PathBuf,
     /// None: another process owns the folder, or it cannot be used.
     folder: Option<PathBuf>,
     /// Held as long as this process owns the folder.
     _lock: Option<File>,
     pub problem: Option<String>,
+    /// Why the last answer about consent is not on the disk.
+    pub answer_problem: Option<String>,
+}
+
+pub fn refusal(folder: &Path) -> PathBuf { folder.join("dwell").join("refused") }
+
+/// Saves the answer about consent. Works beside the thread that has the queue, so no slow disk and no other process holds up a no. Gives whether there was a no before.
+pub fn save_answer(refusal: &Path, yes: bool) -> std::io::Result<bool> {
+    let before = refusal.exists();
+    if !yes && !before {
+        std::fs::create_dir_all(refusal.parent().unwrap_or(refusal))?;
+        File::create(refusal)?;
+    }
+    // Another process may have been faster.
+    if yes && before && let Err(e) = std::fs::remove_file(refusal) && refusal.exists() { return Err(e) }
+    Ok(before)
 }
 
 impl Disk {
     pub fn open(folder: &Path) -> (Self, State) {
+        let refusal = refusal(folder);
         // A folder of its own, because the app keeps its files next to it.
         let folder = folder.join("dwell");
         let lock = std::fs::create_dir_all(&folder).and_then(|()| File::create(folder.join("lock"))).map_err(TryLockError::Error).and_then(|f| f.try_lock().map(|()| f));
         // A broken file gives new IDs. The events have a file of their own and stay.
         let mut state: State = std::fs::read(folder.join("state.json")).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default();
-        let refusal = folder.join("refused");
         state.analytics &= !refusal.exists();
         let problem = match lock {
-            Ok(lock) => return (Self { refusal, folder: Some(folder), _lock: Some(lock), problem: None }, state),
+            Ok(lock) => return (Self { refusal, folder: Some(folder), _lock: Some(lock), problem: None, answer_problem: None }, state),
             Err(TryLockError::WouldBlock) => "another process uses the folder, so everything is in memory only".into(),
             Err(TryLockError::Error(e)) => format!("the folder cannot be used, so everything is in memory only: {e}"),
         };
         // What waits there is sent by its owner.
         let state = State { dropped: Dropped::default(), links: Vec::new(), feedback: Vec::new(), ..state };
-        (Self { refusal, folder: None, _lock: None, problem: Some(problem) }, state)
+        (Self { refusal, folder: None, _lock: None, problem: Some(problem), answer_problem: None }, state)
     }
 
     pub fn events(&self) -> Option<PathBuf> { self.folder.as_ref().map(|f| f.join("events")) }
 
-    /// Whether another process left a no for this one, which owns the folder.
-    pub fn was_refused(&self) -> bool { self.folder.is_some() && self.refusal.exists() }
+    pub fn is_refused(&self) -> bool { self.refusal.exists() }
 
-    /// The no is saved now. If it could not be saved it stays for the next start.
-    pub fn heeded(&self) { if self.problem.is_none() { let _ = std::fs::remove_file(&self.refusal); } }
-
-    /// Leaves a no for the owner of the folder.
-    pub fn refuse(&self) { if self.folder.is_none() { let _ = File::create(&self.refusal).and_then(|f| f.sync_all()); } }
+    /// The no is there for every process already. After this it survives a power cut too.
+    pub fn sync_refusal(&self) { let _ = File::options().write(true).open(&self.refusal).and_then(|f| f.sync_all()); }
 
     pub fn save(&mut self, state: &State) {
         let Some(folder) = &self.folder else { return };

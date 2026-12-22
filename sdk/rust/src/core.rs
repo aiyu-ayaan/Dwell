@@ -119,21 +119,15 @@ impl Core {
             self.state.session = Some(w.event.session);
             self.state.last_use = w.event.ts;
         }
-        self.heed_refusal();
     }
 
-    pub fn consent(&mut self, at: At, yes: bool) {
-        self.heed_refusal();
-        if !yes { self.disk.refuse() }
-        self.answer_consent(at, yes);
-    }
-
-    /// A no always wins, also one that somebody gave in another process. Only a later yes here ends it.
-    fn heed_refusal(&mut self) {
-        if !self.disk.was_refused() { return }
-        self.answer_consent(self.world.at(), false);
-        self.save();
-        self.disk.heeded();
+    /// `saved` is what `save_answer` gave, in the thread of the app.
+    pub fn consent(&mut self, at: At, yes: bool, saved: std::io::Result<bool>) {
+        if !yes { self.disk.sync_refusal() }
+        // A yes also ends an older no, perhaps of another process. What waited before that no still goes.
+        if !yes || matches!(saved, Ok(true)) { self.answer_consent(at, false) }
+        if yes && saved.is_ok() { self.answer_consent(at, true) }
+        self.disk.answer_problem = saved.err().map(|e| format!("the answer about consent could not be saved: {e}"));
     }
 
     fn answer_consent(&mut self, at: At, yes: bool) {
@@ -248,8 +242,9 @@ impl Core {
 
     /// What to do now. Also records the sign of life.
     pub fn next(&mut self) -> Next {
-        self.heed_refusal();
         let at = self.world.at();
+        // Somebody may have said it in another process. Only a yes said here ends it.
+        if self.disk.is_refused() { self.answer_consent(at, false) }
         let now = at.forward;
         self.leave_when_due(now);
         let mut wake: Option<i64> = self.leaving.map(|l| l.forward + SWITCH);
@@ -376,8 +371,8 @@ impl Core {
 
     fn show(&self) {
         let long = (!crate::check::version(&self.config.version)).then(|| "every event is refused: the version is longer than 50 characters".into());
-        let problem = self.disk.problem.clone().or(self.queue.problem.clone()).or(self.url.clone().err()).or(long).or(self.problem.clone()).or(self.sign_in_problem.clone());
-        let status = Status { consent: self.state.analytics, waiting: self.queue.len(), messages: self.state.links.len() + self.state.feedback.len(), dropped: self.state.dropped, last_sent: self.state.last_sent, problem, saved: self.queue.problem.is_none() && self.disk.problem.is_none() };
+        let problem = self.disk.answer_problem.clone().or(self.disk.problem.clone()).or(self.queue.problem.clone()).or(self.url.clone().err()).or(long).or(self.problem.clone()).or(self.sign_in_problem.clone());
+        let status = Status { consent: self.state.analytics, waiting: self.queue.len(), messages: self.state.links.len() + self.state.feedback.len(), dropped: self.state.dropped, last_sent: self.state.last_sent, problem, saved: self.queue.problem.is_none() && self.disk.problem.is_none() && self.disk.answer_problem.is_none() };
         *crate::lock(&self.shared.status) = status;
     }
 }
