@@ -14,7 +14,9 @@ class Phone(val folder: File, val server: TinyServer = TinyServer()) {
     var clock = 1_000_000L
     var run = "1"
     var random = 1.0
-    var maxBytes = 10L shl 20
+    var maxBytes = MOST_BYTES_KEPT
+    /** How long something was to wait, in the order of the calls. */
+    val waits = ArrayList<Long>()
     var version = "2.1.0"
     var language = "pt-BR"
     val works = ArrayList<Pair<ExistingWorkPolicy, Long>>()
@@ -40,6 +42,7 @@ class Phone(val folder: File, val server: TinyServer = TinyServer()) {
             try { while (queue.isNotEmpty()) queue.removeFirst().run() } finally { running = false }
         }
         override fun later(ms: Long, work: () -> Unit): () -> Unit {
+            waits += ms
             val timer = Timer(clock + ms, work).also { timers += it }
             return { timers -= timer }
         }

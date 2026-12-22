@@ -98,6 +98,15 @@ class ControlsTest {
         assertEquals("de", asked()[2].json.getString("language"))
     }
 
+    @Test fun limits_of_the_settings() {
+        for ((set, counts) in listOf(300 to 30_000L, 0 to 1_000L, 7 to 7_000L)) {
+            phone.waits.clear()
+            phone.client(ControlSettings(timeoutSeconds = set, details = (1..150).associate { "d$it" to it }))
+            assertTrue("$set", counts in phone.waits)
+            assertEquals(100, asked().last().json.getJSONObject("details").length())
+        }
+    }
+
     @Test fun refresh_says_what_it_found() {
         assertEquals(Refresh.FAILED, refresh())
         phone.client()

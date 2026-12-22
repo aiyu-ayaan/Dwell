@@ -169,7 +169,7 @@ public object Dwell {
 }
 
 /** The app is in use while an activity is started. */
-private class InUse(private val client: Client, from: Activity?) : Application.ActivityLifecycleCallbacks {
+internal class InUse(private val client: Client, from: Activity?) : Application.ActivityLifecycleCallbacks {
     private val started = Collections.newSetFromMap(IdentityHashMap<Activity, Boolean>())
     private var front = false
 

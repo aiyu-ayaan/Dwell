@@ -1,6 +1,8 @@
 package io.github.aiyuayaan.dwell
 
 import android.app.Activity
+import android.net.ConnectivityManager
+import androidx.work.ListenableWorker.Result
 import androidx.work.WorkManager
 import androidx.work.testing.TestWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -13,6 +15,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowNetwork
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -67,6 +70,28 @@ class DwellTest {
         assertEquals(400, ids.size)
         assertEquals("each once", 400, ids.distinct().size)
         assertEquals("one request at a time", 1, server.together.get())
+
+        // The network comes back long before the wait after a failure is over.
+        server.answer = { null }
+        Dwell.track("late")
+        Dwell.flush()
+        until("the failure") { Dwell.status().problem != null }
+        server.answer = ::receipt
+        shadowOf(app.getSystemService(ConnectivityManager::class.java)).networkCallbacks.forEach { it.onAvailable(ShadowNetwork.newInstance(1)) }
+        val back = System.nanoTime()
+        until("sending again") { Dwell.status().waiting == 0 }
+        assertTrue(System.nanoTime() - back < TimeUnit.SECONDS.toNanos(4))
+
+        // Alone, a worker sends what is not due yet, and comes again when Dwell asked to wait.
+        val worker = { TestWorkerBuilder.from(app, SendWorker::class.java, pool).build().doWork() }
+        Dwell.track("not due")
+        assertEquals(Result.success(), worker())
+        assertEquals("not due", server.batches().last().names.last())
+        server.answer = { Reply(503, "", mapOf("retry-after" to "600")) }
+        Dwell.track("later")
+        assertEquals(Result.success(), worker())
+        val works = WorkManager.getInstance(app).getWorkInfosForUniqueWork("dwell-send").get()
+        assertTrue("$works", works.any { !it.state.isFinished && it.initialDelayMillis in 590_000..900_000 })
         assertTrue(app.noBackupFilesDir.resolve("dwell/queue.db").exists())
         pool.shutdown()
     }

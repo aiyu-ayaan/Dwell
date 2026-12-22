@@ -15,6 +15,9 @@ internal interface Loop : Executor {
     fun later(ms: Long, work: () -> Unit): () -> Unit
 }
 
+/** If more wait, the oldest events go. */
+internal const val MOST_BYTES_KEPT = 10L shl 20
+
 /** What the library needs from the phone. Tests give their own. */
 internal class Env(
     val folder: () -> File,
@@ -32,7 +35,7 @@ internal class Env(
     val system: String,
     val language: () -> String,
     val random: () -> Double = Math::random,
-    val maxBytes: Long = 10L shl 20,
+    val maxBytes: Long = MOST_BYTES_KEPT,
 )
 
 /**

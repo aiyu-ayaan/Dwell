@@ -110,6 +110,42 @@ class OutageTest {
         assertEquals(501L, all.count { it.getString("name") != "events_dropped" } + lost)
     }
 
+    @Test fun ten_megabytes_are_kept() {
+        server.answer = { null }
+        val client = agreed()
+        phone.hold = true
+        repeat(1400) { client.track("x", mapOf("p" to "x".repeat(8000))) }
+        phone.hold = false
+        SQLiteDatabase.openDatabase(File(folder.root, "queue.db").path, null, 0).use {
+            assertTrue(android.database.DatabaseUtils.longForQuery(it, "SELECT SUM(size) FROM events", null) in 10_470_000..10_485_760)
+        }
+        assertEquals(1401L, client.status.waiting + client.status.dropped.full)
+    }
+
+    @Test fun a_redirect_is_not_followed() = TinyServer().use { other ->
+        for (status in listOf(301, 302, 307, 308)) {
+            server.answer = { Reply(status, "", mapOf("location" to other.url + it.path)) }
+            val client = agreed()
+            client.track("x")
+            client.networkIsBack()
+            client.flush()
+            assertTrue(client.status.waiting > 0)
+        }
+        assertEquals(0, other.requests.size)
+    }
+
+    @Test fun a_start_from_an_activity_on_the_screen_opens_the_app() {
+        val build = { org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java) }
+        val client = agreed()
+        InUse(client, build().create().get())
+        assertEquals("not on the screen yet", 0, client.status.waiting)
+        val activity = build().setup().get()
+        InUse(client, activity).onActivityResumed(activity)
+        assertEquals("once", 1, client.status.waiting)
+        client.flush()
+        assertEquals(listOf("app_opened"), server.batches().single().names)
+    }
+
     @Test fun a_lost_report_of_lost_events_is_not_counted() {
         val client = agreed()
         client.toFront()
