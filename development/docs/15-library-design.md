@@ -61,8 +61,9 @@ Reports count time between events that are at most 5 minutes apart. Without a si
 - Dropped counts are saved, so they survive a restart. They return to zero when `events_dropped` is recorded. An `events_dropped` that is itself lost is not counted.
 - An event that the server would refuse (`events` in the cases) is not saved, and counts as `invalid`. So does one whose properties are nested more than 20 levels: the server refuses the whole batch with it, for ever.
 - A damaged record is skipped and counted. It never takes the ones behind it along.
-- `set_consent(false)` is on the disk when it returns, and a refusal in a second process wins too.
-- **Rust:** `track` gives the event to the thread that writes and does not wait for the disk. A program that is killed in the same moment can lose its last events.
+- **A no is a file of its own.** `set_consent(false)` creates it before it returns, apart from the work of the queue, and a yes removes it. Every process of the app looks at it, so a no wins everywhere, also when the state cannot be saved.
+- A damaged stretch in a file ends the trust in later notes about what was sent. Events go again, and repeats count once.
+- **Rust and Android:** `track` gives the event to the thread that writes and does not wait for the disk. A program that is killed in the same moment can lose its last events.
 - **Age.** The library does not delete by age. The server refuses events over 90 days and the library counts them. A device clock that is wrong for one hour could otherwise delete everything.
 - The first problem with storage must not lose the running app: the library goes on in memory.
 
@@ -182,6 +183,7 @@ What the app can choose:
 
 - `sendBeacon` cannot send the header `x-app-key`. The web library uses `fetch` with `keepalive`, which has the same limit of 64 KiB for all open requests ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/RequestInit)). The last batch is cut to 60 KB.
 - Android: identities, queue and values are excluded from backup by living in `noBackupFilesDir`, which the system never backs up ([Android](https://developer.android.com/reference/android/content/Context#getNoBackupFilesDir())).
+- Android 17: an app with `targetSdk` 37 cannot reach a Dwell on the local network without the permission `ACCESS_LOCAL_NETWORK`. Requests time out. A Dwell on the internet is not affected.
 
 ## Examples
 
