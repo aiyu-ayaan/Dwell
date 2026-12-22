@@ -46,10 +46,9 @@ internal class Client(private val env: Env, private val controls: DwellControls)
 
     init {
         env.loop.execute {
+            guarded { controls.load(File(env.folder(), "controls.json")) }
             guarded {
-                val folder = env.folder()
-                controls.load(File(folder, "controls.json"))
-                store = Store(File(folder, "queue.db"), env.maxBytes)
+                store = Store(File(env.folder(), "queue.db"), env.maxBytes)
                 store.change {
                     if (!isId(store["install"])) store["install"] = uuid4()
                     if (!isId(visitor)) newVisitor()

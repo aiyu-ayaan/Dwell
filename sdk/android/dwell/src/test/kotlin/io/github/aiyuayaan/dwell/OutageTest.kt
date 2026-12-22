@@ -408,6 +408,64 @@ class OutageTest {
         assertEquals(listOf("app_opened", "x"), server.batches().single().names)
     }
 
+    /** What random bytes on some pages of 4096 leave of 600 events. */
+    private fun afterDamage(pages: IntRange): Client {
+        server.answer = { null }
+        agreed().run { repeat(599) { track("x$it") }; feedback(FeedbackKind.IDEA, null, "one") }
+        java.io.RandomAccessFile(File(folder.root, "queue.db"), "rw").use {
+            it.seek((pages.first - 1) * 4096L)
+            it.write(java.util.Random(1).run { ByteArray(pages.count() * 4096).also(::nextBytes) })
+        }
+        server.answer = ::receipt
+        server.requests.clear()
+        return phone.client().also { it.networkIsBack() }
+    }
+
+    @Test fun damaged_pages_cost_only_what_was_on_them() {
+        val client = afterDamage(10..12)
+        assertNull(client.status.problem)
+        assertFalse(client.status.inMemory)
+        assertTrue("${ids().size}", ids().size in 500..599)
+        assertEquals("the rest is counted", 600L, ids().size + client.status.dropped.invalid)
+        assertEquals("one", server.asked("/v1/feedback").single().json.getString("message"))
+        client.track("after")
+        assertEquals("consent is kept", 1, client.status.waiting)
+        phone.client()
+        assertEquals("the new file is whole", 601L, ids().size + client.status.dropped.invalid)
+    }
+
+    @Test fun without_a_readable_answer_about_consent_it_is_no() {
+        val client = afterDamage(2..12)
+        assertNull(client.status.problem)
+        client.track("after")
+        assertEquals(0, client.status.waiting)
+        assertTrue(server.batches().isEmpty())
+        assertTrue(client.status.dropped.invalid > 0)
+        client.setConsent(true)
+        client.track("x")
+        client.flush()
+        assertEquals(listOf("app_opened", "x"), server.batches().single().names)
+    }
+
+    @Test fun damage_while_the_app_runs() {
+        server.answer = { null }
+        val client = agreed()
+        repeat(600) { client.track("x$it") }
+        java.io.RandomAccessFile(File(folder.root, "queue.db"), "rw").use {
+            it.seek(4 * 4096L)
+            it.write(ByteArray(20 * 4096) { 7 })
+            // The number by which SQLite sees that what it remembers of the file is old.
+            it.seek(24)
+            it.writeInt(1_000_000)
+        }
+        client.track("after")
+        client.feedback(FeedbackKind.IDEA, null, "one")
+        server.answer = ::receipt
+        client.networkIsBack()
+        assertTrue("after" in server.batches().flatMap { it.names })
+        assertEquals("one", server.asked("/v1/feedback").last().json.getString("message"))
+    }
+
     @Test fun the_own_computer_is_not_asked_through_a_proxy() {
         val before = listOf("http.proxyHost", "http.proxyPort", "http.nonProxyHosts").associateWith(System::getProperty)
         System.setProperty("http.proxyHost", "127.0.0.1")

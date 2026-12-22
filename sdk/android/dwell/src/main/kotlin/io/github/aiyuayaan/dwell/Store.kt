@@ -1,8 +1,10 @@
 package io.github.aiyuayaan.dwell
 
 import android.database.Cursor
+import android.database.DatabaseErrorHandler
 import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.database.sqlite.SQLiteException
 import java.io.File
 
@@ -14,7 +16,7 @@ internal class First(val seq: Long, val ask: Ask, val id: String, val person: St
 
 /** Everything that must outlive the process. Used from one thread only. */
 internal class Store(private val file: File, private val maxBytes: Long) {
-    private var db: SQLiteDatabase
+    private lateinit var db: SQLiteDatabase
     private var state = HashMap<String, String>()
     private var changing = false
     var inMemory = false
@@ -24,19 +26,58 @@ internal class Store(private val file: File, private val maxBytes: Long) {
     private var bytes = 0L
 
     init {
-        db = try {
-            file.parentFile?.mkdirs()
-            SQLiteDatabase.openOrCreateDatabase(file, null).also(::tables)
-        } catch (_: SQLiteException) {
-            memory()
+        try {
+            open()
+        } catch (e: RuntimeException) {
+            val disk = if (::db.isInitialized) db else null
+            try {
+                // Only for a damaged file. One that cannot be opened now may be whole at the next start.
+                if (e !is SQLiteDatabaseCorruptException && e.javaClass != SQLiteException::class.java) throw e
+                repair(disk)
+            } catch (_: RuntimeException) {
+                toMemory(disk)
+            }
         }
-        rows("SELECT name, value FROM state") { state[it.getString(0).orEmpty()] = it.getString(1).orEmpty() }
+    }
+
+    private fun open() {
+        file.parentFile?.mkdirs()
+        db = SQLiteDatabase.openOrCreateDatabase(file.path, null, KEEP)
+        if (DatabaseUtils.stringForQuery(db, "PRAGMA quick_check(1)", null) != "ok") throw SQLiteDatabaseCorruptException()
+        tables(db)
+        readState(db)
         // One row that cannot be read must not keep the others waiting.
-        change {
+        whole {
             drop("events", "typeof(id) || typeof(name) || typeof(run) || typeof(body) <> 'texttexttexttext' OR typeof(ts) || typeof(clock) || typeof(size) <> 'integerintegerinteger' OR length(body) > 100000")
             drop("first", "ask NOT IN ('LINK', 'FEEDBACK') OR typeof(id) || typeof(person) || typeof(text) <> 'texttexttext' OR length(text) > 100000")
         }
-        rows("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM events") { events = it.getInt(0); bytes = it.getLong(1) }
+        countAll()
+    }
+
+    /** What can still be read moves to a new file. Without a readable yes, events and links do not. */
+    private fun repair(disk: SQLiteDatabase?) {
+        val fresh = File("${file.path}.new")
+        SQLiteDatabase.deleteDatabase(fresh)
+        db = SQLiteDatabase.openOrCreateDatabase(fresh.path, null, KEEP)
+        tables(db)
+        state.clear()
+        try { disk?.let(::readState) } catch (_: SQLiteException) { }
+        whole {
+            for ((name, value) in state) db.execSQL("INSERT INTO state VALUES (?, ?)", arrayOf(name, value))
+            var lost = 0
+            if (disk != null) for ((table, columns) in TABLES) lost += copy(disk, table, columns)
+            if (this["consent"] != "yes") {
+                lost += DatabaseUtils.queryNumEntries(db, "events").toInt()
+                deleteEventsAndLinks()
+            }
+            count(INVALID, lost.coerceAtLeast(1))
+        }
+        close(disk)
+        close(db)
+        // A journal of the damaged file must not be played into the new one.
+        for (end in listOf("-journal", "-wal", "-shm")) File(file.path + end).delete()
+        if (!fresh.renameTo(file)) throw SQLiteException("The damaged file stays.")
+        open()
     }
 
     operator fun get(name: String): String = state[name].orEmpty()
@@ -63,7 +104,7 @@ internal class Store(private val file: File, private val maxBytes: Long) {
             state = before.first
             events = before.second
             bytes = before.third
-            toMemory()
+            toMemory(db)
             return whole(work)
         } finally {
             changing = false
@@ -128,7 +169,7 @@ internal class Store(private val file: File, private val maxBytes: Long) {
     /** Some may be gone already, when consent was withdrawn while they were on their way. */
     fun delete(sent: List<Event>) {
         db.execSQL("DELETE FROM events WHERE seq IN (${sent.joinToString { "${it.seq}" }})")
-        rows("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM events") { events = it.getInt(0); bytes = it.getLong(1) }
+        countAll()
     }
 
     fun deleteEventsAndLinks() {
@@ -141,14 +182,17 @@ internal class Store(private val file: File, private val maxBytes: Long) {
     fun addFirst(ask: Ask, id: String, person: String, text: String, tries: Int = 0) =
         db.execSQL("INSERT INTO first (ask, id, person, text, tries) VALUES (?, ?, ?, ?, ?)", arrayOf<Any>(ask.name, id, person, text, tries))
 
-    fun first(): First? {
-        while (true) {
-            val row = firsts("ORDER BY seq LIMIT 1").firstOrNull() ?: return null
-            if (isId(row.id) && (row.ask == Ask.LINK || parse(row.text)?.opt("id") == row.id)) return row
+    fun first(): First? = change {
+        var row = oldest()
+        while (row != null && !(isId(row.id) && (row.ask == Ask.LINK || parse(row.text)?.opt("id") == row.id))) {
             delete(row)
             count(INVALID, 1)
+            row = oldest()
         }
+        row
     }
+
+    private fun oldest() = firsts("ORDER BY seq LIMIT 1").firstOrNull()
 
     fun link(visitor: String): First? = firsts("WHERE ask = 'LINK' AND id = '$visitor'").firstOrNull()
 
@@ -181,28 +225,53 @@ internal class Store(private val file: File, private val maxBytes: Long) {
         db.execSQL("CREATE TABLE IF NOT EXISTS first (seq INTEGER PRIMARY KEY AUTOINCREMENT, ask TEXT NOT NULL, id TEXT NOT NULL, person TEXT NOT NULL, text TEXT NOT NULL, tries INTEGER NOT NULL)")
     }
 
-    private fun memory(): SQLiteDatabase {
-        inMemory = true
-        return SQLiteDatabase.create(null).also(::tables)
+    private fun readState(from: SQLiteDatabase) = from.rawQuery("SELECT name, value FROM state WHERE typeof(name) || typeof(value) = 'texttext'", null).use {
+        while (it.moveToNext()) state[it.getString(0)] = it.getString(1)
     }
 
-    /** What can still be read comes along. Sending it twice, now and after a restart, counts once. */
-    private fun toMemory() {
-        val disk = db
-        db = memory()
+    private fun countAll() = rows("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM events") { events = it.getInt(0); bytes = it.getLong(1) }
+
+    /** What can still be read comes along, the rest stays on the disk for the next start. Sending it twice, now and after a restart, counts once. */
+    private fun toMemory(disk: SQLiteDatabase?) {
+        inMemory = true
+        db = SQLiteDatabase.create(null).also(::tables)
         for ((name, value) in state) db.execSQL("INSERT INTO state VALUES (?, ?)", arrayOf(name, value))
-        try {
-            for ((table, columns) in listOf("first" to 6, "events" to 8)) disk.rawQuery("SELECT * FROM $table", null).use {
-                while (it.moveToNext()) db.execSQL("INSERT INTO $table VALUES (${"?, ".repeat(columns - 1)}?)", Array<Any?>(columns) { i -> if (it.getType(i) == Cursor.FIELD_TYPE_INTEGER) it.getLong(i) else it.getString(i) })
-            }
-        } catch (_: SQLiteException) {
-            // Then those rows stay on the disk for the next start.
-        }
-        try { disk.close() } catch (_: SQLiteException) { }
-        rows("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM events") { events = it.getInt(0); bytes = it.getLong(1) }
+        if (disk != null) for ((table, columns) in TABLES) copy(disk, table, columns)
+        if (this["consent"] != "yes") deleteEventsAndLinks()
+        close(disk)
+        countAll()
     }
+
+    /** One row at a time, from both ends, because a damaged page takes everything with it that is read together. Gives how many could not be read. */
+    private fun copy(from: SQLiteDatabase, table: String, columns: Int): Int {
+        var low = 0L
+        var high = Long.MAX_VALUE
+        var broken = false
+        for (order in listOf("ASC", "DESC")) while (true) {
+            val row = try {
+                from.rawQuery("SELECT * FROM $table WHERE seq > $low AND seq < $high ORDER BY seq $order LIMIT 1", null).use {
+                    if (it.moveToNext()) Array<Any?>(columns) { i -> if (it.getType(i) == Cursor.FIELD_TYPE_INTEGER) it.getLong(i) else it.getString(i) } else null
+                }
+            } catch (_: RuntimeException) {
+                broken = true
+                null
+            }
+            val seq = row?.get(0) as? Long ?: break
+            // A damaged page can give any number.
+            if (seq <= low || seq >= high) { broken = true; break }
+            db.execSQL("INSERT OR IGNORE INTO $table VALUES (${"?, ".repeat(columns - 1)}?)", row)
+            if (order == "ASC") low = seq else high = seq
+        }
+        return if (!broken) 0 else if (high == Long.MAX_VALUE) 1 else (high - low - 1).coerceIn(1, 1_000_000).toInt()
+    }
+
+    private fun close(disk: SQLiteDatabase?) = try { disk?.close() } catch (_: SQLiteException) { }
 
     companion object {
+        /** With their number of columns. */
+        private val TABLES = listOf("first" to 6, "events" to 8)
+        /** Android would delete a damaged file, with the answer about consent in it. */
+        private val KEEP = DatabaseErrorHandler { }
         const val DROPPED = "events_dropped"
         const val FULL = "full"
         const val REFUSED = "refused"
