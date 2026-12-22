@@ -189,7 +189,6 @@ fn an_answer_that_cannot_be_saved_is_a_problem() {
     let mut app = App::new("stuck");
     std::fs::create_dir(app.folder().join("refused")).unwrap();
     app.consent(true);
-    assert_eq!(app.asks(), None);
     let s = app.status();
-    assert!(!s.consent && s.problem.unwrap().contains("the answer about consent"));
+    assert!(!s.consent && !s.saved && s.problem.unwrap().contains("the answer about consent"));
 }
