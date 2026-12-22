@@ -94,7 +94,7 @@ private fun Screen(app: ExampleApp) {
         Consent(agreed, answer)
         Events(agreed == true)
         SignIn(app)
-        Controls()
+        Controls(app)
         Feedback()
         Status()
     }
@@ -158,11 +158,11 @@ private fun SignIn(app: ExampleApp) = Part("Sign-in", "Your backend signs a toke
 
 /** Step 6: controls. Their settings are in [ExampleApp]. */
 @Composable
-private fun Controls() = Part("Controls", "Change them in the admin app. New values count from the next start, or when you use them here.") {
+private fun Controls(app: ExampleApp) = Part("Controls", "Change them in the admin app. New values count from the next start, or when you use them here.") {
     val scope = rememberCoroutineScope()
     var changes by remember { mutableIntStateOf(0) }
     var said by rememberSaveable { mutableStateOf("") }
-    var plan by rememberSaveable { mutableStateOf("free") }
+    var plan by remember { mutableStateOf(app.plan) }
     DisposableEffect(Unit) {
         val listening = Dwell.config.onChange { keys -> changes++; said = "Changed: ${keys.sorted().joinToString()}" }
         onDispose { listening.close() }
@@ -177,6 +177,7 @@ private fun Controls() = Part("Controls", "Change them in the admin app. New val
         Choice("Use new values") { if (!Dwell.config.apply()) said = "Nothing new" }
         Choice("Plan: $plan") {
             plan = if (plan == "free") "pro" else "free"
+            app.plan = plan
             Dwell.setDetails(mapOf("plan" to plan))
         }
     }

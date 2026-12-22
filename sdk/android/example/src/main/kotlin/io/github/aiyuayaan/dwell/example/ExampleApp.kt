@@ -23,6 +23,9 @@ class ExampleApp : Application() {
         get() = saved.getString("token", "")!!
         set(value) = saved.edit { putString("token", value) }
 
+    /** What this app knows about itself, for lines of controls. */
+    var plan = "free"
+
     val url get() = saved.getString("url", null) ?: BuildConfig.DWELL_URL
     val key get() = saved.getString("key", null) ?: BuildConfig.DWELL_KEY
 
@@ -42,7 +45,7 @@ class ExampleApp : Application() {
                 ControlSettings(
                     // The file that the admin app exports.
                     defaults = ControlSettings.fromJson(resources.openRawResource(R.raw.controls).reader().readText()),
-                    details = mapOf("plan" to "free"),
+                    details = mapOf("plan" to plan),
                     // To see changes soon. Without `debug` it is at least a minute, and 15 minutes when nothing is said.
                     refreshSeconds = 10,
                     debug = true,
