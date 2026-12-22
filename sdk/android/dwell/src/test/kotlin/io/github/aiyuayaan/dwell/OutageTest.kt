@@ -426,6 +426,17 @@ class OutageTest {
         assertEquals(3, client.status.waiting)
     }
 
+    @Test fun props_that_are_no_values_of_json_are_invalid() {
+        val client = agreed()
+        client.track("good", mapOf("text" to "a", "n" to 1.5, "yes" to true, "none" to null, "list" to listOf(1, "a"), "set" to setOf(1), "group" to mapOf("a" to 1), "numbers" to intArrayOf(1, 2), "letter" to 'a', "json" to JSONObject("{}")))
+        assertEquals(0, client.status.dropped.invalid)
+        val bad = listOf(FeedbackKind.IDEA, 1 to 2, DwellDropped(), java.util.Date(), Any(), StringBuilder("a"), listOf(FeedbackKind.IDEA), mapOf(1 to 2))
+        for (value in bad) client.track("bad", mapOf("p" to value))
+        assertEquals(bad.size.toLong(), client.status.dropped.invalid)
+        client.flush()
+        assertEquals("""{"text":"a","n":1.5,"yes":true,"none":null,"list":[1,"a"],"set":[1],"group":{"a":1},"numbers":[1,2],"letter":"a","json":{}}""", server.batches().single().events.last().getJSONObject("props").toString())
+    }
+
     @Test fun damaged_rows_go_alone_and_are_counted() {
         server.answer = { null }
         agreed().run { repeat(10) { track("x$it") }; feedback(FeedbackKind.IDEA, null, "one"); feedback(FeedbackKind.IDEA, null, "two") }

@@ -63,7 +63,7 @@ Your app asks the question and keeps the answer for its own screens. What was al
 Dwell.track("document_exported", mapOf("format" to "pdf", "pages" to 12))
 ```
 
-- A name has 1 to 100 letters. The properties are at most 8 KB and 20 levels deep, best with text, numbers and booleans. Anything else is not kept and counts as `invalid`.
+- A name has 1 to 100 letters. The properties are at most 8 KB and 20 levels deep, with text, numbers, booleans, `null`, and maps and lists of them. An event with anything else, such as an enum or a `Date`, is not kept and counts as `invalid`: send its name or number instead.
 - Never send names, email addresses or passwords.
 - `track` gives the event its ID and time and returns. A thread of the library saves it a moment later, so a process that is killed in that same moment can lose its last events.
 - The library itself sends `app_opened`, `app_active` (every 4 minutes while an activity is on the screen), `app_closed` and `events_dropped`. They make the number of visits and the typical time right. Turning the phone is not leaving the app.

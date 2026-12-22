@@ -22,7 +22,7 @@ internal fun checked(name: String, props: Map<String, Any?>): String? {
     if (name.isBlank() || letters(name) > 100) return null
     val json = try {
         // org.json writes "\/" for "/", which the server does not count.
-        if (deeper(props, 20)) null else (JSONObject(props).toString() as String?)?.replace("\\/", "/")
+        if (fits(props, 20)) (JSONObject(props).toString() as String?)?.replace("\\/", "/") else null
     } catch (_: RuntimeException) {
         // Something that is not a value of JSON, or a map that another thread is changing.
         null
@@ -30,17 +30,23 @@ internal fun checked(name: String, props: Map<String, Any?>): String? {
     return json?.takeIf { it.toByteArray().size <= 8192 }
 }
 
-/** The server refuses a whole batch for one event that is nested too deep. It never goes deeper than `levels`, so a map that contains itself is no danger. */
-private fun deeper(value: Any?, levels: Int): Boolean {
+/**
+ * Whether it is a value of JSON with at most so many levels. The server refuses a whole batch for one event that is nested deeper.
+ * Anything else, such as an enum or a class of the app, org.json would turn into null or a text without a word.
+ * It never goes deeper than `levels`, so a map that contains itself is no danger.
+ */
+internal fun fits(value: Any?, levels: Int): Boolean {
     val inside: Iterable<Any?> = when (value) {
-        is Map<*, *> -> value.values
-        is Iterable<*> -> value
+        null, JSONObject.NULL, is String, is Char, is Boolean, is Number -> return true
+        is Map<*, *> -> if (value.keys.all { it is String }) value.values else return false
+        is Collection<*> -> value
         is Array<*> -> value.asIterable()
         is JSONObject -> value.keys().asSequence().map(value::opt).asIterable()
         is JSONArray -> (0 until value.length()).map(value::opt)
-        else -> return false
+        // IntArray and the like.
+        else -> return levels > 0 && value.javaClass.isArray
     }
-    return levels == 0 || inside.any { deeper(it, levels - 1) }
+    return levels > 0 && inside.all { fits(it, levels - 1) }
 }
 
 private val id = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
