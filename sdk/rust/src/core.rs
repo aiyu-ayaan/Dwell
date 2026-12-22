@@ -143,7 +143,8 @@ impl Core {
 
     /// What waited before a no goes, also when there was a yes since.
     fn follow(&mut self, at: At, said: Said, turn_on: bool) {
-        let new = said.no != self.state.no;
+        // A yes without an earlier no has no ID, also when somebody deleted the file.
+        let new = !said.no.is_nil() && said.no != self.state.no;
         if new || !said.yes { self.answer_consent(at, false) }
         // Only now, so that a crash in between deletes again.
         if new { self.state.no = said.no; self.save() }

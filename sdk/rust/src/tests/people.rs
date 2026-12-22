@@ -181,6 +181,28 @@ fn an_empty_or_damaged_file_is_a_no_and_a_cleared_folder_is_no_yes() {
 }
 
 #[test]
+fn without_the_file_a_yes_keeps_what_waits() {
+    let mut app = App::new("lost no");
+    for yes in [true, false, true] { app.consent(yes) }
+    app.track("kept");
+    std::fs::remove_file(app.folder().join("refused")).unwrap();
+    let waiting = app.status().waiting;
+    app.dwell.set_consent(true);
+    app.work();
+    assert!(waiting > 0);
+    assert_eq!((app.status().consent, app.status().waiting), (true, waiting));
+}
+
+#[test]
+fn an_empty_file_is_a_no_for_a_process_that_runs() {
+    let mut app = App::new("empty no");
+    app.consent(true);
+    app.track("a");
+    std::fs::write(app.folder().join("refused"), "").unwrap();
+    assert_eq!((app.asks(), app.status().consent, app.status().waiting), (None, false, 0));
+}
+
+#[test]
 fn a_no_needs_neither_the_thread_nor_the_state_file() {
     let mut app = App::new("no at once");
     app.consent(true);
