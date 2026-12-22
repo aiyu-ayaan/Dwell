@@ -230,3 +230,35 @@ fn an_answer_that_cannot_be_saved_is_a_problem() {
         assert!(!s.consent && !s.saved && s.problem.unwrap().contains("the answer about consent"));
     }
 }
+
+#[test]
+fn a_no_stops_a_request_that_has_not_left_yet() {
+    let server = super::server::Server::start(super::server::good);
+    for change_of_mind in [false, true] {
+        let mut app = App::new("last look");
+        app.core.url = Ok(server.url.clone());
+        app.consent(true);
+        app.identify("7");
+        app.track("a");
+        app.core.flush();
+        // First the link, then the batch.
+        for _ in 0..2 {
+            let crate::core::Next::Send(request) = app.core.next() else { panic!("nothing to send") };
+            app.dwell.set_consent(false);
+            if change_of_mind { app.dwell.set_consent(true) }
+            crate::run::send(&mut app.core, request);
+            while app.core.busy.is_some() { std::thread::yield_now(); app.work() }
+            app.consent(true);
+            app.asks();
+            app.core.busy = None;
+            app.track("b");
+            app.core.flush();
+        }
+        assert!(app.feedback(crate::FeedbackKind::Idea, None, "needs no consent"));
+        let crate::core::Next::Send(request) = app.core.next() else { panic!("nothing to send") };
+        app.dwell.set_consent(false);
+        crate::run::send(&mut app.core, request);
+        while app.core.busy.is_some() { std::thread::yield_now(); app.work() }
+    }
+    assert_eq!(server.paths(), ["/v1/feedback", "/v1/feedback"]);
+}

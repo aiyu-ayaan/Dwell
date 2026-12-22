@@ -1,5 +1,6 @@
 //! The one thread that owns the disk and decides what is sent.
-use crate::core::{Core, Job, Next};
+use crate::core::{Busy, Core, Job, Next};
+use crate::state;
 use crate::world::{Answer, Request};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -36,9 +37,15 @@ pub fn run(mut core: Core, work: Receiver<Job>) {
 }
 
 /// The request gets a short thread of its own. A server that hangs must not keep new events from the disk.
-fn send(core: &mut Core, request: Request) {
+pub fn send(core: &mut Core, request: Request) {
     let (world, jobs) = (core.world.clone(), core.shared.jobs.clone());
+    let (refusal, no, asked) = (core.disk.refusal.clone(), core.state.no, matches!(core.busy, Some(Busy::Link(..) | Busy::Batch(_))));
     let started = std::thread::Builder::new().name("dwell-send".into()).spawn(move || {
+        // The last look: a no since then means that this never leaves. The next turn deletes it.
+        if asked && state::answer(&refusal).is_some_and(|said| !said.yes || said.no != no) {
+            let _ = jobs.send(Box::new(|core| core.busy = None));
+            return;
+        }
         let a = catch_unwind(AssertUnwindSafe(|| world.send(&request))).unwrap_or_else(|_| Answer { problem: "the request failed".into(), ..Default::default() });
         let _ = jobs.send(Box::new(move |core| core.answered(a)));
     });
