@@ -62,7 +62,7 @@ Reports count time between events that are at most 5 minutes apart. Without a si
 - Dropped counts are saved, so they survive a restart. They return to zero when `events_dropped` is recorded. An `events_dropped` that is itself lost is not counted.
 - An event that the server would refuse (`events` in the cases) is not saved, and counts as `invalid`. So does one whose properties are nested more than 20 levels: the server refuses the whole batch with it, for ever.
 - A damaged record is skipped and counted. It never takes the ones behind it along.
-- **A no is a file of its own.** `set_consent(false)` creates it before it returns, apart from the work of the queue, and a yes removes it. Every process of the app looks at it, so a no wins everywhere, also when the state cannot be saved.
+- **A no is a file of its own.** `set_consent(false)` creates it before it returns, apart from the work of the queue. Every process of the app looks at it, so a no wins everywhere, also when the state cannot be saved. A later yes leaves a trace of the no, so that what waited before it is deleted. A request already on its way cannot be called back.
 - A damaged stretch in a file ends the trust in later notes about what was sent. Events go again, and repeats count once.
 - **Rust and Android:** `track` gives the event to the thread that writes and does not wait for the disk. A program that is killed in the same moment can lose its last events.
 - **Age.** The library does not delete by age. The server refuses events over 90 days and the library counts them. A device clock that is wrong for one hour could otherwise delete everything.
