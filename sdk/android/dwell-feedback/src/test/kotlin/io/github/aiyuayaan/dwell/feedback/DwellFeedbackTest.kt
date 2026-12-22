@@ -6,8 +6,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -26,9 +28,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import io.github.aiyuayaan.dwell.FeedbackKind
 import org.junit.Assert.assertEquals
@@ -200,6 +205,17 @@ class DwellFeedbackTest {
         text("Send").performClick()
         turning.emulateSavedInstanceStateRestore()
         text("Thank you").assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun tab_leaves_the_field() {
+        show()
+        field().performTextInput("x")
+        field().performKeyInput { pressKey(Key.Tab) }
+        text("Close").assertIsFocused().performKeyInput { pressKey(Key.Tab) }
+        text("Send").assertIsFocused().performKeyInput { repeat(2) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } } }
+        field().assertIsFocused().assertTextContains("x").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+        text("Rating").assertIsFocused()
     }
 
     @Test fun says_when_dwell_does_not_take_it() {

@@ -140,7 +140,7 @@ private fun Events(agreed: Boolean) = Part("What people do", if (agreed) "Each b
 private fun SignIn(app: ExampleApp) = Part("Sign-in", "Your backend signs a token for the person. Paste one here to try it.") {
     var token by rememberSaveable { mutableStateOf(app.token) }
     var signedIn by remember { mutableStateOf(app.token.isNotEmpty()) }
-    OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Token") }, enabled = !signedIn, maxLines = 3, shape = MaterialTheme.shapes.small)
+    OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Token") }, enabled = !signedIn, singleLine = true, shape = MaterialTheme.shapes.small)
     Buttons {
         if (signedIn) Choice("Sign out") {
             app.token = ""

@@ -33,8 +33,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -195,6 +203,7 @@ private fun Kinds(kinds: List<FeedbackKind>, chosen: FeedbackKind, texts: Feedba
 @Composable
 private fun Message(draft: FeedbackDraft, kind: FeedbackKind, missing: Missing?, texts: FeedbackTexts, modifier: Modifier, onChange: (String) -> Unit) {
     val left = draft.lettersLeft
+    val focus = LocalFocusManager.current
     val problem = when {
         left < 0 -> texts.tooLong.format(-left)
         missing == Missing.MESSAGE && draft.message.isBlank() -> texts.needMessage
@@ -206,7 +215,10 @@ private fun Message(draft: FeedbackDraft, kind: FeedbackKind, missing: Missing?,
         OutlinedTextField(
             value = draft.message,
             onValueChange = onChange,
-            modifier = modifier.fillMaxWidth().semantics { contentDescription = texts.ask(kind); if (problem != null) error(problem) },
+            modifier = modifier.fillMaxWidth().onPreviewKeyEvent {
+                // A field of several lines would write a tab, and then a keyboard could never reach "Send".
+                (it.key == Key.Tab && it.type == KeyEventType.KeyDown).also { tab -> if (tab) focus.moveFocus(if (it.isShiftPressed) FocusDirection.Previous else FocusDirection.Next) }
+            }.semantics { contentDescription = texts.ask(kind); if (problem != null) error(problem) },
             supportingText = {
                 Column(Modifier.semantics { if (problem != null) liveRegion = LiveRegionMode.Polite }) {
                     if (problem != null) Text(problem)
