@@ -25,7 +25,10 @@ private fun Show(draft: FeedbackDraft, options: FeedbackOptions = FeedbackOption
     val paper = Color(0xFFF4F4F2)
     val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = paper, onPrimary = ink, secondaryContainer = Color(0xFF34363E), surface = ink)
     else lightColorScheme(primary = ink, secondaryContainer = Color(0xFFE1E4EA), surface = Color.White)
-    MaterialTheme(colors) { Surface { DwellFeedbackForm(draft, {}, {}, {}, Modifier.padding(24.dp), options) } }
+    MaterialTheme(colors) { Surface {
+        val texts = FeedbackTexts.defaults()
+        Form(draft, {}, {}, {}, Modifier.padding(24.dp), options, texts, { FeedbackHeader(texts) }, {}, { value, onChange -> FeedbackScore(value, onChange, texts) })
+    } }
 }
 
 @Looks @Composable private fun Empty() = Show(FeedbackDraft())

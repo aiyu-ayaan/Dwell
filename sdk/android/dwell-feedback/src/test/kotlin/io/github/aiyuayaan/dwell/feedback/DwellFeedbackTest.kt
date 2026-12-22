@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -161,6 +162,44 @@ class DwellFeedbackTest {
         open = true
         text("Send").assertIsDisplayed()
         compose.onAllNodesWithText("Write a few words first.").assertCountEquals(0)
+    }
+
+    @Test fun a_form_that_is_shown_again_after_the_thanks_starts_anew() {
+        val thanks = "Your feedback is on its way. Without a connection it is sent later."
+        var inDialog by mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme {
+                var draft by rememberFeedbackDraft()
+                if (open && inDialog) DwellFeedbackDialog({ open = false }, send = { _, _, _ -> true })
+                else if (open) DwellFeedbackForm(draft, { draft = it }, onSend = { draft = draft.send { _, _, _ -> true } }, onClose = {})
+            }
+        }
+        for (next in listOf(false, true, false)) {
+            field().performTextInput("x")
+            text("Send").performClick()
+            text(thanks).assertIsDisplayed()
+            // The host takes it away without "Close".
+            open = false
+            compose.waitForIdle()
+            inDialog = next
+            open = true
+            compose.onAllNodesWithText(thanks).assertCountEquals(0)
+            text("Problem").assertIsSelected()
+        }
+    }
+
+    @Test fun turning_the_phone_keeps_the_thanks() {
+        val turning = StateRestorationTester(compose)
+        turning.setContent {
+            MaterialTheme {
+                var draft by rememberFeedbackDraft()
+                DwellFeedbackForm(draft, { draft = it }, onSend = { draft = draft.send { _, _, _ -> true } }, onClose = {})
+            }
+        }
+        field().performTextInput("x")
+        text("Send").performClick()
+        turning.emulateSavedInstanceStateRestore()
+        text("Thank you").assertIsDisplayed()
     }
 
     @Test fun says_when_dwell_does_not_take_it() {

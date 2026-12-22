@@ -27,7 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +77,29 @@ public fun DwellFeedbackForm(
     header: @Composable () -> Unit = { FeedbackHeader(texts) },
     footer: @Composable () -> Unit = {},
     score: @Composable (value: Int?, onChange: (Int?) -> Unit) -> Unit = { value, onChange -> FeedbackScore(value, onChange, texts) },
+) {
+    // Whoever takes the form away without "Close" leaves the thanks or a complaint in the draft. Turning the phone may keep them.
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val now = if (shown) draft else if (draft.sent) FeedbackDraft() else draft.copy(tried = false, failed = false)
+    LaunchedEffect(Unit) {
+        if (now != draft) onDraftChange(now)
+        shown = true
+    }
+    Form(now, onDraftChange, onSend, onClose, modifier, options, texts, header, footer, score)
+}
+
+@Composable
+internal fun Form(
+    draft: FeedbackDraft,
+    onDraftChange: (FeedbackDraft) -> Unit,
+    onSend: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier,
+    options: FeedbackOptions,
+    texts: FeedbackTexts,
+    header: @Composable () -> Unit,
+    footer: @Composable () -> Unit,
+    score: @Composable (value: Int?, onChange: (Int?) -> Unit) -> Unit,
 ) {
     Column(modifier) {
         if (draft.sent) {
