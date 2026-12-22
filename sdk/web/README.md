@@ -31,6 +31,8 @@ export const dwell = createDwell({ url: 'https://dwell.example.com', appKey: 'ap
 - Call it once, early. It never throws and never waits for the network. Your app works the same when Dwell cannot be reached.
 - `url` needs `https`. `http` works only for `localhost`, `127.0.0.1` and `10.0.2.2`.
 - The app key is public. It can only send.
+- `version` has at most 50 letters. The rest is cut off.
+- If a browser keeps nothing, for example because the person blocks all site data, everything works from memory until the page is left.
 - On a server that renders pages it does nothing, so it can be in shared code.
 
 ## Consent
@@ -49,9 +51,9 @@ What was already sent stays on the server.
 dwell.track('document_exported', { format: 'pdf', pages: 12 });
 ```
 
-- A name has 1 to 100 letters. The properties are one object of at most 8 KB, best with text, numbers, and true or false. Anything else is not kept and counts as `invalid`.
+- A name has 1 to 100 letters. The properties are one object of at most 8 KB, at most 20 levels deep, best with text, numbers, and true or false. Anything else is not kept and counts as `invalid`.
 - Never send names, email addresses or passwords. Page addresses can hold secrets, so page views are not recorded by themselves.
-- The library itself sends `app_opened`, `app_active` (every 4 minutes while somebody is there), `app_closed` and `events_dropped`. They make the number of visits and the typical time right.
+- The library itself sends `app_opened`, `app_active` (every 4 minutes while somebody is there), `app_closed` and `events_dropped`. They make the number of visits and the typical time right. Coming back within 10 seconds, or from another tab of the same website, is not opening it again.
 
 ## Sign-in and sign-out
 
@@ -103,18 +105,18 @@ import { openFeedback } from 'dwell-sdk/feedback';
 button.addEventListener('click', () => openFeedback(dwell));
 ```
 
-It gives a function that closes the dialog. With your own form, call `dwell.feedback('problem', null, 'The export stops at page 12.')`. It says at once whether that is valid.
+It gives a function that closes the dialog. With your own form, call `dwell.feedback('problem', null, 'The export stops at page 12.')`. It says at once whether that is valid. Spaces around the text are taken off.
 
 | Option | Meaning | Starts as |
 | --- | --- | --- |
 | `kinds` | Which of `problem`, `idea`, `rating`, `other`, and their order. One alone is not shown as a choice | problem, idea, rating |
 | `kind` | Chosen at first | The first of `kinds` |
-| `score` | 1 to 5 for kinds other than a rating: `hidden` or `optional` | `hidden` |
+| `score` | 1 to 5 for kinds other than a rating: `hidden` or `optional`. With `optional`, a button takes the number back | `hidden` |
 | `message` | The text of a rating: `optional` or `hidden` | `optional` |
-| `texts` | Any of the words, for example `{ title: 'Rückmeldung', send: 'Senden' }`. Your editor lists all of them | English |
+| `texts` | Any of the words, for example `{ title: 'Rückmeldung', send: 'Senden' }`. Your editor lists all of them. `lettersLeft` and `lettersOver` need `{count}` | English |
 | `onSent`, `onClose` | Told what happened. `onSent` gets the kind, score and message | |
 
-**Look.** It follows the `color-scheme` of your page. Without one, a page is light, and so is the dialog.
+**Look.** It follows the `color-scheme` of your page. Without one, a page is light, and so is the dialog. The text has the size that the person chose in the browser. Nothing else of your page's style comes in, so set the font with the variable.
 
 ```css
 dwell-feedback {
@@ -128,7 +130,7 @@ dwell-feedback::part(send) { min-width: 10rem; }
 ```
 
 - Variables: `--dwell-ink`, `-soft`, `-panel`, `-line`, `-hover`, `-accent`, `-on-accent`, `-bad`, `-focus`, `-radius`, `-font`. For different colours in light and dark, use `light-dark(…, …)`.
-- Parts: `dialog`, `header`, `title`, `close`, `form`, `kinds`, `score`, `choice`, `label`, `field`, `hint`, `count`, `error`, `send`, `sent`.
+- Parts: `dialog`, `header`, `title`, `close`, `form`, `kinds`, `score`, `choice`, `clear`, `label`, `field`, `hint`, `count`, `error`, `send`, `sent`.
 
 A text that was not sent is still there when the dialog opens again on the same page.
 
@@ -155,7 +157,9 @@ import { connectDwell } from 'dwell-sdk/bridge';
 const dwell = await connectDwell(window.dwellCall);   // the same functions as above, also for openFeedback
 ```
 
-- Without `setInUse` the visit time is wrong, because a library cannot see windows.
+- Without `setInUse` the visit time is wrong, because a library cannot see windows. The report about lost events (`events_dropped`) also waits until the app is in use.
+- One process owns the folder. A second one works from memory, but its `setConsent(false)` counts for all of them. A no is on the disk when the call returns.
+- `http` to the own computer never goes through a proxy. `https` uses `fetch` of Node and what is set for it.
 - Before the app ends, wait for `dwell.close()`. It takes 2 seconds at most. What does not arrive waits for the next start.
 - It needs `zlib.crc32` of Node (22.2 or newer).
 
@@ -182,7 +186,7 @@ Behind the bridge, values that change with `at_once` are noticed within a minute
 | `waiting`, `messages` | Events, and links and feedback, that wait on the device |
 | `dropped` | Lost since the last report: `full`, `refused`, `invalid` |
 | `lastSent` | Milliseconds since 1970, or `null` |
-| `problem` | The newest problem in words, or `null` |
+| `problem` | What is wrong now, in words, or `null`. It goes away when the same thing works again |
 | `saved` | `false` if the storage cannot be used, or another process owns the folder. Then everything works from memory until the end |
 
 ## What is kept where
@@ -196,6 +200,7 @@ Behind the bridge, values that change with `at_once` are noticed within a minute
 - All tabs share everything, and one tab sends at a time. Two different Dwell apps on one website would share one queue, which does not work yet.
 - An event leaves the device only after a receipt from Dwell. Sending twice counts once.
 - A website that nobody opens again sends nothing. Browsers can delete stored data, Safari after 7 days of use without a visit.
+- A damaged line in `dwell.log` is left out and counts as `invalid`. The others stay.
 - Nothing is encrypted on the device.
 
 ## Content-Security-Policy
@@ -206,7 +211,8 @@ Behind the bridge, values that change with `at_once` are noticed within a minute
 
 ```sh
 pnpm example     # website on http://localhost:4400 and a stand-in for Dwell on port 4401
-pnpm test        # needs Node 26; the tests in a real browser are skipped without Chrome
+pnpm test        # needs Node 26, looks at the types too; the tests in a real browser are skipped without Chrome
+PICTURES=/tmp/pictures pnpm test   # also keeps pictures of the dialog, in a folder that exists
 pnpm check
 ```
 
