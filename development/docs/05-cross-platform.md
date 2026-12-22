@@ -1,6 +1,6 @@
 # One product on every platform
 
-Status: on 2026-12-21 the server part is built: `POST /v1/identify` ([contract](../../contract/README.md)), a key for each app, and reports that count a signed-in person once. The libraries do not send it yet, and `reset`, moving a link, and consent are not built. Sources were read on 2026-12-21. Points without a link are design choices to test.
+Status: on 2026-12-21 the server part is built: `POST /v1/identify` ([contract](../../contract/README.md)), a key for each app, and reports that count a signed-in person once. On 2026-12-22 the libraries send it, with `reset` at sign-out. Moving a link and sending consent to the server are not built. Sources were read on 2026-12-21. Points without a link are design choices to test.
 
 ## The problem
 

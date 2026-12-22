@@ -30,7 +30,7 @@ Dwell is an open-source admin app that a product company hosts itself to underst
 
 **Self-hosted, privacy-first, and built for real outages.** Product apps buffer events locally when Dwell is unreachable, `intake` persists accepted batches to a durable Valkey stream before returning a receipt, `writer` streams batches into ClickHouse, and `admin` serves live WebSocket-backed dashboards, remote controls, and feedback triage behind `nginx`.
 
-> **Current status:** `dwell-server` (single Rust binary running `migrate`, `create-app`, `invite-owner`, `create-owner`, `intake`, `writer`, and `admin`), the 19-page Astro + Svelte 5 admin app, the [Rust SDK](sdk/rust) with offline queue, and the full Docker Compose + `nginx` stack are implemented and verified. TypeScript (`sdk/web`) and Kotlin (`sdk/android`) SDKs, external integrations, and push/inbox notifications are tracked in [`development/TODO.md`](development/TODO.md).
+> **Current status:** `dwell-server` (single Rust binary running `migrate`, `create-app`, `invite-owner`, `create-owner`, `intake`, `writer`, and `admin`), the 19-page Astro + Svelte 5 admin app, client libraries for [Rust](sdk/rust), the [web, Electron and Tauri](sdk/web) and [Android](sdk/android), and the full Docker Compose + `nginx` stack are implemented and verified. The libraries are not on crates.io, npm or Maven Central yet. External integrations and push/inbox notifications are tracked in [`development/TODO.md`](development/TODO.md).
 
 ## Highlights
 
@@ -163,8 +163,10 @@ Dwell compiles into a single Rust binary (`dwell-server`) started with a subcomm
   - **CLI subcommands**: `migrate` (PostgreSQL + ClickHouse schema setup), `create-app`, `invite-owner`, and `create-owner`.
 - **Admin UI (`admin/`)**: Astro + Svelte 5 + TypeScript + plain CSS (`global.css`), communicating with `admin` over `/api/*` and live WebSockets.
 - **SDKs (`sdk/`)**:
-  - **`sdk/rust`**: implemented Rust client with local offline queue, batching, and retry.
-  - **`sdk/web`** & **`sdk/android`**: planned TypeScript and Kotlin SDKs (MIT-licensed alongside the shared REST contract).
+  - **`sdk/rust`**: crate `dwell` for desktop programs and the Rust side of Tauri.
+  - **`sdk/web`**: package `dwell-sdk` for websites, the Electron main process, and pages in Electron and Tauri, with a feedback dialog.
+  - **`sdk/android`**: Kotlin library `dwell`, and `dwell-feedback` with a Compose dialog.
+  - All three keep events on the device until a receipt arrives, record nothing before consent, read remote controls, and run the same cases from [`contract/cases.json`](contract/cases.json). Each has an example app.
 - **Deployment (`deploy/`, `docker-compose*.yml`, `scripts/dwell.ts`)**: Three Compose topologies — `docker-compose.local.db.yml` (databases only), `docker-compose.local.yml` (local full build), and `docker-compose.yml` (released images) — plus `deploy/make-cert.sh`, `deploy/demo.ts`, and `deploy/test.sh` (outage/durability test).
 
 ## Privacy & security
@@ -176,7 +178,7 @@ Dwell compiles into a single Rust binary (`dwell-server`) started with a subcomm
 
 ## Related docs
 
-- [`development/docs/README.md`](development/docs/README.md) — Project overview, decisions, and doc index (`01-research.md` through `12-team-access.md`)
+- [`development/docs/README.md`](development/docs/README.md) — Project overview, decisions, and doc index (`01-research.md` through `15-library-design.md`)
 - [`deploy/README.md`](deploy/README.md) — Docker Compose services, environment variables, and production setup
 - [`development/TODO.md`](development/TODO.md) — Phase roadmap and task tracking
 - [`docs/benchmark.md`](docs/benchmark.md) — How fast the reports are, how it was measured, and what was not measured
