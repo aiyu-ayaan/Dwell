@@ -50,7 +50,8 @@ Reports count time between events that are at most 5 minutes apart. Without a si
 
 - Somebody who was in front less than 10 seconds ago in the same session, for example in another tab or on the page before, adds no `app_opened`.
 - If `track` already started the session, the app coming to the front right after it adds no second `app_opened`.
-- `app_closed` is left out when the session has already ended.
+- `app_closed` is left out when the session has already ended. On a website it marks each page or tab that is left, so one visit can have several. They only mark time.
+- The first input after a session has ended, on a page that stayed open, starts a new session with `app_opened`.
 - `events_dropped` waits until the app is in use again, so that it never makes a visit that did not happen.
 
 ## Queue
