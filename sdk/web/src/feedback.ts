@@ -121,16 +121,17 @@ function cross() {
 
 /** What somebody wrote and did not send yet, until the page goes away. */
 const drafts = new WeakMap<object, Feedback>();
-let open: { host: HTMLElement; close(): void; ended(): void } | undefined;
+let open: { host: HTMLElement; present(): void; close(): void; ended(): void } | undefined;
 
 /** Opens the dialog and gives a function that closes it. While one is open, another call changes nothing. */
 export function openFeedback(dwell: Pick<Dwell, 'feedback'>, options: FeedbackOptions = {}): () => void {
   if (typeof document === 'undefined') return () => {};
-  if (open?.host.isConnected) return open.close;
+  if (open?.host.isConnected) { const { present, close } = open; present(); return close; }
   open?.ended(); // the page took it away without closing it
   const text = { ...ENGLISH, ...options.texts }, kinds: Kind[] = options.kinds?.length ? options.kinds : ['problem', 'idea', 'rating'], old = drafts.get(dwell);
   const now: Feedback = { score: null, message: '', ...old, kind: [old?.kind, options.kind, kinds[0]].find(k => k && kinds.includes(k))! };
   const before = document.activeElement as HTMLElement | null, host = document.createElement('dwell-feedback'), root = host.attachShadow({ mode: 'open' }), look = el('div', { className: 'look' });
+  host.style.setProperty('display', 'contents', 'important'); // pages hide what they do not know, and an invisible dialog still blocks them
   // Letters that somebody types here are no shortcuts of the page.
   for (const name of ['keydown', 'keypress', 'keyup']) look.addEventListener(name, event => event.stopPropagation());
   try {
@@ -239,9 +240,22 @@ export function openFeedback(dwell: Pick<Dwell, 'feedback'>, options: FeedbackOp
   show();
   look.append(dialog); root.append(look);
   document.body.append(host);
-  open = { host, close, ended };
-  dialog.showModal();
-  const row = kinds.length > 1 ? kindRow : hasScore() ? scoreRow : null;
-  (row?.querySelector<HTMLElement>(':checked') ?? row?.querySelector('input') ?? area).focus();
+  open = { host, present, close, ended };
+  present();
   return close;
+
+  /** Also puts it back in front when the page moved it, which makes it an ordinary part of the page. */
+  function present() {
+    if (dialog.matches(':modal')) return;
+    dialog.removeAttribute('open'); // `close()` would tell that it was closed
+    dialog.showModal();
+    const { width, height } = dialog.getBoundingClientRect();
+    if (!width || !height) { // it would block the page, and nobody could see why
+      console.error('Dwell: the feedback dialog was closed, because a style of this page hides it. Look for display: none on body or dwell-feedback::part(dialog).');
+      return close();
+    }
+    if (!form.isConnected) return title.focus();
+    const row = kinds.length > 1 ? kindRow : hasScore() ? scoreRow : null;
+    (row?.querySelector<HTMLElement>(':checked') ?? row?.querySelector('input') ?? area).focus();
+  }
 }

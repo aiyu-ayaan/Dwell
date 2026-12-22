@@ -31,7 +31,7 @@ export const dwell = createDwell({ url: 'https://dwell.example.com', appKey: 'ap
 - Call it once, early. It never throws and never waits for the network. Your app works the same when Dwell cannot be reached.
 - `url` needs `https`. `http` works only for `localhost`, `127.0.0.1` and `10.0.2.2`.
 - The app key is public. It can only send.
-- `version` has at most 50 letters. The rest is cut off.
+- `version` has at most 50 letters. The rest is cut off, and without one an empty text is sent.
 - If a browser keeps nothing, for example because the person blocks all site data, everything works from memory until the page is left.
 - On a server that renders pages it does nothing, so it can be in shared code.
 
@@ -132,6 +132,8 @@ dwell-feedback::part(send) { min-width: 10rem; }
 - Variables: `--dwell-ink`, `-soft`, `-panel`, `-line`, `-hover`, `-accent`, `-on-accent`, `-bad`, `-focus`, `-radius`, `-font`. For different colours in light and dark, use `light-dark(…, …)`.
 - Parts: `dialog`, `header`, `title`, `close`, `form`, `kinds`, `score`, `choice`, `clear`, `label`, `field`, `hint`, `count`, `error`, `send`, `sent`.
 
+If a style of your page hides the dialog all the same, it closes at once and the console says why, because it would block the page.
+
 A text that was not sent is still there when the dialog opens again on the same page.
 
 ## Electron
@@ -158,7 +160,7 @@ const dwell = await connectDwell(window.dwellCall);   // the same functions as a
 ```
 
 - Without `setInUse` the visit time is wrong, because a library cannot see windows. The report about lost events (`events_dropped`) also waits until the app is in use.
-- One process owns the folder. A second one works from memory, but its `setConsent(false)` counts for all of them. A no is on the disk when the call returns.
+- One process owns the folder. A second one works from memory, but its `setConsent(false)` counts for all of them, and what waited before it is deleted, also when a yes follows at once. If the owner has already noticed the no, only a yes in the owner starts it again. A no is on the disk when the call returns.
 - `http` to the own computer never goes through a proxy. `https` uses `fetch` of Node and what is set for it.
 - Before the app ends, wait for `dwell.close()`. It takes 2 seconds at most. What does not arrive waits for the next start.
 - It needs `zlib.crc32` of Node (22.2 or newer).

@@ -119,6 +119,32 @@ test('a second call, a press outside, and a page that takes the dialog away', { 
   assert.deepEqual(await tab.read(`[at.querySelector('dialog').open, at.querySelector('textarea').value, told]`), [true, 'kept', ['closed']]);
   await tab.read('stop(); stop()');
   assert.deepEqual(await tab.read('[!!at, told]'), [false, ['closed', 'closed']]);
+
+  await tab.read('told.length = 0; start()');
+  await tab.read(`document.body.prepend(document.querySelector('dwell-feedback'))`);
+  assert.equal(await tab.read(`at.querySelector('dialog').matches(':modal')`), false);
+  await tab.read('start()'); await new Promise(done => setTimeout(done, 100));
+  assert.deepEqual(await tab.read(`[at.querySelector('dialog').matches(':modal'), document.querySelectorAll('dwell-feedback').length, at.querySelector('textarea').value, ${FOCUS}, told]`), [true, 1, 'kept', 'problem', []]);
+  await tab.key('Escape'); assert.deepEqual(await tab.read('[!!at, document.activeElement.id, told]'), [false, 'opener', ['closed']]);
+  await tab.close();
+});
+
+test('no style of the page makes a dialog that blocks it without being seen', { skip }, async () => {
+  const tab = await page();
+  const style = (text: string) => tab.read(`(() => { const s = new CSSStyleSheet(); s.replaceSync(${JSON.stringify(text)}); document.adoptedStyleSheets = [s]; })()`);
+  for (const rule of [':not(:defined) { display: none }', 'body > :last-child { display: none !important }', 'dwell-feedback { visibility: hidden; opacity: 0; pointer-events: none; content-visibility: hidden }']) {
+    await style(rule); await tab.read('start()');
+    assert.deepEqual(await tab.read(`[at.querySelector('dialog').checkVisibility({ visibilityProperty: true }), at.querySelector('dialog').offsetWidth > 300, at.elementFromPoint(720, 450) !== null]`), [true, true, true], rule);
+    if (pictures && rule.includes('opacity')) await tab.picture(`${pictures}/1440-hidden-by-the-page.png`);
+    await tab.read('stop()');
+  }
+  await tab.read(`globalThis.errors = []; console.error = (...what) => errors.push(what.join(' ')); told.length = 0`);
+  for (const rule of ['body { display: none }', 'dwell-feedback::part(dialog) { display: none }']) {
+    await style(rule); await tab.read('start()');
+    assert.deepEqual(await tab.read(`[!!at, told.splice(0), errors.splice(0).length]`), [false, ['closed'], 1], rule);
+  }
+  await style(''); await tab.read('start()');
+  assert.equal(await tab.read(`at.querySelector('dialog').matches(':modal')`), true);
   await tab.close();
 });
 
