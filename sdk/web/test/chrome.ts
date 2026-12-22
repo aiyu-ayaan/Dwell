@@ -50,7 +50,7 @@ export async function chrome(settings: object = {}) {
       async until(expression: string) { for (let i = 0; i < 200; i++) { if (await tab.read(`!!(${expression})`).catch(() => false)) return; await pause(25); } throw new Error(`never: ${expression}`); },
       async go(to: string) { await send('Page.navigate', { url: to }); await tab.until(`document.readyState === 'complete' && location.href !== 'about:blank'`); },
       size: (width: number, height: number) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
-      media: (scheme: 'light' | 'dark') => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }, { name: 'prefers-reduced-motion', value: 'reduce' }] }),
+      media: (scheme: 'light' | 'dark', forced: 'active' | 'none' = 'none') => send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: forced }, { name: 'prefers-color-scheme', value: scheme }, { name: 'prefers-reduced-motion', value: 'reduce' }] }),
       offline: (offline: boolean) => send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }),
       type: (text: string) => send('Input.insertText', { text }),
       async key(key: string, modifiers = 0) {

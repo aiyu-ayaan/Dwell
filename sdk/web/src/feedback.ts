@@ -97,7 +97,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); 
   @starting-style { dialog[open] { opacity: 0; translate: 0 .5em; } }
 }
 @media (forced-colors: active) {
-  .row { gap: 0; } .row label { border: 1px solid ButtonBorder; }
+  button:not(.clear) { border: 1px solid ButtonBorder; } .row { gap: 0; } .row label { border: 1px solid ButtonBorder; }
   .row label:has(:checked) { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
 `;

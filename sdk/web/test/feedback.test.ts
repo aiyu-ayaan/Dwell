@@ -122,6 +122,13 @@ test('a second call, a press outside, and a page that takes the dialog away', { 
   await tab.close();
 });
 
+test('with forced colours every button can be seen', { skip }, async () => {
+  const tab = await page(390, 844); await tab.media('light', 'active'); await tab.read('start()');
+  assert.deepEqual(await tab.read(`['.send', '.close', '.row label'].map(b => getComputedStyle(at.querySelector(b)).border.split(' ').slice(0, 2).join(' '))`), ['1px solid', '1px solid', '1px solid']);
+  if (pictures) await tab.picture(`${pictures}/390-forced-colours.png`);
+  await tab.close();
+});
+
 /** What a person would see as broken: something sticks out, or a word is cut into letters. */
 const BROKEN = `(() => {
   const dialog = at.querySelector('dialog'), box = dialog.getBoundingClientRect(), wrong = [];
