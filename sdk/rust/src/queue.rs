@@ -65,10 +65,8 @@ impl Queue {
             // A record cut short by a crash. It was never there.
             if next.is_none() && half_written(&raw[at..]) { break }
             let end = next.unwrap_or(raw.len());
-            let events = events_in(&raw[at..end]);
-            found.extend((0..events).map(|_| None));
-            // Only a record about sent events was damaged. They come back, and repeats count once.
-            if events == 0 { lost += 1 }
+            // At least one, because nobody can tell what zeros have been.
+            found.extend((0..events_in(&raw[at..end]).max(1)).map(|_| None));
             (at, damaged) = (end, true);
         }
         for w in found { match w { Some(w) => queue.add(w), None => lost += 1 } }
@@ -180,11 +178,10 @@ fn half_written(end: &[u8]) -> bool {
     end.len() < 8 || (end.len() - 8 < length(end) && length(end) <= LONGEST && crc32fast::hash(&end[8..]) != checksum(end))
 }
 
-/// How many events a damaged stretch had. A record whose first letters are damaged is known by its length: three IDs alone are longer.
+/// How many events of a damaged stretch can still be recognised.
 fn events_in(raw: &[u8]) -> usize {
     const START: &[u8] = b"{\"event_id\"";
-    let first_is_damaged = raw.len() >= 150 && !raw[8..].starts_with(START);
-    raw.windows(START.len()).filter(|w| *w == START).count() + usize::from(first_is_damaged)
+    raw.windows(START.len()).filter(|w| *w == START).count()
 }
 
 fn frame(body: &[u8]) -> Vec<u8> {

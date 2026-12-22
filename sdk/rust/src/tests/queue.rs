@@ -189,10 +189,14 @@ fn damage_before_a_receipt_never_makes_it_delete_what_was_not_sent() {
     // Also the event that the receipt names. Then the sent ones go once more, and repeats count once.
     let mut named = whole.clone();
     named[49 * record + 20] ^= 1;
-    for (raw, first, lost) in [(whole, 50, None), (zeroed, 50, Some(0)), (cut, 50, None), (named, 0, Some(1))] {
+    // Two events that were not sent, and the receipt itself.
+    let (mut two, mut receipt) = (whole.clone(), whole.clone());
+    for at in [60 * record + 30, 61 * record + 30] { two[at] ^= 1; }
+    receipt[100 * record + 20] ^= 1;
+    for (raw, first, lost) in [(whole, 50, None), (zeroed, 50, Some(0)), (cut, 50, None), (named, 0, Some(1)), (two, 50, Some(2)), (receipt, 0, Some(1))] {
         std::fs::write(&p, raw).unwrap();
         let q = Queue::open(&p, 1 << 20).unwrap();
         let left: Vec<_> = q.iter().map(|w| w.event.ts - 1000).collect();
-        assert_eq!((left[0], (50..110).filter(|i| !left.contains(i)).count(), q.damaged), (first, 0, lost));
+        assert_eq!((left[0], (50..110).filter(|i| !left.contains(i)).count(), q.damaged), (first, if lost == Some(2) { 2 } else { 0 }, lost));
     }
 }
