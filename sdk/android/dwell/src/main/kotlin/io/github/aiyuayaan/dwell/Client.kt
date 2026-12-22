@@ -42,6 +42,8 @@ internal class Client(private val env: Env, private val controls: DwellControls)
 
     private val refusal = Refusal(env.folder)
     private val consent get() = store["consent"] == "yes" && !refusal.said
+    /** The app gave an answer in this process, so its place between the events is still to come. */
+    @Volatile private var answered = false
     private val visitor get() = store["visitor"]
 
     init {
@@ -54,6 +56,8 @@ internal class Client(private val env: Env, private val controls: DwellControls)
                     if (!isId(visitor)) newVisitor()
                     if (!isId(store["session"])) store["session"] = ""
                 }
+                // A process that was killed in the moment after its "yes".
+                if (refusal.before) afterNo(if (answered) "no" else "yes")
                 pause = Pause(env, store, "pause")
                 if (waiting()) sendAt = 0
             }
@@ -75,8 +79,10 @@ internal class Client(private val env: Env, private val controls: DwellControls)
 
     fun setConsent(analytics: Boolean) {
         val at = env.now()
+        answered = true
         refusal.set(!analytics)
         act {
+            if (refusal.before) afterNo("no")
             // Here a "yes" that was called just before a "no" finds the "no" already.
             if (!analytics) withdraw() else if (!consent && !refusal.said) {
                 store.change { store["consent"] = "yes" }
@@ -85,8 +91,14 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         }
     }
 
-    private fun withdraw() {
-        store.change { store["consent"] = "no"; store["session"] = ""; store.deleteEventsAndLinks() }
+    /** The trace goes last, so that a kill in between deletes again. */
+    private fun afterNo(answer: String) {
+        withdraw(answer)
+        refusal.forget()
+    }
+
+    private fun withdraw(answer: String = "no") {
+        store.change { store["consent"] = answer; store["session"] = ""; store.deleteEventsAndLinks() }
         store.forgetDisk()
         opened = false
     }
@@ -209,6 +221,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
     /** Does what is due and sets the clock for the next time. */
     private fun turn() {
         val now = env.now()
+        if (refusal.before) afterNo("no")
         // Said by another process, or just before the last one was killed.
         if (store["consent"] == "yes" && refusal.said) withdraw()
         if (front && consent && now.clock - store.number("last_clock") >= ACTIVE_EVERY) record(if (alive(now)) "app_active" else "app_opened", "{}", now)

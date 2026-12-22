@@ -37,17 +37,26 @@ internal class Env(
 
 /**
  * "No" is a file of its own, written before `setConsent` returns, so that it survives a kill in the next moment and counts from any process of the app.
- * While it is there, nothing is kept or sent, whatever the database says. Creating an empty file is the only disk access on the caller's thread.
+ * While it is there, nothing is kept or sent, whatever the database says. This small file is the only disk access on the caller's thread.
+ *
+ * A "yes" does not delete it but gives it another name, because perhaps nobody has acted on the "no" yet: what waited before it must go first.
  */
 internal class Refusal(private val folder: () -> File) {
     private val file by lazy { File(folder(), "refused") }
 
+    private val trace by lazy { File(folder(), "refused.before") }
+
     val said get() = file.exists()
+    /** There was a "no" and then a "yes". */
+    val before get() = trace.exists()
+
+    /** What waited before that "no" is gone. */
+    fun forget() { trace.delete() }
 
     fun set(refused: Boolean) {
         val before = StrictMode.allowThreadDiskWrites()
         try {
-            if (refused) { file.parentFile?.mkdirs(); file.createNewFile() } else file.delete()
+            if (refused) { file.parentFile?.mkdirs(); file.createNewFile() } else file.renameTo(trace)
         } catch (_: IOException) {
             // A full disk. Then the database is the only one that knows.
         } finally {

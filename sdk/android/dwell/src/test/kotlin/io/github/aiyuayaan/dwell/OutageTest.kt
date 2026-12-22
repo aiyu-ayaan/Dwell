@@ -306,6 +306,70 @@ class OutageTest {
         assertTrue(server.batches().isEmpty())
     }
 
+    /** What a "no" and then a "yes" leave, when nobody acted on the "no" in between. */
+    private fun assertOnlyAfterTheYes(client: Client, expected: List<String>) {
+        server.answer = ::receipt
+        server.requests.clear()
+        client.track("after")
+        client.networkIsBack()
+        client.flush()
+        assertEquals(expected, server.batches().flatMap { it.names })
+        assertEquals("nothing is left to act on", listOf<String>(), folder.root.list()!!.filter { it.startsWith("refused") })
+    }
+
+    @Test fun a_yes_after_a_no_of_another_process_does_not_bring_back_what_waited() {
+        server.answer = { null }
+        val client = agreed()
+        client.toFront()
+        client.track("before")
+        phone.hold = true
+        client.track("just before")
+        Refusal { folder.root }.set(true)
+        client.setConsent(true)
+        phone.hold = false
+        assertOnlyAfterTheYes(client, listOf("app_opened", "after"))
+    }
+
+    @Test fun a_yes_at_the_next_start_after_a_no_and_a_kill() {
+        server.answer = { null }
+        agreed().track("before")
+        phone.dead = true
+        phone.worker().setConsent(false)
+        phone.dead = false
+        phone.hold = true
+        val client = phone.client()
+        client.toFront()
+        client.setConsent(true)
+        phone.hold = false
+        assertOnlyAfterTheYes(client, listOf("app_opened", "after"))
+    }
+
+    @Test fun a_kill_right_after_a_no_and_a_yes() {
+        server.answer = { null }
+        val before = agreed()
+        before.track("before")
+        phone.dead = true
+        before.setConsent(false)
+        before.setConsent(true)
+        phone.dead = false
+        assertOnlyAfterTheYes(phone.client(), listOf("app_opened", "after"))
+    }
+
+    @Test fun the_last_of_three_quick_answers_counts() {
+        val client = phone.client()
+        for (last in listOf(false, true)) {
+            phone.hold = true
+            client.setConsent(last)
+            client.track("x")
+            client.setConsent(!last)
+            client.track("y")
+            client.setConsent(last)
+            phone.hold = false
+            client.track("z")
+            assertEquals(if (last) 2 else 0, client.status.waiting)
+        }
+    }
+
     @Test fun the_last_of_two_quick_answers_counts() {
         val client = phone.client()
         phone.hold = true

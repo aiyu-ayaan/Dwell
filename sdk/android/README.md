@@ -55,7 +55,7 @@ user?.let { Dwell.identify(it.dwellToken) }        // again, because before the 
 Dwell.setConsent(analytics = false)                // stops, and deletes what still waits on the device
 ```
 
-Your app asks the question and keeps the answer for its own screens. What was already sent stays on the server. A "no" is on the disk when the call returns: it creates one empty file, the only disk access on your thread.
+Your app asks the question and keeps the answer for its own screens. What was already sent stays on the server. A "no" is on the disk when the call returns: it creates one empty file, the only disk access on your thread. A later "yes" never brings back what waited before the "no".
 
 ## Events
 
@@ -187,7 +187,7 @@ All of it is in the app's own `noBackupFilesDir`, which Android never backs up. 
 | --- | --- |
 | Random IDs of the install, the visitor and the visit; the answer about consent; events, sign-in tokens and feedback that wait; the ID of the signed-in person | `dwell/queue.db` |
 | The last controls | `dwell/controls.json` |
-| "No" to usage data | `dwell/refused` |
+| "No" to usage data | `dwell/refused`, and `dwell/refused.before` for a moment after a later "yes" |
 
 It is not encrypted by Dwell.
 
