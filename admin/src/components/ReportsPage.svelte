@@ -206,7 +206,7 @@
         <section class="card">
           <header class="line"><h2>What people do</h2>{@render more('events')}</header>
           <Bars total={data.people} rows={data.actions.slice(0, 8).map(a => ({ name: sayEvent(a.name), people: a.people, href: event(a.name) }))} />
-          {#if data.lost}<p class="soft small">{number(data.lost)} {data.lost === 1 ? 'thing' : 'things'} people did could not be kept on their devices, so the real numbers are a little higher.</p>{/if}
+          {#if data.lost}<p class="soft small">{number(data.lost)} {data.lost === 1 ? 'record' : 'records'} could not be kept on people’s devices, so the real numbers can be a little higher.</p>{/if}
         </section>
 
         <section class="card">
