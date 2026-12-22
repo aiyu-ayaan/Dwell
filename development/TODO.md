@@ -6,9 +6,9 @@ This file tracks all work on Dwell. Tick a task when it is done and checked, add
 
 ## Now
 
-- **Doing:** phase 1. Events go through nginx, intake, Valkey and writer into ClickHouse ([how to run](../deploy/README.md)). The admin service has sign-in, login services and roles ([12](docs/12-team-access.md)), with screens for everything that has data ([13](docs/13-design-system.md)). Custom fields and the controls (remote config) work from app to screen, with the conditions that Firebase has (#21). The server counts somebody who signs in on several devices once. Reports are a list of apps, and a dashboard for each app. The Rust SDK offline queue is in, but it does not send yet.
+- **Doing:** phase 1. Events go through nginx, intake, Valkey and writer into ClickHouse ([how to run](../deploy/README.md)). The admin service has sign-in, login services and roles ([12](docs/12-team-access.md)), with screens for everything that has data ([13](docs/13-design-system.md)). Custom fields and the controls (remote config) work from app to screen, with the conditions that Firebase has (#21). The server counts somebody who signs in on several devices once. Reports are a list of apps, and a dashboard for each app. The libraries for Rust, web and Android keep events, send them, sign people in, read controls and take feedback, each with an example app ([15](docs/15-library-design.md)). They are not published, and no real app uses them yet.
 - **Waiting for the owner:** approval of the [mockups](mockups) and chart colours.
-- **Next:** sending from the Rust SDK, with `identify`, then consent.
+- **Next:** sign-in that the libraries notice by themselves (#25), then the first real app, then consent on the server.
 - **Blocked:** comparing the admin screens waits for "Plan deck".
 
 ## Decisions needed from you
@@ -96,15 +96,16 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 - [x] One person on several devices counts once: `POST /v1/identify`, a key for each app, all reports, the page of a person, its export and deletion (server and admin app)
 - [ ] Fill `consent`; refuse late events of deleted people
 - [ ] Load test of the new server through nginx, as in phase 0
-- [ ] Install, visitor, user and session IDs; `reset` at sign-out; signed `identify`
+- [x] Install, visitor, user and session IDs; `reset` at sign-out; signed `identify`
 - [ ] The libraries notice sign-in and sign-out by themselves, and the server accepts tokens of the app's own login service, so that an app needs no `identify` or `reset` in its code (#25)
 - [ ] Privacy modes and consent state
 - [x] Receipts that name the batch; waiting times for full queues
-- [ ] Rust SDK with offline queue and dropped-event count (queue done; sending and saving the dropped count are open)
-- [ ] TypeScript SDK for web, Tauri and Electron, with the same queue rules
+- [x] Rust SDK with offline queue and dropped-event count (#22). Not tried: Windows, macOS, a real Tauri app, a power cut
+- [x] TypeScript SDK for web, Tauri and Electron, with the same queue rules (#23). Not tried: Firefox, Safari, a phone, a real Tauri app
 - [ ] An example app for each library with the real code: consent, events, sign-in, controls, feedback ([15](docs/15-library-design.md#examples))
-- [ ] Clock correction and events up to 90 days late (done in the server; a clock that changes while events wait needs the SDK's second clock)
-- [ ] Outage tests from [07](docs/07-client-libraries.md)
+- [x] Clock correction and events up to 90 days late, also when the clock changes while events wait
+- [ ] Outage tests from [07](docs/07-client-libraries.md#tests) (run in every library, with shortened times; open: a real day, 100,000 devices at the same moment, an Android backup on a second device)
+- [ ] Publish the libraries on crates.io, npm and Maven Central. Names and versions are the owner's decision
 - [ ] Active users, usage time, retention, versions, in total and per platform
 - [x] Custom fields: found in events, named by the team, values and numbers counted by hand in a test
 - [x] Menu changes the page in place, without loading everything again
