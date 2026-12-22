@@ -24,10 +24,10 @@ async function store() {
   s.close();
   // The database is closed under it: the page goes on in memory with the events it has.
   const broken = new WebStore(1000);
-  await broken.add(row('kept')); broken.close(); await new Promise(done => setTimeout(done));
+  await broken.add(row('kept')); await broken.put({ id: 'early', feedback: { version: '1', kind: 'idea', score: null, message: 'x' } }); broken.close(); await new Promise(done => setTimeout(done));
   await broken.add(row('later')); await broken.put({ id: 'f', feedback: { version: '1', kind: 'idea', score: null, message: 'x' } });
-  results.broken = [broken.saved, await ids(broken), (await broken.items()).length];
-  await new WebStore(1000).forget();
+  results.broken = [broken.saved, await ids(broken), (await broken.items()).map(i => i.id)];
+  const last = new WebStore(1000); await last.forget(); await last.take('early');
 }
 
 async function tabs() {

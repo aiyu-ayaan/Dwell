@@ -1,0 +1,120 @@
+// The website's client in Node, with a stand-in for the window. What needs a real browser is in browser.test.ts.
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+import { createDwell } from '../src/index.ts';
+import { MemoryStore } from '../src/store.ts';
+import { FakeClock, FakeServer, HOUR, MINUTE, SECOND, START, settle } from './fake.ts';
+
+/** Pages of one website: the same storage and clock, each with a window of its own. */
+function site() {
+  const clock = new FakeClock(), server = new FakeServer(clock), store = Object.assign(new MemoryStore(5_000_000), { saved: true });
+  const page = (visible = true) => {
+    const window = new EventTarget(), document = Object.assign(new EventTarget(), { visibilityState: visible ? 'visible' : 'hidden' });
+    Object.assign(globalThis, { window, document }); // the client takes them at its start
+    const dwell = createDwell({ url: 'https://dwell.example', appKey: 'app_web', version: '1.0.0' }, { clock, store, fetch: server.fetch, random: () => 0, alone: run => run(), about: () => ({ language: 'de', system: 'linux' }) });
+    const see = (state: 'visible' | 'hidden') => { Object.assign(globalThis, { document, window }); document.visibilityState = state; document.dispatchEvent(new Event('visibilitychange')); };
+    return { dwell, window, show: () => see('visible'), hide: () => see('hidden'), happen: (name: string, more = {}) => window.dispatchEvent(Object.assign(new Event(name), more)) };
+  };
+  const seen = () => [...server.events.values()].sort((a, b) => a.ts - b.ts).map(e => [e.name, e.ts - START]);
+  return { clock, server, store, page, seen };
+}
+afterEach(() => { for (const name of ['window', 'document']) Reflect.deleteProperty(globalThis, name); });
+
+test('a known day of use on a website', async () => {
+  const { clock, server, page, seen } = site();
+  const first = page(); first.dwell.setConsent(true);
+  first.dwell.track('page_seen', { page: 'home' });
+  for (let i = 0; i < 9; i++) { await clock.go(MINUTE); first.happen('pointermove'); }
+  // to another page of the site
+  first.hide(); first.happen('pagehide');
+  await clock.go(SECOND);
+  const second = page(); second.dwell.track('page_seen', { page: 'prices' });
+  await clock.go(3 * MINUTE);
+  // the screen stays on for 20 minutes without anybody
+  await clock.go(20 * MINUTE);
+  second.hide();
+  await clock.go(HOUR);
+  second.show();
+  await clock.go(30 * SECOND);
+  second.hide();
+  await clock.go(MINUTE);
+  const left = 9 * MINUTE, next = left + SECOND, gone = next + 23 * MINUTE, back = gone + HOUR;
+  assert.deepEqual(seen(), [
+    ['app_opened', 0], ['page_seen', 1], ['app_active', 4 * MINUTE + 1], ['app_active', 8 * MINUTE + 1], ['app_closed', left],
+    ['page_seen', next], ['app_active', next + 4 * MINUTE], ['app_closed', gone],
+    ['app_opened', back], ['app_closed', back + 30 * SECOND],
+  ]);
+  const all = [...server.events.values()];
+  assert.equal(new Set(all.map(e => e.session)).size, 2); assert.equal(new Set(all.map(e => e.visitor)).size, 1);
+  for (const e of all) assert.equal(server.corrected.get(e.event_id), e.ts);
+});
+
+test('a page that opens in the background is not in front', async () => {
+  const { clock, page, seen } = site(), one = page(false);
+  one.dwell.setConsent(true); await clock.go(HOUR);
+  assert.deepEqual(seen(), []);
+  one.show(); await clock.go(MINUTE);
+  assert.deepEqual(seen(), [['app_opened', HOUR]]);
+});
+
+test('switching between two tabs, and two windows side by side, is one stay', async () => {
+  const { clock, page, seen } = site(), a = page(); a.dwell.setConsent(true);
+  await clock.go(MINUTE);
+  const b = page(); // side by side with the first
+  await clock.go(MINUTE); b.happen('keydown'); a.happen('keydown');
+  a.hide(); await clock.go(MINUTE); a.show(); await clock.go(MINUTE);
+  for (let i = 0; i < 4; i++) { a.hide(); b.show(); await clock.go(5 * SECOND); b.hide(); a.show(); await clock.go(5 * SECOND); }
+  assert.deepEqual(seen().filter(([name]) => name === 'app_opened'), [['app_opened', 0]]);
+  b.hide(); a.hide(); await clock.go(MINUTE);
+  assert.equal(seen().at(-1)![0], 'app_closed');
+});
+
+test('only a person is input: a page that scrolls by itself is not', async () => {
+  const { clock, page, seen } = site(), one = page(); one.dwell.setConsent(true);
+  for (let i = 0; i < 20; i++) { await clock.go(MINUTE); one.happen('scroll'); }
+  assert.equal(seen().filter(([name]) => name === 'app_active').length, 1);
+  one.happen('wheel'); await clock.go(MINUTE);
+  assert.equal(seen().filter(([name]) => name === 'app_active').length, 2);
+});
+
+test('the last request of a page, and what the network and other tabs tell it', async () => {
+  const { clock, server, store, page } = site(), one = page(), other = page(false);
+  one.dwell.setConsent(true); one.dwell.track('a');
+  one.hide();
+  assert.equal(server.of('/v1/batch')[0]!.keepalive, true);
+  one.show(); await clock.go(SECOND);
+
+  server.down = true; one.dwell.track('b'); await one.dwell.flush(); await settle();
+  server.down = false; one.happen('online'); await settle();
+  assert.ok(server.names().includes('b'), 'sends as soon as the network is back');
+
+  // The other tab has events of its own in memory. A no here counts there too.
+  server.down = true; other.dwell.track('c'); await settle();
+  one.dwell.setConsent(false); other.happen('storage', { key: 'dwell.consent' });
+  server.down = false; server.asked = [];
+  other.dwell.track('d'); other.show(); other.hide(); await clock.go(MINUTE);
+  assert.equal(server.of('/v1/batch').length, 0);
+  one.dwell.setConsent(true); other.show(); other.happen('storage', { key: 'dwell.consent' }); await clock.go(MINUTE);
+  assert.equal(server.names().filter(n => n === 'c' || n === 'd').length, 0);
+
+  const asked = server.of('/v1/config').length;
+  other.happen('languagechange'); await clock.go(10 * SECOND);
+  assert.equal(server.of('/v1/config').length, asked + 1);
+  await other.dwell.close(); await one.dwell.close();
+  one.happen('pointerdown'); one.show(); await clock.go(HOUR);
+  assert.equal(store.get('pages'), null);
+});
+
+test('on a server that renders pages nothing happens', async () => {
+  const real = globalThis.fetch; let asked = 0;
+  globalThis.fetch = (async () => { asked++; throw new Error('no'); }) as typeof fetch;
+  try {
+    const dwell = createDwell({ url: 'https://dwell.example', appKey: 'app_web', version: '1', controls: { defaults: { a: 1 } } });
+    dwell.setConsent(true); dwell.track('x'); dwell.identify('x'); dwell.setDetails({ a: 1 }); dwell.reset();
+    assert.equal(dwell.feedback('idea', null, 'x'), true); assert.equal(dwell.config.number('a'), 1);
+    assert.equal(await dwell.config.refresh(), 'failed');
+    await dwell.flush(); await dwell.close(); await settle();
+    const { consent, waiting, problem } = await dwell.status();
+    assert.deepEqual([consent, waiting, problem, asked], [false, 0, null, 0]);
+  } finally { globalThis.fetch = real; }
+});

@@ -17,6 +17,8 @@ export class WebStore implements Store {
   /** The newest events of this page, for its last request. */
   private mine = new Map<string, Row>();
   private mineSize = 0;
+  /** Links and feedback of this page, in case the storage fails before they are sent. */
+  private own = new Map<string, Item>();
 
   constructor(max = MAX) {
     this.max = max;
@@ -39,6 +41,7 @@ export class WebStore implements Store {
     if (this.broken) return;
     this.broken = true;
     for (const row of this.mine.values()) void this.memory.add(row);
+    for (const item of this.own.values()) void this.memory.put(item);
   }
 
   /** One transaction that happens whole or not at all. When the storage fails, the page goes on in memory. */
@@ -101,10 +104,11 @@ export class WebStore implements Store {
   }
   waiting() { return this.use('readonly', async t => { const { events, lost } = await this.meta(t); return { events, lost }; }, m => m.waiting()); }
   items() { return this.use('readonly', t => result<Item[]>(t.objectStore('items').getAll()), m => m.items()); }
-  put(item: Item) { return this.use('readwrite', async t => { t.objectStore('items').put(item); }, m => m.put(item)); }
-  take(id: string) { return this.use('readwrite', async t => { t.objectStore('items').delete(id); }, m => m.take(id)); }
+  put(item: Item) { this.own.set(item.id, item); return this.use('readwrite', async t => { t.objectStore('items').put(item); }, m => m.put(item)); }
+  take(id: string) { this.own.delete(id); return this.use('readwrite', async t => { t.objectStore('items').delete(id); }, m => m.take(id)); }
   forget() {
     this.mine.clear(); this.mineSize = 0;
+    for (const item of this.own.values()) if ('link' in item) this.own.delete(item.id);
     return this.use('readwrite', async t => {
       const items = t.objectStore('items');
       t.objectStore('events').clear(); t.objectStore('meta').clear();
@@ -121,11 +125,16 @@ function system(): string | undefined {
   return ([[/Android/, 'android'], [/CrOS/, 'chromeos'], [/Windows/, 'windows'], [/Macintosh/, 'macos'], [/Linux/, 'linux']] as const).find(([sign]) => sign.test(agent))?.[1];
 }
 
+/** One tab at a time. Without locks each tab may send, and repeats count once. Chrome has them and refuses when site data is blocked. */
+async function alone(run: () => Promise<void>) {
+  let began = false;
+  const once = () => { began = true; return run(); };
+  try { await navigator.locks.request('dwell-send', once); } catch (error) { if (began) throw error; await run(); }
+}
+
 export const browser = (): Platform => ({
   name: 'web', store: new WebStore(), clock, fetch: (...args) => fetch(...args), random: Math.random, about: () => ({ language: navigator.language, system: system() }),
-  // Without locks, each tab may send. Repeats count once.
-  alone: async run => { await (navigator.locks ? navigator.locks.request('dwell-send', run) : run()); },
-  pages: true, idle: 5 * 60_000, sleep: 7 * 86_400_000,
+  alone, pages: true, idle: 5 * 60_000, sleep: 7 * 86_400_000,
 });
 
 /** For server-side rendering: valid calls that do nothing. */

@@ -18,7 +18,7 @@ class WebCore extends Core {
     on(document, 'visibilitychange', look);
     on(window, 'pageshow', look);
     on(window, 'pagehide', () => super.setInUse(false));
-    on(window, 'pointerdown pointermove keydown wheel scroll touchstart', () => this.touch());
+    on(window, 'pointerdown pointermove keydown wheel touchstart', () => this.touch()); // not `scroll`, a page can do that by itself
     on(window, 'online', () => this.wake());
     on(window, 'languagechange', () => this.config.again());
     on(window, 'storage', event => { if ((event as StorageEvent).key === 'dwell.consent') this.consentChanged(); });

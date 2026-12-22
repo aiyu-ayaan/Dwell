@@ -6,6 +6,13 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const on = (id: string, run: () => void) => $(id).addEventListener('click', run);
 const asked = new URLSearchParams(location.search);
 
+/** The browser can refuse to keep anything. Then an answer counts until the page is left. */
+const page = new Map<string, string>(), kept = {
+  get(key: string) { try { return localStorage.getItem(key); } catch { return page.get(key) ?? null; } },
+  set(key: string, value: string) { try { localStorage.setItem(key, value); } catch { page.set(key, value); } },
+  remove(key: string) { try { localStorage.removeItem(key); } catch { page.delete(key); } },
+};
+
 // 1. Start. This never waits for the network.
 const dwell = createDwell({
   url: asked.get('url') ?? 'http://localhost:4401', appKey: asked.get('key') ?? 'app_example', version: '1.0.0',
@@ -16,15 +23,15 @@ const dwell = createDwell({
 });
 
 // 2. Consent. Until somebody says yes, nothing is recorded, and Overview and Reports stay empty for them.
-const consent = () => localStorage.getItem('answer');
+const consent = () => kept.get('answer');
 function answer(yes: boolean) {
-  localStorage.setItem('answer', yes ? 'yes' : 'no');
+  kept.set('answer', yes ? 'yes' : 'no');
   dwell.setConsent(yes); // a no after a yes also deletes what still waits on this device
   if (yes) void signedIn(); // before the consent, identify did nothing
   show();
 }
 on('yes', () => answer(true)); on('no', () => answer(false));
-on('change', () => { localStorage.removeItem('answer'); show(); $('yes').focus(); });
+on('change', () => { kept.remove('answer'); show(); $('yes').focus(); });
 
 // 3. What people do. Say what happened, never what they wrote.
 const notes: string[] = [];
@@ -44,13 +51,13 @@ on('export', () => {
 });
 
 // 4. Sign-in. The backend makes the token, see serve.ts. Calling this at each start is fine: a known person is not sent again.
-const user = () => localStorage.getItem('user');
+const user = () => kept.get('user');
 async function signedIn() {
   if (user()) dwell.identify(await (await fetch(`/token?sub=${user()}`)).text());
 }
-on('sign-in', () => { localStorage.setItem('user', '7'); void signedIn(); dwell.setDetails({ signed_in: true }); show(); });
+on('sign-in', () => { kept.set('user', '7'); void signedIn(); dwell.setDetails({ signed_in: true }); show(); });
 // 5. Sign-out. The next person on this device is somebody else.
-on('sign-out', () => { localStorage.removeItem('user'); dwell.reset(); dwell.setDetails({ signed_in: false }); show(); });
+on('sign-out', () => { kept.remove('user'); dwell.reset(); dwell.setDetails({ signed_in: false }); show(); });
 
 // 6. Controls. Reading is instant and always gives a value.
 dwell.config.onChange(show);
