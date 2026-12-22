@@ -262,3 +262,17 @@ fn a_no_stops_a_request_that_has_not_left_yet() {
     }
     assert_eq!(server.paths(), ["/v1/feedback", "/v1/feedback"]);
 }
+
+#[test]
+fn a_turn_between_a_yes_and_its_job_lets_nothing_older_in() {
+    let mut app = App::new("early");
+    app.dwell.track("before the yes", crate::Props::new());
+    app.dwell.set_consent(true);
+    app.dwell.track("after", crate::Props::new());
+    assert_eq!(app.asks(), None);
+    app.work();
+    assert_eq!(app.names(), ["app_opened", "after"]);
+    // A yes that is only said again deletes nothing.
+    app.dwell.set_consent(true);
+    assert!(app.asks().is_none() && app.names().len() == 2);
+}

@@ -27,7 +27,7 @@ pub use state::Dropped;
 use core::{Core, Shared};
 use dwell_contract::Feedback;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc::{Receiver, channel}};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, atomic::Ordering::SeqCst, mpsc::{Receiver, channel}};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -115,6 +115,7 @@ impl Dwell {
     /// Remembered: it is on the disk when this returns, which takes a moment and at most a second. Before the first `true` no event is kept or sent. `false` deletes what waits, and counts for every process that uses the folder.
     pub fn set_consent(&self, analytics: bool) {
         let (at, (tell, told)) = (self.0.world.at(), channel());
+        self.0.shared.answers.fetch_add(1, SeqCst);
         let saved = state::save_answer(&self.0.refusal, analytics);
         self.0.tell(move |core| { core.consent(at, analytics, saved); core.settle(); drop(tell) });
         self.0.wait(told, LAST_SAVE);

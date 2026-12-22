@@ -7,7 +7,7 @@ use crate::world::{self, Answer, At, Request, World};
 use crate::{Config, DROPPED, Props, Status, props};
 use dwell_contract::{Batch, Event, Feedback, Identify};
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex, mpsc::Sender};
+use std::sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering::SeqCst}, mpsc::Sender};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
@@ -68,7 +68,13 @@ pub struct Core {
 }
 
 /// What the app can read at any time without waiting.
-pub struct Shared { pub status: Mutex<Status>, pub controls: Controls, pub jobs: Sender<Job> }
+pub struct Shared {
+    pub status: Mutex<Status>,
+    pub controls: Controls,
+    pub jobs: Sender<Job>,
+    /// Answers of this app that are in the file, while their jobs still wait.
+    pub answers: AtomicUsize,
+}
 
 /// One call of the app, done by the thread that owns everything.
 pub type Job = Box<dyn FnOnce(&mut Core) + Send>;
@@ -94,7 +100,7 @@ impl Core {
     pub fn new(mut config: Config, world: Arc<dyn World>, jobs: Sender<Job>) -> Self {
         let (disk, state) = Disk::open(&config.folder);
         config.controls.details = good_details(config.controls.details);
-        let shared = Arc::new(Shared { status: Mutex::default(), controls: Controls::new(&config.controls, &state.controls, jobs.clone()), jobs });
+        let shared = Arc::new(Shared { status: Mutex::default(), controls: Controls::new(&config.controls, &state.controls, jobs.clone()), jobs, answers: AtomicUsize::new(0) });
         let core = Self {
             url: world::address(&config.url), queue: Queue::in_memory(config.max_bytes), dirty: true,
             in_use: false, leaving: None, left: None, away: false, opened: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), asking: Asking::new(), problem: None, sign_in_problem: None, closing: None,
@@ -125,9 +131,10 @@ impl Core {
 
     /// `saved` is what `save_answer` gave, in the thread of the app.
     pub fn consent(&mut self, at: At, yes: bool, saved: std::io::Result<Said>) {
+        self.shared.answers.fetch_sub(1, SeqCst);
         if !yes { self.disk.sync_refusal() }
         match saved {
-            Ok(said) => self.follow(at, said),
+            Ok(said) => self.follow(at, said, said.yes),
             // It counts in memory, but a no on the disk wins.
             Err(_) => if !yes || state::answer(&self.disk.refusal).is_none_or(|said| said.yes) { self.answer_consent(at, yes) }
         }
@@ -135,12 +142,12 @@ impl Core {
     }
 
     /// What waited before a no goes, also when there was a yes since.
-    fn follow(&mut self, at: At, said: Said) {
+    fn follow(&mut self, at: At, said: Said, turn_on: bool) {
         let new = said.no != self.state.no;
         if new || !said.yes { self.answer_consent(at, false) }
         // Only now, so that a crash in between deletes again.
         if new { self.state.no = said.no; self.save() }
-        if said.yes { self.answer_consent(at, true) }
+        if turn_on { self.answer_consent(at, true) }
     }
 
     fn answer_consent(&mut self, at: At, yes: bool) {
@@ -257,7 +264,11 @@ impl Core {
     pub fn next(&mut self) -> Next {
         let at = self.world.at();
         // Somebody may have answered in another process.
-        if let Some(said) = state::answer(&self.disk.refusal) { self.follow(at, said) }
+        if let Some(said) = state::answer(&self.disk.refusal) {
+            // A yes of this app has its place between the events, and its job comes there.
+            let turn_on = said.yes && self.shared.answers.load(SeqCst) == 0;
+            self.follow(at, said, turn_on);
+        }
         let now = at.forward;
         self.leave_when_due(now);
         let mut wake: Option<i64> = self.leaving.map(|l| l.forward + SWITCH);

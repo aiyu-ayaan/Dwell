@@ -44,7 +44,7 @@ dwell.set_consent(false);  // or not, or changed their mind
 
 - The answer is remembered, so ask once and have a switch in your settings. `dwell.status().consent` says what counts now.
 - **A no is a file of its own, `refused`.** It says no when `set_consent(false)` returns, however slow the disk is, so it also holds if the program is killed right after. Against a power cut the call waits for the disk too, but at most a second. If the file cannot be written, `status().problem` says so, and the no may then count only until the program ends.
-- The answer counts for every process that uses the folder. Each one looks at the file before it sends anything. The file remembers the last no even after a yes, so every process still deletes what waited before that no.
+- The answer counts for every process that uses the folder. Each one looks at the file before it sends anything, and after each call. So the first event in another process right after a yes can be missing. The file remembers the last no even after a yes, so every process still deletes what waited before that no.
 - **A request that is already on its way cannot be called back.** What it carries may still arrive after a no.
 - What happens before a yes is not kept for later.
 - A no deletes events and sign-in links that still wait on the device. It does not delete what the server already has.
