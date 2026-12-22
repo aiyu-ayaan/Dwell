@@ -1,7 +1,6 @@
 // What goes wrong outside: network, server, clock and the person changing their mind.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { DAY, HOUR, MINUTE, SECOND, START, settle, token, world } from './fake.ts';
+import { DAY, HOUR, MINUTE, SECOND, START, settle, test, token, world } from './fake.ts';
 import { MemoryStore } from '../src/store.ts';
 
 const YEAR = 365 * DAY;
@@ -296,7 +295,12 @@ test('feedback: judged as it is sent, without the spaces around it, and refused 
   assert.equal(w.dwell.feedback('idea', null, 'late'), false);
 });
 
+async function sentVersion(version: unknown) {
+  const w = world({ version: version as string }); w.dwell.setConsent(true); w.dwell.track('a'); await w.clock.go(MINUTE);
+  return w.server.of('/v1/batch')[0]!.body.events[0].version;
+}
 test('a version over 50 letters is cut, so its events arrive', async () => {
+  for (const version of [undefined, null]) assert.equal(await sentVersion(version), '', 'an app that gives none');
   const w = world({ version: 'v'.repeat(60) });
   w.dwell.setConsent(true); w.dwell.track('a'); w.dwell.feedback('rating', 5);
   await w.clock.go(MINUTE);

@@ -27,7 +27,7 @@ function flat(text: string) {
 }
 
 /** The server refuses everything with a longer version. */
-export const goodVersion = (version: unknown) => [...String(version).replaceAll('\0', '')].slice(0, MAX_VERSION).join('');
+export const goodVersion = (version: unknown) => [...String(version ?? '').replaceAll('\0', '')].slice(0, MAX_VERSION).join('');
 
 /** The properties as JSON, or null when the server would refuse the event. */
 export function goodEvent(name: unknown, props: unknown = {}): string | null {
