@@ -1,7 +1,6 @@
 // A known day of use. Overview and Reports count from exactly these events, sessions and times.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { type FakeServer, type World, HOUR, MINUTE, SECOND, START, world } from './fake.ts';
+import { type FakeServer, type World, HOUR, MINUTE, SECOND, START, test, world } from './fake.ts';
 
 test('a known day of use', async () => {
   const w = world({}, { idle: 5 * MINUTE }), { dwell, clock, server } = w;

@@ -1,8 +1,12 @@
 // A clock that only moves when a test moves it, and a server that answers what a test wants.
+import { test as limited } from 'node:test';
 import { createDwell, type NodeOptions, type NodeDwell } from '../src/node.ts';
 import { type Clock, type Platform } from '../src/platform.ts';
 import { type Values } from '../src/rules.ts';
 import { MemoryStore, type Store } from '../src/store.ts';
+
+/** With a time limit: a library that waits or sends without end fails its test. The clock is not real, so each one takes far less than a second. */
+export const test = (name: string, run: () => unknown) => void limited(name, { timeout: 5_000 }, async () => { await run(); });
 
 export const START = Date.UTC(2026, 11, 1, 9), SECOND = 1000, MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 
@@ -23,7 +27,8 @@ export class FakeClock implements Clock {
   /** Every timer runs at its exact time. */
   async go(ms: number) {
     const end = this.passed + ms;
-    for (;;) {
+    for (let runs = 0; ; runs++) {
+      if (runs > 20_000) throw new Error('The library sets timers without end.');
       await settle();
       const next = [...this.timers].filter(t => t.at <= end).sort((a, b) => a.at - b.at)[0];
       if (!next) break;
@@ -58,12 +63,15 @@ export class FakeServer {
   /** The real time, when the device's clock is wrong. */
   real?: () => number;
   private clock: Clock;
+  private requests = 0;
   constructor(clock: Clock) { this.clock = clock; }
 
   of(path: string) { return this.asked.filter(a => a.path === path); }
   names() { return [...this.events.values()].map(e => e.name); }
 
   fetch = (async (url: string | URL | Request, init: RequestInit = {}) => {
+    // A library that sends without end gets no answer any more, so its test fails instead of running for ever. No time limit ends a loop of promises.
+    if (++this.requests > 5000) return new Promise(() => {});
     const path = /\/v1\/.*/.exec(new URL(String(url)).pathname)![0], a: Asked = { path, body: JSON.parse(String(init.body)), headers: new Headers(init.headers), at: this.clock.now(), keepalive: !!init.keepalive, signal: init.signal! };
     this.asked.push(a);
     if (this.down) throw new TypeError('fetch failed');

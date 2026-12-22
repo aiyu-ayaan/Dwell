@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
 import { connectDwell } from '../src/bridge.ts';
-import { MINUTE, SECOND, settle, world } from './fake.ts';
+import { MINUTE, SECOND, settle, test, world } from './fake.ts';
 
 test('new values wait for the next start, or for apply()', async () => {
   const w = world({ controls: { defaults: { colour: 'red', limit: 5 } } }), { config } = w.dwell, told: string[][] = [];

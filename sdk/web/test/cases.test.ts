@@ -1,8 +1,7 @@
 // The cases that every library runs, through the whole client: a call goes in, a request comes out, and the answer shows in what is kept.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
-import { type FakeServer, type World, SECOND, settle, token, world } from './fake.ts';
+import { type FakeServer, type World, SECOND, settle, test, token, world } from './fake.ts';
 
 interface AnswerCase { case: string; status: number; headers?: Record<string, string>; body: string; do: string; seconds?: number; dropped?: number; values?: unknown; etag?: string }
 const cases = JSON.parse(readFileSync(new URL('../../../contract/cases.json', import.meta.url), 'utf8')) as {
