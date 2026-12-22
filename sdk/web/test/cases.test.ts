@@ -8,7 +8,7 @@ interface AnswerCase { case: string; status: number; headers?: Record<string, st
 const cases = JSON.parse(readFileSync(new URL('../../../contract/cases.json', import.meta.url), 'utf8')) as {
   batch_answers: AnswerCase[]; identify_answers: AnswerCase[]; feedback_answers: AnswerCase[]; config_answers: AnswerCase[];
   config_reads: { values: Record<string, unknown>; reads: { key: string; as: string; default: any; gives: unknown }[] }; // any: each kind of read has its own type
-  events: { case: string; name?: string; name_repeat?: [string, number]; props?: Record<string, unknown>; prop_repeat?: [string, number]; good: boolean }[];
+  events: { case: string; name?: string; name_repeat?: [string, number]; props?: Record<string, unknown>; prop_repeat?: [string, number]; prop_nested?: number; good: boolean }[];
   feedback: { case: string; kind: any; score: number | null; message?: string; message_repeat?: [string, number]; good: boolean }[]; // any: also kinds that do not exist
   waits: { failures: number; from: number; to: number }[];
 };
@@ -37,7 +37,7 @@ async function nextAfter({ clock, server }: World, path: string, seconds: number
 for (const c of cases.batch_answers) test(`batch: ${c.case}`, async () => {
   const w = world();
   w.dwell.setConsent(true);
-  w.dwell.track('one'); // with app_opened these are two events
+  w.dwell.setInUse(true); w.dwell.track('one'); // with app_opened these are two events
   await settle();
   once(w.server, '/v1/batch', c);
   await w.dwell.flush(); await settle();
@@ -54,7 +54,7 @@ for (const c of cases.batch_answers) test(`batch: ${c.case}`, async () => {
   } else {
     assert.equal(sent.length, 1); assert.equal(waiting, 2);
     await nextAfter(w, '/v1/batch', c.do === 'wait' ? c.seconds! : 5);
-    assert.deepEqual(w.server.of('/v1/batch')[1]!.body.events, sent[0]!.body.events, 'a retry changes nothing in the events');
+    assert.deepEqual(w.server.of('/v1/batch')[1]!.body.events.slice(0, 2), sent[0]!.body.events, 'a retry changes nothing in the events');
   }
 });
 
@@ -121,13 +121,19 @@ test('config: reads', () => {
   }
 });
 
+/** This many groups inside each other, the outermost included. */
+const nested = (levels: number) => { let value: unknown = 1; for (let i = 0; i < levels; i++) value = { p: value }; return value as Record<string, unknown>; };
 const full = (text: string | undefined, repeat: [string, number] | undefined) => repeat ? repeat[0].repeat(repeat[1]) : text!;
 
+const own: typeof cases.events = [
+  { case: '20 levels', name: 'x', prop_nested: 20, good: true }, { case: '21 levels', name: 'x', prop_nested: 21, good: false }, { case: 'so deep that recursion would fail', name: 'x', prop_nested: 200_000, good: false },
+  { case: 'brackets in a text are no levels', name: 'x', props: { a: '{[\\"'.repeat(50) }, good: true }, { case: 'lists are levels', name: 'x', props: { a: JSON.parse('['.repeat(20) + ']'.repeat(20)) }, good: false },
+];
 test('events: what is kept', async () => {
-  for (const c of cases.events) {
+  for (const c of [...cases.events, ...own]) {
     const { dwell, store } = world({ url: 'https://dwell.example' }, {});
     dwell.setConsent(true);
-    dwell.track(full(c.name, c.name_repeat), c.prop_repeat ? { k: full('', c.prop_repeat) } : c.props);
+    dwell.track(full(c.name, c.name_repeat), c.prop_nested ? nested(c.prop_nested) : c.prop_repeat ? { k: full('', c.prop_repeat) } : c.props);
     const { waiting, dropped } = await dwell.status();
     assert.deepEqual([waiting, dropped.invalid], c.good ? [2, 0] : [0, 1], c.case);
     if (c.good && c.props) assert.deepEqual(JSON.parse(store.recent(1e6)[1]!.text).props, c.props);

@@ -1,7 +1,7 @@
 // The client itself: who, when, and sending. Browser tabs and the Electron main process share all of it.
 import { Config, type ControlOptions, type Controls, type Details } from './controls.ts';
 import { type Platform, type Server, Wait, ask, why } from './platform.ts';
-import { type Answer, type Kind, type Props, type Verdict, MAX_BATCH, MAX_EVENTS, MAX_LAST, address, goodEvent, goodFeedback, goodVersion, isGroup, json, judge, parse, subject, uuid } from './rules.ts';
+import { type Answer, type Kind, type Props, type Request, type Verdict, MAX_BATCH, MAX_EVENTS, MAX_LAST, address, goodEvent, goodFeedback, goodVersion, isGroup, json, judge, parse, subject, uuid } from './rules.ts';
 import { type Item, type Lost, type Row, counts } from './store.ts';
 
 export interface Options {
@@ -9,7 +9,7 @@ export interface Options {
   url: string;
   /** Public. It says which app this is and cannot read anything. */
   appKey: string;
-  /** The version of the app, for example "2.1.0". */
+  /** The version of the app, for example "2.1.0". At most 50 letters, the rest is cut off. */
   version: string;
   controls?: ControlOptions;
 }
@@ -51,7 +51,10 @@ export interface Dwell {
   readonly config: Controls;
 }
 
-const MINUTE = 60_000, SESSION = 30 * MINUTE, SIGN = 4 * MINUTE, SOON = 30_000, MANY = 20, REQUEST_SECONDS = 30, ENVELOPE = 500, PAGE_CHANGE = 10_000;
+/** `last` is the time of the newest event, `front` the one of the last `app_opened` or `app_closed`. */
+interface Session { id: string; last: number; front: number }
+
+const MINUTE = 60_000, SESSION = 30 * MINUTE, SIGN = 4 * MINUTE, SOON = 30_000, MANY = 20, REQUEST_SECONDS = 30, ENVELOPE = 500, MOMENT = 10_000;
 
 export class Core implements Dwell {
   readonly config: Config;
@@ -60,11 +63,12 @@ export class Core implements Dwell {
   private version: string;
   private wait: Wait;
   private run = uuid();
-  private trouble: string | null = null;
+  /** What went wrong, by the kind of request, until the same thing works again. */
+  private trouble: Partial<Record<Request | 'address', string>> = {};
   private inUse = false;
-  /** Whether `app_opened` was recorded for the present use. */
+  /** Whether `app_opened` was recorded, or was not needed, for the present stay in front. */
   private opened = false;
-  private left = false;
+  private returns = false;
   private touched = 0;
   private resting = false;
   private closed = false;
@@ -78,13 +82,13 @@ export class Core implements Dwell {
   private stopSending?: () => void;
   private stopTicking?: () => void;
 
-  constructor(options: Options, out: Platform) {
+  constructor(given: Options, out: Platform) {
+    const options = { ...given }; // also when an app in plain JavaScript gives nothing
     this.out = out;
-    this.version = String(options.version);
+    this.version = goodVersion(options.version);
     const to = address(options.url);
     this.server = { appKey: options.appKey, base: 'base' in to ? to.base : undefined };
-    if ('wrong' in to) this.trouble = to.wrong;
-    else if (!goodVersion(this.version)) this.trouble = 'The version of the app is longer than 50 characters, so Dwell refuses everything.';
+    if ('wrong' in to) this.trouble.address = to.wrong;
     // A new key or address is not the one that has to wait, for example a day after a wrong key.
     const { store } = out, target = `${options.url} ${options.appKey}`;
     if (store.get('target') !== target) for (const [key, value] of [['wait', null], ['config.wait', null], ['target', target]] as const) store.set(key, value);
@@ -92,6 +96,7 @@ export class Core implements Dwell {
     this.config = new Config(out, this.server, options.controls ?? {}, () => ({ install: this.id('install'), platform: out.name, version: this.version, ...out.about() }), () => this.using());
     if (out.off) return;
     if (!out.pages) this.wait.early();
+    if (store.get('consent') === '0') void store.forget(); // an end in the middle of a refusal
     this.config.plan();
     void this.sendWaiting();
   }
@@ -110,8 +115,8 @@ export class Core implements Dwell {
   private setPerson(sub: string, done: boolean) { this.out.store.set('person', json({ sub, done })); }
 
   /** The running session, or null when the next event starts a new one. */
-  private session(): { id: string; last: number } | null {
-    const s = parse(this.out.store.get('session')) as { id: string; last: number } | null;
+  private session(): Session | null {
+    const s = parse(this.out.store.get('session')) as Session | null;
     return s && Math.abs(this.now - s.last) < SESSION ? s : null;
   }
 
@@ -121,7 +126,7 @@ export class Core implements Dwell {
   }
   /** Also called when another tab changed it. */
   consentChanged() {
-    if (this.consent) { if (this.inUse && !this.opened) this.record('app_opened'); this.tick(); return; }
+    if (this.consent) { if (this.inUse) this.open(); this.tick(); return; }
     this.cancel.abort(); this.cancel = new AbortController();
     this.opened = false;
     this.out.store.set('session', null);
@@ -132,7 +137,8 @@ export class Core implements Dwell {
   identify(token: string) {
     if (!this.consent) return;
     const sub = subject(token), person = this.person();
-    if (!sub) { this.trouble = 'The token does not say who signed in.'; return; }
+    if (!sub) { this.trouble.identify = 'The token does not say who signed in.'; return; }
+    delete this.trouble.identify;
     if (person?.sub === sub && person.done) return;
     if (person && person.sub !== sub) this.reset();
     this.setPerson(sub, false);
@@ -146,9 +152,9 @@ export class Core implements Dwell {
 
   track(name: string, props?: Props) {
     if (!this.consent) return;
-    const text = goodEvent(name, this.version, props);
+    const text = goodEvent(name, props);
     if (text !== null) return this.record(name, text);
-    this.trouble = `The event "${String(name).slice(0, 100)}" was not kept. A name has 1 to 100 letters, and the properties are one object of at most 8 KB.`;
+    this.trouble.batch = `The event "${String(name).slice(0, 100)}" was not kept. A name has 1 to 100 letters, and the properties are one object of at most 8 KB and 20 levels.`;
     void this.out.store.lose(1);
   }
 
@@ -158,25 +164,28 @@ export class Core implements Dwell {
     let session = this.session();
     if (!session) {
       if (name === 'app_closed' || name === 'events_dropped') return;
-      session = { id: uuid(), last: 0 };
+      session = { id: uuid(), last: 0, front: 0 };
       if (name === 'app_active') name = 'app_opened';
-      else if (name !== 'app_opened') this.keep('app_opened', '{}', session.id);
-      this.opened = this.inUse || !this.left;
+      else if (name !== 'app_opened') session = this.keep('app_opened', '{}', session, undefined, -1);
     }
-    if (name === 'app_opened') this.opened = this.inUse || !this.left;
-    this.keep(name, props, session.id, reported);
+    this.keep(name, props, session, reported);
   }
 
-  private keep(name: string, props: string, session: string, reported?: Lost) {
-    const { store, clock } = this.out, ts = this.now, id = uuid(ts);
-    const text = `${json({ event_id: id, ts, visitor: this.id('visitor'), session, name, version: this.version }).slice(0, -1)},"props":${props}}`;
-    store.set('session', json({ id: session, last: ts }));
-    void store.add({ id, name, ts, forward: clock.forward(), run: this.run, text, size: new TextEncoder().encode(text).length }, reported)
+  /** Two events of a session are never at the same time. Reports could not tell which came first. */
+  private keep(name: string, props: string, session: Session, reported?: Lost, shift = 0): Session {
+    const { store, clock } = this.out, { now } = this, ahead = session.last + 1 - now;
+    if (ahead > 0 && ahead < MOMENT) shift = ahead; // more than that is a clock that was set back
+    const ts = now + shift, id = uuid(ts), next = { id: session.id, last: ts, front: name === 'app_opened' || name === 'app_closed' ? ts : session.front };
+    const text = `${json({ event_id: id, ts, visitor: this.id('visitor'), session: session.id, name, version: this.version }).slice(0, -1)},"props":${props}}`;
+    store.set('session', json(next));
+    void store.add({ id, name, ts, forward: clock.forward() + shift, run: this.run, text, size: new TextEncoder().encode(text).length }, reported)
       .then(waiting => waiting >= MANY ? this.send() : this.soon());
+    return next;
   }
 
   feedback(kind: Kind, score: number | null, message = ''): boolean {
-    if (!goodVersion(this.version) || !goodFeedback(kind, score, message)) return false;
+    if (typeof message === 'string') message = message.trim();
+    if (this.closed || !goodFeedback(kind, score, message)) return false;
     if (!this.out.off) void this.out.store.put({ id: uuid(this.now), feedback: { version: this.version, kind, score: score ?? null, message } }).then(() => this.send());
     return true;
   }
@@ -192,19 +201,37 @@ export class Core implements Dwell {
     if (inUse === true) {
       this.touched = this.now;
       if (this.inUse) return;
-      const { store, pages } = this.out, first = !this.left;
       this.inUse = true;
-      // The page before this one closed a moment ago: another page of the same website is not a new opening.
-      if (pages && first && this.session() && Math.abs(this.now - Number(store.get('closed'))) < PAGE_CHANGE) this.opened = this.consent;
-      if (!this.opened) this.record('app_opened');
+      this.open();
       this.tick();
-      if (!first) this.wake(); else if (!pages) this.config.plan();
+      if (this.returns) this.wake(); else if (!this.out.pages) this.config.plan();
+      this.returns = true;
     } else if (this.inUse) {
-      if (this.opened) { this.record('app_closed'); this.out.store.set('closed', String(this.now)); }
-      this.inUse = this.opened = false; this.left = true;
+      this.inUse = this.opened = false;
+      this.stamp();
+      if (!this.elsewhere()) this.record('app_closed');
       this.sendLast();
       void this.last.then(() => this.send());
     }
+  }
+
+  /** Coming to the front. Not again after `track` has just started the visit, nor when the app was in front a moment ago, for example in another tab or on the page before. */
+  private open() {
+    if (this.opened || !this.consent) return;
+    this.opened = true;
+    const session = this.session();
+    if (!session || Math.abs(this.now - session.front) >= MOMENT && !this.elsewhere()) this.record('app_opened');
+    this.stamp();
+  }
+
+  /** Each visible page of a website leaves the time here, so the last one that goes away is the end. */
+  private pages(): Record<string, unknown> { const p = parse(this.out.store.get('pages')); return isGroup(p) ? p : {}; }
+  private fresh(at: unknown) { return Math.abs(this.now - Number(at)) < this.out.idle; }
+  private elsewhere() { return this.out.pages && Object.entries(this.pages()).some(([page, at]) => page !== this.run && this.fresh(at)); }
+  private stamp() {
+    if (!this.out.pages) return;
+    const others = Object.entries(this.pages()).filter(([page, at]) => page !== this.run && this.fresh(at)), all = this.inUse ? [...others, [this.run, this.now]] : others;
+    this.out.store.set('pages', all.length ? json(Object.fromEntries(all)) : null);
   }
 
   /** Somebody moved, typed or touched. */
@@ -221,6 +248,7 @@ export class Core implements Dwell {
     this.stopTicking?.();
     this.resting = this.inUse && !this.using();
     if (!this.using() || this.closed) return;
+    this.stamp();
     const last = this.session()?.last;
     let due = last === undefined ? SIGN : Math.min(last + SIGN - this.now, SIGN);
     if (due <= 0) { this.record('app_active'); due = SIGN; }
@@ -243,7 +271,7 @@ export class Core implements Dwell {
     return this.running ??= this.out.alone(async () => {
       this.pauseSending();
       while (this.again) { this.again = false; await this.round(); }
-    }).catch(() => { /* a lock that the browser took away: the next timer tries again */ }).finally(() => { this.running = undefined; this.next(); });
+    }).catch(() => { this.again = false; this.wait.after({ do: 'back_off' }, 'Sending is not possible now.'); }).finally(() => { this.running = undefined; this.next(); });
   }
   /** After the waiting time, if there is one. */
   private next() {
@@ -260,8 +288,7 @@ export class Core implements Dwell {
       if (!this.consent) return;
       const rows = this.sameAge((await store.first(this.limit, MAX_BATCH - ENVELOPE)).filter(row => !this.flying.has(row.id)));
       if (!rows.length || !this.consent) return;
-      await this.sendRows(rows);
-      if (this.consent) await this.report();
+      if (await this.sendRows(rows) && this.inUse && this.consent) await this.report();
     }
   }
 
@@ -272,8 +299,8 @@ export class Core implements Dwell {
     if ('feedback' in item) {
       const answer = await this.post('/v1/feedback', json({ id: item.id, install, platform, ...item.feedback })), verdict = judge('feedback', answer, item.id);
       if (this.closed) return;
-      if (verdict.do === 'delete') this.arrived();
-      else if (verdict.do === 'drop') this.trouble = 'Dwell refused a feedback.';
+      if (verdict.do === 'delete') this.arrived('feedback');
+      else if (verdict.do === 'drop') this.trouble.feedback = 'Dwell refused a feedback.';
       else return this.later(verdict, answer);
       return store.take(item.id);
     }
@@ -285,22 +312,22 @@ export class Core implements Dwell {
     const newest = (await store.items()).find(i => i.id === item.id);
     if (!newest || !('link' in newest)) return;
     if (newest.link.token !== token && verdict.do !== 'delete') return;
-    if (verdict.do === 'delete') { this.arrived(); this.trouble = null; if (current()) this.setPerson(sub, true); }
+    if (verdict.do === 'delete') { this.arrived('identify'); if (current()) this.setPerson(sub, true); }
     else if (verdict.do === 'new_visitor') {
       if (current()) {
         this.reset();
         if (!again) { this.setPerson(sub, false); await store.put({ id: this.id('visitor'), link: { sub, token, again: true } }); }
       }
-      if (again) this.trouble = 'Dwell did not link the person who signed in.';
+      if (again) this.trouble.identify = 'Dwell did not link the person who signed in.';
     } else if (verdict.do === 'drop') {
       if (current()) store.set('person', null);
-      this.trouble = answer.status === 403 ? 'Dwell refused the sign-in token. Get a new one and call identify again.' : 'Dwell refused a sign-in.';
+      this.trouble.identify = answer.status === 403 ? 'Dwell refused the sign-in token. Get a new one and call identify again.' : 'Dwell refused a sign-in.';
     } else return this.later(verdict, answer);
     await store.take(item.id);
   }
 
-  private later(verdict: Verdict, answer: Answer) { this.trouble = null; this.wait.after(verdict, why(answer)); }
-  private arrived() { this.wait.clear(); this.out.store.set('sent', String(this.now)); }
+  private later(verdict: Verdict, answer: Answer) { this.wait.after(verdict, why(answer)); }
+  private arrived(what: Request) { delete this.trouble[what]; this.wait.clear(); this.out.store.set('sent', String(this.now)); }
 
   /** The device clock at sending, in the sense of the clock that the event was recorded with. The server finds the age of an event from it. */
   private sentAt(row: Row): number {
@@ -313,26 +340,31 @@ export class Core implements Dwell {
     return rows.filter(row => Math.abs(this.sentAt(row) - at!) <= 1000);
   }
 
-  private async sendRows(rows: Row[], keepalive = false) {
-    const batch = uuid(this.now), head = json({ batch, sent_at: this.sentAt(rows[0]!), install: this.id('install'), platform: this.out.name });
+  /** Says whether a receipt came. */
+  private async sendRows(rows: Row[], keepalive = false): Promise<boolean> {
+    const at = this.sentAt(rows[0]!), latest = Math.max(...rows.map(row => row.ts));
+    // Many events in one moment got times a little ahead, see keep().
+    const batch = uuid(this.now), head = json({ batch, sent_at: latest - at < MOMENT ? Math.max(at, latest) : at, install: this.id('install'), platform: this.out.name });
     const answer = await this.post('/v1/batch', `${head.slice(0, -1)},"events":[${rows.map(row => row.text).join()}]}`, keepalive);
-    if (this.consent) await this.received(rows, batch, answer);
+    return this.consent && this.received(rows, batch, answer);
   }
 
-  private async received(rows: Row[], batch: string, answer: Answer) {
+  private async received(rows: Row[], batch: string, answer: Answer): Promise<boolean> {
     const verdict = judge('batch', answer, batch);
     if (verdict.do === 'delete') {
       const { refused } = parse(answer.body) as { refused?: unknown }, bad = new Set(Array.isArray(refused) ? refused : []);
       await this.out.store.remove(rows.map(row => row.id), rows.reduce((n, row) => n + (bad.has(row.id) ? counts(row) : 0), 0));
-      this.arrived();
+      this.arrived('batch');
       this.limit = MAX_EVENTS;
-    } else if (verdict.do === 'split' && rows.length > 1) this.limit = Math.floor(rows.length / 2);
+      return true;
+    }
+    if (verdict.do === 'split' && rows.length > 1) this.limit = Math.floor(rows.length / 2);
     else this.later(verdict, answer);
+    return false;
   }
 
-  /** Says how many events were lost, once something can arrive again. */
+  /** Says how many events were lost. Only after a receipt and while the app is in use, so it never makes a visit that did not happen. */
   private async report() {
-    if (this.wait.left() > 0) return;
     const { lost } = await this.out.store.waiting();
     if (lost.full + lost.refused + lost.invalid > 0) this.record('events_dropped', json(lost), lost);
   }
@@ -343,13 +375,13 @@ export class Core implements Dwell {
     const rows = this.sameAge(this.out.store.recent(MAX_LAST - ENVELOPE)).slice(0, this.limit);
     if (!rows.length) return;
     this.flying = new Set(rows.map(row => row.id));
-    this.last = this.sendRows(rows, true).finally(() => { this.flying.clear(); this.next(); });
+    this.last = this.sendRows(rows, true).then(() => {}).finally(() => { this.flying.clear(); this.next(); });
   }
 
   async status(): Promise<Status> {
     const { store } = this.out, [{ events, lost }, items] = await Promise.all([store.waiting(), store.items()]), sent = store.get('sent');
-    const memory = store.saved || this.out.off ? null : 'The storage cannot be used, or another process owns it. What waits is lost at the end.';
-    return { consent: this.consent, waiting: events, messages: items.length, dropped: lost, lastSent: sent === null ? null : Number(sent), problem: this.trouble ?? memory ?? this.wait.why(), saved: store.saved };
+    const { address, batch, identify, feedback } = this.trouble, memory = store.saved || this.out.off ? null : 'The storage cannot be used, or another process owns it. What waits is lost at the end.';
+    return { consent: this.consent, waiting: events, messages: items.length, dropped: lost, lastSent: sent === null ? null : Number(sent), problem: address ?? batch ?? identify ?? feedback ?? memory ?? this.wait.why(), saved: store.saved };
   }
 
   async flush() { this.wait.early(true); await this.last; await this.send(); }

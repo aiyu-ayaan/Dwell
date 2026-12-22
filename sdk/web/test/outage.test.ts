@@ -56,7 +56,7 @@ test('an answer that never ends is not read to its end', async () => {
 
 test('a full queue: the oldest go, and the number reported is the real one', async () => {
   const max = 20_000, w = world({}, { store: new MemoryStore(max) });
-  w.dwell.setConsent(true);
+  w.dwell.setConsent(true); w.dwell.setInUse(true);
   w.server.down = true;
   w.dwell.feedback('idea', null, 'Keep me'); w.dwell.identify(token('7'));
   for (let i = 0; i < 300; i++) w.dwell.track('step', { i });
@@ -80,7 +80,7 @@ test('lost events that nobody could report yet survive a restart', async () => {
   w.server.down = true;
   w.dwell.track(''); w.dwell.track('good'); await settle();
   w.server.down = false;
-  w.again();
+  w.again().setInUse(true);
   await w.clock.go(MINUTE);
   assert.deepEqual([...w.server.events.values()].find(e => e.name === 'events_dropped')?.props, { full: 0, refused: 0, invalid: 1 });
 });
@@ -123,7 +123,7 @@ test('a computer that slept with events waiting, in a browser whose clock stands
   w.dwell.setConsent(true); w.dwell.track('before');
   w.clock.sleep(8 * HOUR);
   await w.dwell.flush(); await settle();
-  assert.deepEqual([...w.server.corrected.values()], [START, START]);
+  assert.deepEqual([...w.server.corrected.values()], [START - 1, START]);
 });
 
 test('a wrong key: once a day, until the key works', async () => {
@@ -254,4 +254,83 @@ test('nothing throws, whatever comes in', async () => {
   await w.dwell.flush(); await settle();
   const e = [...w.server.events.values()].find(x => x.name === 'half an emoji')!;
   assert.deepEqual(e.props, { text: '\ufffd', path: 'C:\\ud83d' });
+});
+
+test('lost events are reported after a receipt, and only while somebody uses the app', async () => {
+  const w = world();
+  w.dwell.setConsent(true); w.dwell.setInUse(true); w.dwell.track(''); await settle();
+  w.server.answer = a => a.path !== '/v1/batch' ? undefined : a.body.events.length > 1 ? { status: 413 } : { status: 500 };
+  w.dwell.track('a'); await w.dwell.flush(); await settle();
+  assert.equal((await w.dwell.status()).dropped.invalid, 1, 'a smaller batch is no receipt');
+  w.server.answer = undefined;
+  w.dwell.setInUse(false);
+  await w.clock.go(5 * MINUTE);
+  assert.deepEqual(w.server.names(), ['app_opened', 'a', 'app_closed']);
+  w.dwell.setInUse(true);
+  await w.clock.go(MINUTE);
+  assert.deepEqual(w.server.names().slice(3), ['app_opened', 'events_dropped']);
+});
+
+test('a problem goes away when the same thing works again', async () => {
+  const w = world(), problem = async () => (await w.dwell.status()).problem;
+  w.dwell.setConsent(true);
+  w.dwell.track(''); w.dwell.track('good'); await settle();
+  assert.match((await problem())!, /was not kept/);
+  await w.dwell.flush(); await settle();
+  assert.equal(await problem(), null);
+  w.server.answer = a => a.path === '/v1/identify' ? { status: 403 } : undefined;
+  w.dwell.identify(token('7')); await settle();
+  w.dwell.track('more'); await w.dwell.flush(); await settle();
+  assert.match((await problem())!, /token/, 'events that arrive do not make a sign-in');
+  w.server.answer = undefined;
+  w.dwell.identify(token('7')); await settle();
+  assert.equal(await problem(), null);
+});
+
+test('feedback: judged as it is sent, without the spaces around it, and refused after the end', async () => {
+  const w = world();
+  assert.equal(w.dwell.feedback('idea', null, `  ${'x'.repeat(5000)}\n`), true);
+  await settle();
+  assert.equal(([...w.server.feedback.values()][0] as { message: string }).message, 'x'.repeat(5000));
+  await w.dwell.close();
+  assert.equal(w.dwell.feedback('idea', null, 'late'), false);
+});
+
+test('a version over 50 letters is cut, so its events arrive', async () => {
+  const w = world({ version: 'v'.repeat(60) });
+  w.dwell.setConsent(true); w.dwell.track('a'); w.dwell.feedback('rating', 5);
+  await w.clock.go(MINUTE);
+  assert.deepEqual([...w.server.events.values()].map(e => e.version.length), [50, 50]);
+  assert.equal(w.server.feedback.size, 1);
+});
+
+test('before consent nothing is counted as lost either', async () => {
+  const w = world();
+  w.dwell.track(''); w.dwell.track('x', { deep: 1n });
+  assert.deepEqual((await w.dwell.status()).dropped, { full: 0, refused: 0, invalid: 0 });
+});
+
+test('sending that fails in an unexpected way waits before the next try', async () => {
+  let tries = 0;
+  const w = world({}, { alone: () => { tries++; return Promise.reject(new DOMException('no', 'SecurityError')); } });
+  w.dwell.setConsent(true); w.dwell.track('a');
+  await w.clock.go(MINUTE);
+  assert.ok(tries > 0 && tries < 6, `${tries} tries in a minute`);
+});
+
+test('a page that goes away sends one last request that outlives it, at most 60 KB', async () => {
+  const w = world();
+  w.dwell.setConsent(true); w.dwell.setInUse(true);
+  await w.dwell.flush(); await settle();
+  w.server.asked = [];
+  for (let i = 0; i < 15; i++) w.dwell.track('big', { text: 'x'.repeat(7000) });
+  w.dwell.setInUse(false);
+  const [last] = w.server.of('/v1/batch');
+  assert.ok(last, 'made at once, without waiting for storage');
+  assert.equal(last.keepalive, true);
+  const size = JSON.stringify(last.body).length;
+  assert.ok(size > 50_000 && size <= 60_000, String(size));
+  await settle();
+  assert.equal(w.server.names().filter(n => n === 'big').length, 15, 'the rest follows when the page is still there');
+  assert.equal(w.server.of('/v1/batch').slice(1).some(a => a.keepalive), false);
 });

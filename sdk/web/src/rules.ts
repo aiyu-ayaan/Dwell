@@ -4,7 +4,7 @@ export type Props = Record<string, unknown>;
 export type Values = Record<string, unknown>;
 
 export const MAX_MESSAGE = 5000, MAX_EVENTS = 500, MAX_BATCH = 900_000, MAX_LAST = 60_000, MAX_ANSWER = 1_000_000;
-const MAX_NAME = 100, MAX_PROPS = 8 * 1024, MAX_VERSION = 50, DAY = 86_400, KINDS: unknown[] = ['problem', 'idea', 'rating', 'other'];
+const MAX_NAME = 100, MAX_PROPS = 8 * 1024, MAX_VERSION = 50, MAX_DEPTH = 20, DAY = 86_400, KINDS: unknown[] = ['problem', 'idea', 'rating', 'other'];
 
 const encoder = new TextEncoder();
 export const bytes = (text: string) => encoder.encode(text).length;
@@ -19,14 +19,22 @@ export function parse(text: string | null | undefined): unknown {
   try { return JSON.parse(text ?? 'null') as unknown; } catch { return null; }
 }
 
-export const goodVersion = (version: unknown): version is string => typeof version === 'string' && letters(version) <= MAX_VERSION && !version.includes('\0');
+/** Whether groups and lists are at most 20 deep. The intake cannot read a much deeper one and refuses the whole batch with it, for ever. */
+function flat(text: string) {
+  let depth = 0;
+  for (const [sign] of text.replace(/"(?:[^"\\]|\\.)*"/g, '').matchAll(/[[\]{}]/g)) if ((depth += sign === '{' || sign === '[' ? 1 : -1) > MAX_DEPTH) return false;
+  return true;
+}
+
+/** The server refuses everything with a longer version. */
+export const goodVersion = (version: unknown) => [...String(version).replaceAll('\0', '')].slice(0, MAX_VERSION).join('');
 
 /** The properties as JSON, or null when the server would refuse the event. */
-export function goodEvent(name: unknown, version: string, props: unknown = {}): string | null {
-  if (typeof name !== 'string' || !name.trim() || letters(name) > MAX_NAME || !goodVersion(version) || !isGroup(props)) return null;
+export function goodEvent(name: unknown, props: unknown = {}): string | null {
+  if (typeof name !== 'string' || !name.trim() || letters(name) > MAX_NAME || !isGroup(props)) return null;
   try { // a circle or a BigInt has no JSON
     const text = json(props);
-    return isGroup(parse(text)) && bytes(text) <= MAX_PROPS ? text : null;
+    return bytes(text) <= MAX_PROPS && flat(text) && isGroup(parse(text)) ? text : null;
   } catch { return null; }
 }
 
