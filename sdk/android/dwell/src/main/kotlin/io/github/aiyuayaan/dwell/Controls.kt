@@ -142,7 +142,10 @@ public class DwellControls internal constructor() {
     }
 
     /** Gives whether the values differ from the last ones. */
-    internal fun save(values: JSONObject, etag: String): Boolean {
+    internal fun save(answer: JSONObject, etag: String): Boolean {
+        // A value nested deeper could not be written and would take the others with it.
+        val values = JSONObject()
+        for (key in answer.keys()) answer.opt(key).let { if (fits(it, 100)) values.put(key, it) }
         val changed = !same(newest, values)
         synchronized(this) {
             this.etag = etag
@@ -151,9 +154,10 @@ public class DwellControls internal constructor() {
         }
         file?.let { file ->
             try {
+                val text = JSONObject().put("values", values).put("etag", etag).toString().toByteArray()
                 val out = file.startWrite()
                 try {
-                    out.write(JSONObject().put("values", values).put("etag", etag).toString().toByteArray())
+                    out.write(text)
                     file.finishWrite(out)
                 } catch (_: IOException) {
                     file.failWrite(out)
@@ -232,6 +236,16 @@ internal class Asker(private val env: Env, private val store: Store, private val
 
     private fun answered(answer: Answer) {
         asking = false
+        var found = Refresh.FAILED
+        try {
+            found = understood(answer)
+        } finally {
+            waiting.forEach { it(found) }
+            waiting.clear()
+        }
+    }
+
+    private fun understood(answer: Answer): Refresh {
         val verdict = judge(Ask.CONTROLS, "", answer)
         val found = when (verdict) {
             is Do.Save -> if (controls.save(verdict.values, verdict.etag)) Refresh.CHANGED else Refresh.SAME
@@ -246,8 +260,7 @@ internal class Asker(private val env: Env, private val store: Store, private val
             controls.info = controls.info.copy(lastAnswer = env.now().wall, problem = null)
             pause.over()
         }
-        waiting.forEach { it(found) }
-        waiting.clear()
+        return found
     }
 }
 

@@ -116,6 +116,24 @@ class ControlsTest {
         assertEquals("Dwell is busy and asked to wait.", config.info().problem)
     }
 
+    @Test fun a_value_nested_too_deep_counts_as_missing_and_the_others_stay() {
+        fun deep(levels: Int) = "[".repeat(levels) + "]".repeat(levels)
+        for (levels in listOf(101, 400)) {
+            values = """{"limit":$levels,"deep":${deep(levels)},"most":${deep(100)}}"""
+            phone.client(ControlSettings(apply = Apply.AT_ONCE))
+            phone.pass(10_000)
+            assertEquals("$levels", Refresh.SAME, refresh())
+            assertEquals(listOf(levels.toLong(), 5L), listOf(config.long("limit"), config.long("deep", 5)))
+            assertEquals(setOf("limit", "most"), config.all().keys)
+            assertEquals(listOf("controls.json", "queue.db"), folder.root.list()!!.filter { "journal" !in it }.sorted())
+        }
+        // No parser reads this one, but whoever asked is told.
+        values = """{"limit":1,"deep":${deep(200_000)}}"""
+        phone.pass(10_000)
+        assertEquals(Refresh.FAILED, refresh())
+        assertEquals(400L, config.long("limit"))
+    }
+
     @Test fun a_broken_file_gives_the_defaults_and_the_next_answer_repairs_it() {
         phone.client()
         File(folder.root, "controls.json").writeText("""{"values":{"limit":""")
