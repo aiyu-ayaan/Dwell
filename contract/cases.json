@@ -88,7 +88,9 @@
     { "case": "101 signs outside the first plane", "name_repeat": ["😀", 101], "good": false },
     { "case": "properties of 8 KB", "name": "x", "prop_repeat": ["x", 8184], "good": true },
     { "case": "properties one byte over 8 KB", "name": "x", "prop_repeat": ["x", 8185], "good": false },
-    { "case": "properties over 8 KB in bytes, not in letters", "name": "x", "prop_repeat": ["é", 4093], "good": false }
+    { "case": "properties over 8 KB in bytes, not in letters", "name": "x", "prop_repeat": ["é", 4093], "good": false },
+    { "case": "properties nested 20 levels", "name": "x", "prop_nested": 20, "good": true },
+    { "case": "properties nested 21 levels", "name": "x", "prop_nested": 21, "good": false }
   ],
   "feedback": [
     { "case": "a rating without a text", "kind": "rating", "score": 5, "message": "", "good": true },

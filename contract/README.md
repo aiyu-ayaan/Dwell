@@ -29,7 +29,7 @@ All IDs are UUIDs. Times are milliseconds since 1970 on the device clock. `event
 
 An event is refused when its name is empty or longer than 100 characters, its version is longer than 50, its properties are larger than 8 KB, or it is older than 90 days.
 
-`props` holds custom fields: any JSON object, best with text, numbers, or true and false. They appear in the admin app by themselves, under the name used here, up to 100 characters each. A field should keep one kind of value, because numbers mixed with text have no average. Never send names, email addresses or passwords in a field.
+`props` holds custom fields: any JSON object, best with text, numbers, or true and false. A batch with an event nested more than about 120 levels is refused whole with 400, so the libraries stop at 20. They appear in the admin app by themselves, under the name used here, up to 100 characters each. A field should keep one kind of value, because numbers mixed with text have no average. Never send names, email addresses or passwords in a field.
 
 ## Say who signed in
 
