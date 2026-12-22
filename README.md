@@ -100,7 +100,7 @@ Measured on one laptop with made-up events. All numbers and the method are in [d
 - **One person on several devices** counts once when your app calls `identify` with a token that your backend signs, and `reset` at sign-out. An app without sign-in skips both, and each install counts as one person.
 - **Planned:** the libraries notice sign-in and sign-out by themselves, and Dwell accepts the tokens of your login service, so your app needs no such code ([#25](https://github.com/aiyu-ayaan/Dwell/issues/25)). This is not built yet.
 
-The libraries are not published to crates.io, npm or Maven Central, so for now they are used from this repository. Tried so far in tests, headless and real Chrome, Electron on Linux and an Android emulator. Not yet tried: Windows, macOS, Firefox, Safari, a real phone and a real Tauri app.
+The libraries are not published to crates.io, npm or Maven Central, so for now they are used from this repository. Tried so far: automated tests, headless Chrome, Electron on Linux and an Android emulator. Not yet tried: Windows, macOS, Firefox, Safari, a real phone and a real Tauri app.
 
 ## Quick start
 
