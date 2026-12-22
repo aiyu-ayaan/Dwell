@@ -69,7 +69,7 @@ form, .sent { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.125em
 .ask { min-width: 0; font-size: .9375em; font-weight: 560; }
 .optional, .hint { color: var(--soft); font-weight: 400; }
 /* As high as a finger needs, without moving the lines around it. */
-.clear { margin: -10px 0; padding: 0; background: none; font-size: .875em; text-decoration: underline; text-underline-offset: .2em; }
+.clear { min-width: 44px; margin: -10px 0; padding: 0; text-align: end; background: none; font-size: .875em; text-decoration: underline; text-underline-offset: .2em; }
 .clear:hover { text-decoration-thickness: 2px; }
 /* One frame that is divided, for the kinds and for the numbers. The dividers are the gaps, so they are right in a second line too. */
 .row { display: flex; flex-wrap: wrap; gap: 1px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--line) 45%, var(--panel)); }
