@@ -70,7 +70,6 @@ export class Core implements Dwell {
   private opened = false;
   private returns = false;
   private touched = 0;
-  private resting = false;
   private closed = false;
   private again = false;
   private running?: Promise<void>;
@@ -199,8 +198,8 @@ export class Core implements Dwell {
   setInUse(inUse: boolean) {
     if (this.out.off || this.closed) return;
     if (inUse === true) {
+      if (this.inUse) return this.touch();
       this.touched = this.now;
-      if (this.inUse) return;
       this.inUse = true;
       this.open();
       this.tick();
@@ -236,8 +235,11 @@ export class Core implements Dwell {
 
   /** Somebody moved, typed or touched. */
   touch() {
+    const pause = this.now - this.touched;
     this.touched = this.now;
-    if (this.resting) { this.tick(); this.config.plan(); }
+    if (!this.inUse || pause < Math.min(this.out.idle, SESSION)) return;
+    if (!this.session()) { this.opened = false; this.open(); } // the visit ended while nobody was there
+    this.tick(); this.config.plan();
   }
 
   /** The network returned or the app came to the front. */
@@ -246,7 +248,6 @@ export class Core implements Dwell {
   /** A sign of life every 4 minutes. Without it, reading for 10 minutes would count as nothing. */
   private tick() {
     this.stopTicking?.();
-    this.resting = this.inUse && !this.using();
     if (!this.using() || this.closed) return;
     this.stamp();
     const last = this.session()?.last;
@@ -379,9 +380,9 @@ export class Core implements Dwell {
   }
 
   async status(): Promise<Status> {
-    const { store } = this.out, [{ events, lost }, items] = await Promise.all([store.waiting(), store.items()]), sent = store.get('sent');
+    const { store } = this.out, { consent } = this, [{ events, lost }, items] = await Promise.all([store.waiting(), store.items()]), sent = store.get('sent');
     const { address, batch, identify, feedback } = this.trouble, memory = store.saved || this.out.off ? null : 'The storage cannot be used, or another process owns it. What waits is lost at the end.';
-    return { consent: this.consent, waiting: events, messages: items.length, dropped: lost, lastSent: sent === null ? null : Number(sent), problem: address ?? batch ?? identify ?? feedback ?? memory ?? this.wait.why(), saved: store.saved };
+    return { consent, waiting: events, messages: items.length, dropped: lost, lastSent: sent === null ? null : Number(sent), problem: address ?? batch ?? identify ?? feedback ?? memory ?? this.wait.why(), saved: store.saved };
   }
 
   async flush() { this.wait.early(true); await this.last; await this.send(); }

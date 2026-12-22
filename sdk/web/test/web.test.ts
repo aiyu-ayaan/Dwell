@@ -1,9 +1,9 @@
 // The website's client in Node, with a stand-in for the window. What needs a real browser is in browser.test.ts.
 import assert from 'node:assert/strict';
-import { afterEach, test } from 'node:test';
+import { afterEach } from 'node:test';
 import { createDwell } from '../src/index.ts';
 import { MemoryStore } from '../src/store.ts';
-import { FakeClock, FakeServer, HOUR, MINUTE, SECOND, START, settle } from './fake.ts';
+import { FakeClock, FakeServer, HOUR, MINUTE, SECOND, START, settle, test } from './fake.ts';
 
 /** Pages of one website: the same storage and clock, each with a window of its own. */
 function site() {
@@ -67,6 +67,16 @@ test('switching between two tabs, and two windows side by side, is one stay', as
   assert.deepEqual(seen().filter(([name]) => name === 'app_opened'), [['app_opened', 0]]);
   b.hide(); a.hide(); await clock.go(MINUTE);
   assert.equal(seen().at(-1)![0], 'app_closed');
+});
+
+test('a page that stayed open: the first input after a visit has ended starts the next one', async () => {
+  const { clock, page, seen } = site(), one = page(); one.dwell.setConsent(true);
+  await clock.go(45 * MINUTE);
+  one.happen('pointermove'); one.happen('pointermove'); await clock.go(MINUTE); one.hide(); await clock.go(MINUTE);
+  assert.deepEqual(seen(), [['app_opened', 0], ['app_active', 4 * MINUTE], ['app_opened', 45 * MINUTE], ['app_closed', 46 * MINUTE]]);
+  // A break within the visit is no new opening, also when the browser only says again that the page is visible.
+  one.show(); await clock.go(20 * MINUTE); one.happen('pageshow'); await clock.go(5 * MINUTE);
+  assert.deepEqual(seen().slice(4), [['app_opened', 47 * MINUTE], ['app_active', 51 * MINUTE], ['app_active', 67 * MINUTE], ['app_active', 71 * MINUTE]]);
 });
 
 test('only a person is input: a page that scrolls by itself is not', async () => {
