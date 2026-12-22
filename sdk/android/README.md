@@ -167,6 +167,8 @@ var draft by rememberFeedbackDraft()
 DwellFeedbackForm(draft, { draft = it }, onSend = { draft = draft.send() }, onClose = close)
 ```
 
+Do not put the form inside `Modifier.height(IntrinsicSize.…)` or `width(IntrinsicSize.…)`: it measures the room it has, and Compose stops the app there.
+
 With no Compose at all: `Dwell.feedback(FeedbackKind.PROBLEM, message = "The export stops")`. It says at once whether it is valid.
 
 Never lead from a rating to a Google Play review.
