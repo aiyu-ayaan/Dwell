@@ -59,7 +59,7 @@ dwell.set_in_use(false);  // it is not, or there was no input for 5 minutes
 - An event with an empty name, a name over 100 characters, more than 8 KB of fields, or fields nested more than 20 levels is not saved, and counts as `invalid`.
 - Never put names, email addresses or passwords in fields.
 - **Call `set_in_use`.** A library cannot see windows, and time of use is measured from it. It also keeps controls fresh. Without it a visit is only as long as the time between its events.
-- Leaving and coming back within a second, as when the focus goes from one window to another, does not count as leaving.
+- Leaving and coming back within a second, as when the focus goes from one window to another, does not count as leaving. Back within 10 seconds is not a new `app_opened`.
 - The library records `app_opened`, `app_active` (every 4 quiet minutes in use), `app_closed`, and `events_dropped` when events were lost.
 - A visit ends after 30 minutes without events, also across a restart.
 

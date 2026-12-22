@@ -47,6 +47,7 @@ impl Core {
 
     /// Events that wait stay with the visitor they belong to.
     pub fn new_visitor(&mut self) {
+        self.leave_when_due(self.world.at().forward);
         self.state.visitor = Uuid::new_v4();
         self.state.session = None;
         self.state.person = None;

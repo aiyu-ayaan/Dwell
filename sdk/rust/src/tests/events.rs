@@ -8,7 +8,8 @@ fn nothing_is_kept_before_consent_and_nothing_stays_after_a_no() {
     let mut app = App::new("consent");
     app.in_use(true);
     app.track("early");
-    assert_eq!((app.names().len(), app.asks()), (0, None));
+    app.track(" ");
+    assert_eq!((app.names().len(), app.asks(), app.status().dropped.invalid), (0, None, 0));
     app.consent(true);
     app.track("a");
     assert_eq!(app.names(), ["app_opened", "a"]);
@@ -152,6 +153,7 @@ fn a_switch_between_two_windows_is_not_an_end() {
     let closed = app.core.queue.iter().next_back().unwrap();
     assert_eq!((closed.event.name.as_str(), closed.event.ts), ("app_closed", left), "at the time it was left");
     // The thread had no turn in between, for example because the laptop slept.
+    app.pass(10.0);
     app.in_use(true);
     app.in_use(false);
     app.pass(60.0);
@@ -161,6 +163,25 @@ fn a_switch_between_two_windows_is_not_an_end() {
     app.in_use(false);
     app.core.close(app.at(), std::time::Instant::now(), std::sync::mpsc::channel().0);
     assert_eq!(app.names().last().unwrap(), "app_closed");
+}
+
+#[test]
+fn back_within_10_seconds_is_not_opened_again() {
+    let mut app = App::new("back");
+    app.consent(true);
+    app.in_use(true);
+    for away in [9.999, 10.0] {
+        app.pass(20.0);
+        app.in_use(false);
+        app.pass(away);
+        app.in_use(true);
+    }
+    assert_eq!(app.names(), ["app_opened", "app_closed", "app_closed", "app_opened"]);
+    app.in_use(false);
+    app.pass(2.0);
+    app.reset();
+    app.in_use(true);
+    assert_eq!(app.names()[4..], ["app_closed", "app_opened"], "another session");
 }
 
 #[test]

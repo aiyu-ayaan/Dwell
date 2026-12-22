@@ -16,6 +16,8 @@ const SESSION: i64 = 30 * MINUTE;
 const ACTIVE_EVERY: i64 = 4 * MINUTE;
 /// Who comes back so soon was not away: the focus went from one window of the app to another.
 const SWITCH: i64 = 1000;
+/// Who comes back so soon did not open the app again.
+const SAME_LOOK: i64 = 10_000;
 const SEND_AFTER: i64 = 30_000;
 const SEND_COUNT: usize = 20;
 const BATCH_EVENTS: usize = 500;
@@ -41,6 +43,8 @@ pub struct Core {
     pub in_use: bool,
     /// The app left the front a moment ago, and may come back at once.
     leaving: Option<At>,
+    /// When it left the front, on the clock that only counts forward.
+    left: Option<i64>,
     /// The app left the front, and the library adds nothing until it returns.
     away: bool,
     /// `app_opened` was recorded for the present use.
@@ -91,7 +95,7 @@ impl Core {
         let shared = Arc::new(Shared { status: Mutex::default(), controls: Controls::new(&config.controls, &state.controls, jobs.clone()), jobs });
         let core = Self {
             url: world::address(&config.url), queue: Queue::in_memory(config.max_bytes), dirty: true,
-            in_use: false, leaving: None, away: false, opened: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), asking: Asking::new(), problem: None, sign_in_problem: None, closing: None,
+            in_use: false, leaving: None, left: None, away: false, opened: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), asking: Asking::new(), problem: None, sign_in_problem: None, closing: None,
             config, world, shared, state, disk,
         };
         core.show();
@@ -163,6 +167,7 @@ impl Core {
             self.leave();
             if self.in_use { return }
             (self.in_use, self.away) = (true, false);
+            if self.left.is_some_and(|l| at.forward - l < SAME_LOOK) && self.session_runs(at) { self.opened = true }
             // An event just after the start has opened the app already.
             if !self.opened { self.record(at, Uuid::now_v7(), OPENED, Props::new()) }
             self.pace.hurry();
@@ -170,7 +175,7 @@ impl Core {
         } else if self.in_use && self.leaving.is_none() { self.leaving = Some(at) }
     }
 
-    fn leave_when_due(&mut self, now: i64) { if self.leaving.is_some_and(|l| now - l.forward >= SWITCH) { self.leave() } }
+    pub fn leave_when_due(&mut self, now: i64) { if self.leaving.is_some_and(|l| now - l.forward >= SWITCH) { self.leave() } }
 
     /// The app is really out of the front, since the moment it was left.
     fn leave(&mut self) {
@@ -178,6 +183,7 @@ impl Core {
         (self.in_use, self.away) = (false, true);
         self.record(at, Uuid::now_v7(), CLOSED, Props::new());
         self.opened = false;
+        self.left = Some(at.forward);
         self.go = true;
     }
 
