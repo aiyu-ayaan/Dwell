@@ -84,7 +84,7 @@ Small throwaway experiments. Their code was removed on 2026-12-21 and is in git 
 
 ## Phase 1: Analytics
 
-- [ ] API contract and shared test cases (sending events is described in [contract](../contract/README.md); test cases are open)
+- [x] API contract and shared test cases ([contract](../contract/README.md), [cases.json](../contract/cases.json), run by all three libraries)
 - [x] Server: apps, keys, event intake, duplicate check, limits
 - [x] PostgreSQL, Valkey queue, ClickHouse writer, nginx, Docker Compose files
 - [x] Team: sign-in, invites, login services, roles, audit log (server)
