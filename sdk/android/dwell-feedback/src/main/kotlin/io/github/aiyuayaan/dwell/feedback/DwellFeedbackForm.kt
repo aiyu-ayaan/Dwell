@@ -3,6 +3,7 @@ package io.github.aiyuayaan.dwell.feedback
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,12 +39,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -55,11 +61,15 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.aiyuayaan.dwell.FeedbackKind
 
 /** The letters that are left show from here on. */
 private const val NEARLY_FULL = 500
+
+/** With less height for all of it, the buttons scroll along. */
+private val ROOM_FOR_BUTTONS = 280.dp
 
 /** The field takes more than can be sent, so that a long text can be made shorter there. Without an end, Android would end the app when it saves the screen. */
 private const val MOST_TYPED = 10_000
@@ -91,16 +101,22 @@ public fun DwellFeedbackForm(
     footer: @Composable () -> Unit = {},
     score: @Composable (value: Int?, onChange: (Int?) -> Unit) -> Unit = { value, onChange -> FeedbackScore(value, onChange, texts) },
 ) {
-    // Whoever takes the form away without "Close" leaves the thanks or a complaint in the draft. Turning the phone may keep them.
+    Form(anew(draft, onDraftChange), onDraftChange, onSend, onClose, modifier, options, texts, header, footer, score)
+}
+
+/** Whoever takes the form away without "Close" leaves the thanks or a complaint in the draft. Turning the phone may keep them. */
+@Composable
+internal fun anew(draft: FeedbackDraft, onDraftChange: (FeedbackDraft) -> Unit): FeedbackDraft {
     var shown by rememberSaveable { mutableStateOf(false) }
     val now = if (shown) draft else if (draft.sent) FeedbackDraft() else draft.copy(tried = false, failed = false)
     LaunchedEffect(Unit) {
         if (now != draft) onDraftChange(now)
         shown = true
     }
-    Form(now, onDraftChange, onSend, onClose, modifier, options, texts, header, footer, score)
+    return now
 }
 
+/** @param inside the space around everything. It scrolls along, because in a low window each line counts */
 @Composable
 internal fun Form(
     draft: FeedbackDraft,
@@ -113,10 +129,16 @@ internal fun Form(
     header: @Composable () -> Unit,
     footer: @Composable () -> Unit,
     score: @Composable (value: Int?, onChange: (Int?) -> Unit) -> Unit,
-) {
-    Column(modifier) {
+    inside: Dp = 0.dp,
+) = BoxWithConstraints(modifier, propagateMinConstraints = true) {
+    // On its side with the keyboard open, a phone leaves room for two or three lines. Then all of it scrolls, the buttons too.
+    val height = maxHeight
+    val low = height - inside * 2 < ROOM_FOR_BUTTONS
+    // Only modifiers change, so that the field stays the same one and keeps the keyboard.
+    Column((if (low) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(inside)) {
+        val middle = if (low) Modifier else Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
         if (draft.sent) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
+            Column(middle.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
                 Text(texts.thanks, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                 Text(texts.onItsWay, style = MaterialTheme.typography.bodyLarge)
             }
@@ -126,11 +148,16 @@ internal fun Form(
         val kind = draft.kind(options)
         val missing = if (draft.tried) draft.missing(options) else null
         val message = remember { FocusRequester() }
+        val view = remember { BringIntoViewRequester() }
+        var writing by remember { mutableStateOf(false) }
+        val line = with(LocalDensity.current) { Rect(0f, 0f, 1f, 64.dp.toPx()) }
+        // The keyboard makes the window low only after the field has the focus, step by step.
+        LaunchedEffect(height) { if (low && writing) view.bringIntoView(line) }
         var tries by remember { mutableIntStateOf(0) }
         LaunchedEffect(tries) { if (tries > 0 && missing != null && missing != Missing.SCORE) message.requestFocus() }
 
-        // Only this part scrolls, so the keyboard and a large font never push the buttons away.
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(20.dp)) {
+        // With enough room only this part scrolls, so a large font never pushes the buttons away.
+        Column(middle, Arrangement.spacedBy(20.dp)) {
             header()
             if (options.kinds.size > 1) Kinds(options.kinds, kind, texts) { onDraftChange(draft.copy(kind = it, tried = false, failed = false)) }
             if (options.hasScore(kind)) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -139,7 +166,7 @@ internal fun Form(
                 score(draft.score) { onDraftChange(draft.copy(score = it.takeIf { kind == FeedbackKind.RATING || it != draft.score }, failed = false)) }
                 if (missing == Missing.SCORE) Problem(texts.needScore)
             }
-            if (options.hasMessage(kind)) Message(draft, kind, missing, texts, Modifier.focusRequester(message)) {
+            if (options.hasMessage(kind)) Message(draft, kind, missing, texts, Modifier.focusRequester(message).onFocusChanged { writing = it.isFocused }.bringIntoViewRequester(view)) {
                 onDraftChange(draft.copy(message = short(it).replace("\u0000", ""), failed = false))
             }
             footer()

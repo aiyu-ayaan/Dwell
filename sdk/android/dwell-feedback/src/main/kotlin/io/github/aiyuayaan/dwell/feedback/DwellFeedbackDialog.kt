@@ -71,18 +71,18 @@ public fun DwellFeedbackDialog(
     }
     // The window fills the screen, so that the keyboard makes the panel smaller and does not cover it.
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), Alignment.Center) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp, 8.dp), Alignment.Center) {
             Surface(
                 modifier.widthIn(max = 480.dp).fillMaxWidth().semantics { paneTitle = texts.title },
                 MaterialTheme.shapes.extraLarge, MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
-                DwellFeedbackForm(
-                    draft, { draft = it },
+                Form(
+                    anew(draft) { draft = it }, { draft = it },
                     onSend = {
                         draft = draft.send(options, send)
                         if (draft.sent) onSent(draft)
                     },
-                    onClose = close, Modifier.padding(24.dp), options, texts, header, footer, score,
+                    onClose = close, Modifier, options, texts, header, footer, score, inside = 24.dp,
                 )
             }
         }

@@ -265,6 +265,17 @@ class DwellFeedbackTest {
         for (button in listOf("Close", "Send")) text(button).assertHeightIsAtLeast(48.dp)
     }
 
+    @Test @Config(qualifiers = "w740dp-h130dp") fun in_a_low_window_everything_scrolls() {
+        show()
+        text("Send feedback").assertIsDisplayed()
+        field().performScrollTo().assertIsDisplayed().performTextInput("x")
+        text("Send").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(1, sent.size)
+        text("Thank you").assertIsDisplayed()
+        text("Close").performScrollTo().performClick()
+        assertEquals(false, open)
+    }
+
     @Test @Config(qualifiers = "w320dp-h400dp", fontScale = 2f) fun a_large_font_on_a_small_screen_leaves_the_buttons() {
         show(FeedbackOptions(FeedbackKind.entries, score = Field.OPTIONAL))
         text("Send").assertIsDisplayed()
