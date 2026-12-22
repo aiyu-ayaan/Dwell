@@ -1,7 +1,7 @@
 // For pages in Electron and Tauri. The client runs in the main process or in Rust, so all windows are one install.
-import { type Controls, type ConfigInfo, type Details, type Refreshed, Reads } from './controls.ts';
+import { type Controls, type ConfigInfo, type Details, type Refreshed, Reads, goodDetails } from './controls.ts';
 import { type Dwell, type Status } from './core.ts';
-import { type Kind, type Props, type Values, goodFeedback, isGroup } from './rules.ts';
+import { type Kind, type Props, type Values, goodEvent, goodFeedback, isGroup, parse } from './rules.ts';
 import { nothingLost } from './store.ts';
 
 export type * from './core.ts';
@@ -57,7 +57,11 @@ class Bridge implements Dwell {
     (this.timer as { unref?(): void }).unref?.();
   }
   setConsent(analytics: boolean) { void safe(this.call, 'setConsent', analytics); }
-  track(name: string, props: Props = {}) { void safe(this.call, 'track', name, props); }
+  /** What JSON leaves of the properties, as on a website. The channel cannot carry everything, for example functions. An event that is not valid goes without a name, and the other side counts it. */
+  track(name: string, props: Props = {}) {
+    const text = goodEvent(name, props);
+    void safe(this.call, 'track', ...text === null ? ['', {}] : [name, parse(text)]);
+  }
   identify(token: string) { void safe(this.call, 'identify', token); }
   reset() { void safe(this.call, 'reset'); }
   feedback(kind: Kind, score: number | null, message = '') {
@@ -65,7 +69,7 @@ class Bridge implements Dwell {
     void safe(this.call, 'feedback', kind, score ?? null, message);
     return true;
   }
-  setDetails(details: Details) { void safe(this.call, 'setDetails', details); }
+  setDetails(details: Details) { void safe(this.call, 'setDetails', goodDetails(details)); }
   setInUse(inUse: boolean) { void safe(this.call, 'setInUse', inUse); }
   async status() {
     const status = await safe(this.call, 'status');

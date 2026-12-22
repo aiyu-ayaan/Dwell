@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { connectDwell } from '../src/bridge.ts';
 import { MINUTE, SECOND, settle, world } from './fake.ts';
 
 test('new values wait for the next start, or for apply()', async () => {
@@ -65,4 +66,40 @@ test('asks on the interval while in use, after the front, and when a detail chan
   await w.clock.go(SECOND);
   assert.equal(asks(), 6);
   await settle();
+});
+
+test('the limits of the settings: the interval, the time for one request, the number of details', async () => {
+  const asks = (w: ReturnType<typeof world>) => w.server.of('/v1/config').length;
+  const debug = world({ controls: { refreshSeconds: 1, debug: true } }); debug.dwell.setInUse(true);
+  await debug.clock.go(MINUTE);
+  assert.equal(asks(debug), 7, 'each 10 seconds');
+  const usual = world(); usual.dwell.setInUse(true);
+  await usual.clock.go(30 * MINUTE);
+  assert.equal(asks(usual), 3, 'each 15 minutes');
+  for (const [timeoutSeconds, ends] of [[undefined, 10], [0, 1], [3, 3], [999, 30]] as const) {
+    const w = world({ controls: { timeoutSeconds } });
+    w.server.answer = () => new Promise(() => {}); // never
+    await w.clock.go(ends * SECOND - 1);
+    const { signal } = w.server.of('/v1/config')[0]!;
+    assert.equal(signal.aborted, false); await w.clock.go(1); assert.equal(signal.aborted, true, `${timeoutSeconds}`);
+  }
+  const many = world({ controls: { details: { ...Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`d${i}`, i])), list: [] as never } } });
+  await many.clock.go(0);
+  assert.equal(Object.keys(many.server.of('/v1/config')[0]!.body.details).length, 100);
+});
+
+test('behind the bridge: where a value comes from, and only what the channel can carry', async () => {
+  const w = world({ controls: { defaults: { colour: 'red', limit: 5 } } }), { dwell } = w;
+  w.server.values = { colour: 'blue' };
+  await w.clock.go(0); await dwell.config.apply(); dwell.setConsent(true);
+  const page = await connectDwell(async (method, args) => structuredClone(await dwell.call(method, structuredClone(args))));
+  assert.deepEqual(['colour', 'limit', 'x'].map(key => page.config.source(key)), ['server', 'default', 'none']);
+  const circle: Record<string, unknown> = {}; circle.self = circle;
+  page.track('kept', { at: new Date(0), run: () => {}, n: 1 }); page.track('lost', circle); page.track('lost', { n: 1n }); page.track(7 as never);
+  page.setDetails({ plan: 'pro', run: (() => {}) as never });
+  await w.clock.go(MINUTE);
+  assert.deepEqual([...w.server.events.values()].filter(e => e.name === 'kept').map(e => e.props), [{ at: '1970-01-01T00:00:00.000Z', n: 1 }]);
+  assert.equal((await page.status()).dropped.invalid, 3);
+  assert.deepEqual(w.server.of('/v1/config').at(-1)!.body.details, { plan: 'pro' });
+  await page.close();
 });

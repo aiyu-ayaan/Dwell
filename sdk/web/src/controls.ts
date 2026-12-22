@@ -75,6 +75,8 @@ export class Reads {
   }
 }
 
+export const goodDetails = (details: unknown): Details => Object.fromEntries(Object.entries(isGroup(details) ? details : {}).filter((d): d is [string, string | number | boolean] => ['string', 'boolean'].includes(typeof d[1]) || Number.isFinite(d[1])).slice(0, 100));
+
 const within = (value: number | undefined, start: number, low: number, high: number) => Math.min(Math.max(Number.isFinite(value) ? value! : start, low), high) * 1000;
 
 export class Config extends Reads implements Controls {
@@ -111,7 +113,7 @@ export class Config extends Reads implements Controls {
   }
 
   setDetails(details: unknown) {
-    const good = Object.fromEntries(Object.entries(isGroup(details) ? details : {}).filter((d): d is [string, string | number | boolean] => ['string', 'boolean'].includes(typeof d[1]) || Number.isFinite(d[1])).slice(0, 100));
+    const good = goodDetails(details);
     if (!differing(good, this.details).length) return;
     this.details = good;
     this.again();
