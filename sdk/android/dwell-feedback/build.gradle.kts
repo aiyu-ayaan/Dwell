@@ -1,12 +1,14 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.compose)
+    `maven-publish`
 }
 
 android {
     namespace = "io.github.aiyuayaan.dwell.feedback"
     resourcePrefix = "dwell_"
     buildFeatures.compose = true
+    publishing.singleVariant("release") { withSourcesJar() }
 }
 
 dependencies {
@@ -21,3 +23,5 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.junit)
 }
+
+afterEvaluate { publishing.publications.register<MavenPublication>("release") { from(components["release"]) } }

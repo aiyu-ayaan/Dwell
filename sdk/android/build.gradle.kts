@@ -12,7 +12,11 @@ plugins {
 // A disk without links or permissions, for example NTFS, needs the output elsewhere: -Pdwell.build=$HOME/.cache/dwell-android
 val output = providers.gradleProperty("dwell.build")
 
-allprojects { if (output.isPresent) layout.buildDirectory = file("${output.get()}/$name") }
+allprojects {
+    group = "io.github.aiyu-ayaan"
+    version = "0.1.0"
+    if (output.isPresent) layout.buildDirectory = file("${output.get()}/$name")
+}
 
 subprojects {
     afterEvaluate {
