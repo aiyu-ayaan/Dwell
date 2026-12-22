@@ -136,7 +136,7 @@ var open by rememberSaveable { mutableStateOf(false) }
 if (open) DwellFeedbackDialog(onDismiss = { open = false })
 ```
 
-The dialog looks like the rest of your app, because it uses your `MaterialTheme`. A text that is not sent stays when the phone is turned, and when the dialog is closed and opened again on the same screen. It works offline.
+The dialog looks like the rest of your app, because it uses your `MaterialTheme`. A text that is not sent stays when the phone is turned, and when the dialog is closed and opened again on the same screen. It works offline. The field takes 10,000 letters and says how many are too many: 5,000 can be sent.
 
 | To change | Use |
 | --- | --- |
@@ -148,7 +148,7 @@ The dialog looks like the rest of your app, because it uses your `MaterialTheme`
 | Languages | Translate the strings that begin with `dwell_` in your own `res/values-de/strings.xml`. [Here they are](dwell-feedback/src/main/res/values/strings.xml) |
 | Colours, letters, corners | Your `MaterialTheme`: `primary`, `secondaryContainer`, `surfaceContainerHigh`, and the shapes `small` and `extraLarge` |
 | Width and more | `modifier` |
-| Title, end and score | The slots `header`, `footer` and `score` |
+| Title, end and score | The slots `header`, `footer` and `score`. With a `header` of your own, set `title` in `texts` too: a screen reader says it when the dialog opens |
 | What happens after | `onSent = { draft -> }` and `onClose = { sent -> }` |
 
 ```kotlin

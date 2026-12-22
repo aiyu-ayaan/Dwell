@@ -50,7 +50,6 @@ import io.github.aiyuayaan.dwell.Dwell
 import io.github.aiyuayaan.dwell.FeedbackKind
 import io.github.aiyuayaan.dwell.feedback.DwellFeedbackDialog
 import io.github.aiyuayaan.dwell.feedback.DwellFeedbackForm
-import io.github.aiyuayaan.dwell.feedback.FeedbackHeader
 import io.github.aiyuayaan.dwell.feedback.FeedbackOptions
 import io.github.aiyuayaan.dwell.feedback.FeedbackTexts
 import io.github.aiyuayaan.dwell.feedback.Field
@@ -205,7 +204,8 @@ private fun Feedback() = Part("Feedback", "Works offline and without agreeing to
         "Only a rating" -> DwellFeedbackDialog(
             close,
             options = FeedbackOptions(listOf(FeedbackKind.RATING), message = Field.HIDDEN),
-            header = { FeedbackHeader(FeedbackTexts.defaults().copy(title = "One question")) },
+            // Also what a screen reader says when the dialog opens. A header of your own would need the same title here.
+            texts = FeedbackTexts.defaults().copy(title = "One question"),
             score = { value, onChange -> Buttons { listOf("Bad" to 1, "Fine" to 3, "Good" to 5).forEach { (name, score) -> Choice(name, value == score) { onChange(score) } } } },
         )
         "In a sheet" -> ModalBottomSheet(close, containerColor = MaterialTheme.colorScheme.surface) {

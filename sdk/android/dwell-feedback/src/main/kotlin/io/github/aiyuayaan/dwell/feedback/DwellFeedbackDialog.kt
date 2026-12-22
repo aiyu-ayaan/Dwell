@@ -41,7 +41,7 @@ import io.github.aiyuayaan.dwell.FeedbackKind
  *
  * @param onDismiss take the dialog away
  * @param modifier for the panel, for example its width
- * @param header in place of the title
+ * @param header in place of the title. Give its words as `title` in [texts] too: a screen reader says that when the dialog opens
  * @param footer below the fields
  * @param score in place of the row of five numbers. It is told the number and says which one was chosen
  * @param onSent told what was sent, before the thanks show
