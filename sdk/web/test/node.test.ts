@@ -1,8 +1,8 @@
 // The file of the Electron main process, and pages that reach it over the bridge.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { type Server, createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -47,10 +47,63 @@ test('damage in the middle costs one change, and the file does not grow for ever
   writeFileSync(file, text.replace('"name":"b"', '"name":"X"')); appendFileSync(file, 'rubbish');
   const again = new FileStore(f);
   assert.deepEqual(await ids(again), ['a', 'c']);
+  assert.equal((await again.waiting()).lost.invalid, 1, 'the half line at the end was never whole and is not counted');
   const big = 'x'.repeat(5000);
   for (let i = 0; i < 1000; i++) again.set('key', big + i);
   assert.ok(readFileSync(file).length < 1_100_000);
   again.close();
+});
+
+test('a damaged end of a line does not take the next one along', async () => {
+  const f = folder(), file = join(f, 'dwell.log'), store = new FileStore(f);
+  for (const id of ['a', 'b', 'c']) await store.add(row(id));
+  const bytes = readFileSync(file);
+  store.close();
+  bytes[bytes.indexOf(10, bytes.indexOf('"name":"a"'))] = 0; // the end of the line of "a"
+  writeFileSync(file, bytes);
+  const again = new FileStore(f);
+  assert.deepEqual([await ids(again), (await again.waiting()).lost.invalid], [['b', 'c'], 1]);
+  again.close();
+});
+
+test('a refusal is on the disk before the call returns', async () => {
+  const f = folder(), dwell = createDwell({ folder: f, url: 'http://127.0.0.1:1', appKey: 'app_x', version: '1' });
+  dwell.setConsent(true); dwell.track('one'); dwell.setConsent(false);
+  const g = folder(); cpSync(f, g, { recursive: true }); rmSync(join(g, 'dwell.lock')); // what a kill in this moment leaves behind
+  const next = createDwell({ folder: g, url: 'http://127.0.0.1:1', appKey: 'app_x', version: '1' });
+  next.track('two');
+  const { consent, waiting } = await next.status();
+  assert.deepEqual([consent, waiting], [false, 0]);
+  await Promise.all([dwell.close(), next.close()]);
+});
+
+test('a refusal in a second process wins, also after a restart', async () => {
+  const f = folder(), open = () => createDwell({ folder: f, url: 'http://127.0.0.1:1', appKey: 'app_x', version: '1' }), first = open();
+  first.setConsent(true); first.track('one');
+  const second = open();
+  assert.equal((await second.status()).consent, true);
+  second.setConsent(false);
+  first.track('two');
+  assert.deepEqual([(await first.status()).consent, (await first.status()).waiting], [false, 0]);
+  await Promise.all([first.close(), second.close()]);
+  const next = open();
+  assert.equal((await next.status()).consent, false);
+  next.setConsent(true); next.track('three');
+  assert.deepEqual([(await next.status()).consent, (await next.status()).waiting], [true, 2]);
+  await next.close();
+});
+
+test('http to the own computer uses no proxy', async () => {
+  let proxied = 0, direct = 0;
+  const count = (run: () => void) => new Promise<Server>(done => { const s = createServer((_, response) => { run(); response.writeHead(204).end(); }).on('connect', (_, socket) => { run(); socket.end(); }).listen(0, '127.0.0.1', () => done(s)); });
+  const [proxy, own] = await Promise.all([count(() => proxied++), count(() => direct++)]), port = (s: Server) => (s.address() as { port: number }).port;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', `
+    import { createDwell } from ${JSON.stringify(new URL('../src/node.ts', import.meta.url).href)};
+    const dwell = createDwell({ folder: ${JSON.stringify(folder())}, url: 'http://127.0.0.1:${port(own)}', appKey: 'app_x', version: '1' });
+    dwell.feedback('rating', 5); await dwell.flush(); await dwell.close();`], { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1', HTTP_PROXY: `http://127.0.0.1:${port(proxy)}`, NO_PROXY: '' } });
+  await new Promise(done => child.on('exit', done));
+  proxy.close(); own.close();
+  assert.equal(proxied, 0); assert.ok(direct > 0);
 });
 
 test('killed for real while writing: nothing that was kept is lost', async () => {

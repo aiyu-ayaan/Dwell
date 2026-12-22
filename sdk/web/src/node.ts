@@ -1,7 +1,9 @@
 // The client for the Electron main process. Everything is kept in one file that is only written at its end.
-import { appendFileSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { Agent, request } from 'node:http';
 import { platform, release, uptime } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { crc32 } from 'node:zlib';
 import { Core, type Dwell, type Options } from './core.ts';
 import { type Platform, clock } from './platform.ts';
@@ -15,19 +17,27 @@ export type { Kind, Props, Values } from './rules.ts';
 
 const MAX = 50_000_000, GARBAGE = 1_000_000, BEAT = 30_000, STALE = 120_000;
 const line = (change: Change) => { const text = JSON.stringify(change); return `${crc32(text).toString(16).padStart(8, '0')} ${text}\n`; };
+const whole = (part: string) => part.length > 9 && part.slice(0, 8) === crc32(part.slice(9)).toString(16).padStart(8, '0');
+
+function writeNow(path: string, text: string) {
+  const file = openSync(path, 'w', 0o600);
+  try { writeFileSync(file, text); fsyncSync(file); } finally { closeSync(file); }
+}
 
 /** Each line is one change with its checksum. A line that a crash cut off is ignored. */
 // shortcut: the queue is also in memory, up to 50 MB; read it from the file in parts when an app reaches that.
 export class FileStore extends MemoryStore {
   private file: string;
   private lock: string;
+  /** Is there while consent is refused. A second process cannot write to the log, but it can make this. */
+  private refused: string;
   private written = 0;
   private compactAt = 0;
   private beat?: NodeJS.Timeout;
 
   constructor(folder: string, max = MAX) {
     super(max);
-    this.file = join(String(folder), 'dwell.log'); this.lock = join(String(folder), 'dwell.lock');
+    this.file = join(String(folder), 'dwell.log'); this.lock = join(String(folder), 'dwell.lock'); this.refused = join(String(folder), 'dwell.refused');
     try {
       mkdirSync(folder, { recursive: true, mode: 0o700 });
       this.saved = this.own();
@@ -55,9 +65,12 @@ export class FileStore extends MemoryStore {
   private load() {
     let text: string;
     try { text = readFileSync(this.file, 'utf8'); } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
-    for (const part of text.split('\n')) {
-      if (part.length > 9 && part.slice(0, 8) === crc32(part.slice(9)).toString(16).padStart(8, '0')) super.change(parse(part.slice(9)) as Change);
-    }
+    const lines = text.split('\n'), last = lines.pop()!; // empty, or cut off by a crash
+    // A damaged end of a line joins it with the next one, so look for whole changes inside.
+    const found = lines.flatMap(l => whole(l) ? [l] : l.split(/(?=[0-9a-f]{8} \{"do":")/)), good = [...found, last].filter(whole);
+    for (const part of good) super.change(parse(part.slice(9)) as Change);
+    const damaged = found.filter(part => !whole(part)).length;
+    if (damaged) super.change({ do: 'lost', lost: { full: 0, refused: 0, invalid: damaged } });
   }
 
   /** Writes only what still counts, beside the old file, and then takes its place in one step. */
@@ -66,8 +79,8 @@ export class FileStore extends MemoryStore {
       ...[...this.values].map(([key, value]): Change => ({ do: 'set', key, value })), { do: 'lost', lost: this.lost },
       ...[...this.list.values()].map((item): Change => ({ do: 'put', item })), ...[...this.rows.values()].map((row: Row): Change => ({ do: 'add', row })),
     ];
-    const text = now.map(line).join(''), fresh = `${this.file}.new`, file = openSync(fresh, 'w', 0o600);
-    try { writeFileSync(file, text); fsyncSync(file); } finally { closeSync(file); }
+    const text = now.map(line).join(''), fresh = `${this.file}.new`;
+    writeNow(fresh, text);
     renameSync(fresh, this.file);
     this.written = text.length;
     this.compactAt = text.length * 2 + GARBAGE;
@@ -81,6 +94,19 @@ export class FileStore extends MemoryStore {
       appendFileSync(this.file, text, { mode: 0o600 });
       if ((this.written += text.length) > this.compactAt) this.compact();
     } catch { this.saved = false; } // the app goes on in memory until the next start
+  }
+
+  override get(key: string) {
+    const value = super.get(key);
+    if (key !== 'consent' || value === '0' || !existsSync(this.refused)) return value;
+    this.change({ do: 'set', key: 'consent', value: '0' }); this.change({ do: 'set', key: 'session', value: null });
+    void this.forget();
+    return '0';
+  }
+  /** A refusal is on the disk when this returns. */
+  override set(key: string, value: string | null) {
+    if (key === 'consent') try { if (value === '0') writeNow(this.refused, ''); else rmSync(this.refused, { force: true }); } catch { /* then it counts for this process */ }
+    super.set(key, value);
   }
 
   override close() {
@@ -137,10 +163,23 @@ class NodeCore extends Core implements NodeDwell {
   }
 }
 
+/** A plain connection. `fetch` of Node can be told to send everything through a proxy, and that would carry `http` out of the computer. */
+function direct(url: string, { method, headers, body, signal }: RequestInit): Promise<Response> {
+  return new Promise((good, bad) => {
+    const ask = request(url, { method, headers: headers as Record<string, string>, signal: signal!, agent: new Agent() }, answer => {
+      const status = answer.statusCode!, empty = status === 204 || status === 304;
+      if (empty) answer.resume();
+      try { good(new Response(empty ? null : Readable.toWeb(answer) as ReadableStream, { status, headers: Object.entries(answer.headers).map(([k, v]) => [k, String(v)]) })); } catch (error) { bad(error); }
+    });
+    ask.on('error', bad).end(body);
+  });
+}
+
 /** `inside` replaces parts of the platform, for tests. */
-export function createDwell(options: NodeOptions, inside: Partial<Platform> = {}): NodeDwell {
+export function createDwell(given: NodeOptions, inside: Partial<Platform> = {}): NodeDwell {
+  const options = { ...given };
   return new NodeCore(options, {
-    name: 'desktop', store: inside.store ?? new FileStore(options.folder), fetch: (...args) => fetch(...args), random: Math.random, alone: run => run(), about: () => about(options.language),
+    name: 'desktop', store: inside.store ?? new FileStore(options.folder), fetch: (url, init = {}) => String(url).startsWith('http:') ? direct(String(url), init) : fetch(url, init), random: Math.random, alone: run => run(), about: () => about(options.language),
     // performance.now() stands still while the computer sleeps, the time since its start does not.
     clock: { ...clock, forward: () => uptime() * 1000 }, pages: false, idle: Infinity, sleep: 0, ...inside,
   });
