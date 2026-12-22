@@ -151,6 +151,15 @@ class DwellFeedbackTest {
         assertEquals(0, sent.size)
     }
 
+    @Test fun a_pasted_book_is_cut() {
+        show()
+        field().performTextReplacement("x" + "😀".repeat(300_000))
+        // 1 letter and 4,999 pictures of two characters each: the half of a picture does not stay.
+        text("Letters left: 0").assertExists()
+        field().performTextReplacement("x".repeat(600_000))
+        text("Too long. Letters to remove: 5000").assertExists()
+    }
+
     @Test fun a_closed_dialog_keeps_the_text() {
         show()
         field().performTextInput("Half a sent")
