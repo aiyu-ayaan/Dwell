@@ -75,7 +75,7 @@ fn a_cut_after_a_receipt_brings_back_no_wrong_events() {
     q.confirm(&ids(&q.next_batch(3)));
     drop(q);
     let whole = std::fs::read(&p).unwrap();
-    assert!(whole.len() < all + 20, "a receipt does not write everything again");
+    assert!(whole.len() < all + 50, "a receipt does not write everything again");
     for cut in all..=whole.len() {
         std::fs::write(&p, &whole[..cut]).unwrap();
         // Cut off, the events are sent once more, and repeats count once.
@@ -170,4 +170,29 @@ fn a_damaged_stretch_and_a_record_that_makes_no_sense_are_skipped() {
     app = app.again(super::fake::START);
     app.core.settle();
     assert_eq!((numbers(&app), app.status().dropped.invalid), (vec![4, 4], 2));
+}
+
+#[test]
+fn damage_before_a_receipt_never_makes_it_delete_what_was_not_sent() {
+    let p = path("receipt");
+    let mut q = Queue::open(&p, 1 << 20).unwrap();
+    for i in 0..100 { q.push(event(1000 + i), 0); }
+    let record = std::fs::metadata(&p).unwrap().len() as usize / 100;
+    q.confirm(&ids(&q.next_batch(50)));
+    for i in 100..110 { q.push(event(1000 + i), 0); }
+    drop(q);
+    let whole = std::fs::read(&p).unwrap();
+    let ten = 10 * record..20 * record;
+    let mut zeroed = whole.clone();
+    zeroed[ten.clone()].fill(0);
+    let cut = [&whole[..ten.start], &whole[ten.end..]].concat();
+    // Also the event that the receipt names. Then the sent ones go once more, and repeats count once.
+    let mut named = whole.clone();
+    named[49 * record + 20] ^= 1;
+    for (raw, first, lost) in [(whole, 50, None), (zeroed, 50, Some(0)), (cut, 50, None), (named, 0, Some(1))] {
+        std::fs::write(&p, raw).unwrap();
+        let q = Queue::open(&p, 1 << 20).unwrap();
+        let left: Vec<_> = q.iter().map(|w| w.event.ts - 1000).collect();
+        assert_eq!((left[0], (50..110).filter(|i| !left.contains(i)).count(), q.damaged), (first, 0, lost));
+    }
 }

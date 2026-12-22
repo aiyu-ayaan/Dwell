@@ -10,7 +10,7 @@ const DEAD_BYTES: u64 = 1 << 20;
 /// Longer than any event the library saves.
 const LONGEST: usize = 1 << 16;
 
-/// Append-only file: [length u32][crc32 u32][JSON], repeated. The JSON is an event, or a number: so many of the oldest are gone.
+/// Append-only file: [length u32][crc32 u32][JSON], repeated. The JSON is an event, or the ID of an event: it and all before it were sent.
 // shortcut: all waiting events are also in memory, read them from the file when 50 MB of memory is too much
 pub struct Queue {
     path: Option<PathBuf>,
@@ -45,13 +45,17 @@ impl Queue {
         let mut raw = Vec::new();
         file.read_to_end(&mut raw)?;
         let mut queue = Self { path: Some(path.into()), ..Self::in_memory(max_bytes) };
-        // None: a damaged event. It keeps its place, because a later record can say that the oldest events are gone, and this may be one of them.
+        // None: a damaged event. It keeps its place, because a later record can say that everything up to some event was sent.
         let mut found: VecDeque<Option<Waiting>> = VecDeque::new();
         let (mut at, mut lost, mut damaged) = (0, 0, false);
         while at < raw.len() {
             if let Some(body) = valid(&raw, at) {
                 at += 8 + body.len();
-                if let Ok(gone) = serde_json::from_slice::<usize>(body) { found.drain(..gone.min(found.len())); continue }
+                if let Ok(sent) = serde_json::from_slice::<uuid::Uuid>(body) {
+                    // Not there: it was damaged. Then the ones before it are sent again, and repeats count once.
+                    if let Some(i) = found.iter().position(|w| w.as_ref().is_some_and(|w| w.event.event_id == sent)) { found.drain(..=i); }
+                    continue;
+                }
                 let event = serde_json::from_slice(body).ok();
                 damaged |= event.is_none();
                 found.push_back(event.map(|event| Waiting { event, bytes: 8 + body.len() as u64, forward: None }));
@@ -109,10 +113,11 @@ impl Queue {
     pub fn confirm(&mut self, sent: &HashSet<uuid::Uuid>) {
         // Batches are taken from the front and nothing is added there, so what is left of them is there too.
         let gone = self.iter().take_while(|w| sent.contains(&w.event.event_id)).count();
+        let last = gone.checked_sub(1).map(|i| self.waiting[i].event.event_id);
         self.forget(gone);
         let dead = self.file_bytes.saturating_sub(self.live_bytes);
         if self.waiting.is_empty() || !self.on_disk() || dead > DEAD_BYTES.max(self.live_bytes) { self.rewrite() }
-        else if gone > 0 { self.append(&frame(gone.to_string().as_bytes())) }
+        else if let Some(last) = last { self.append(&frame(format!("\"{last}\"").as_bytes())) }
     }
 
     pub fn clear(&mut self) {
