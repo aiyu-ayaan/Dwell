@@ -148,7 +148,7 @@ fn a_broken_state_file_loses_no_events() {
         app = app.again(START);
         std::fs::write(&file, &whole[..cut]).unwrap();
         app = app.again(START);
-        assert_eq!((app.names().len(), app.asks()), (2, None), "cut at {cut}: kept, and not sent before a new yes");
+        assert_eq!((app.names().len(), app.asks().is_some()), (2, true), "cut at {cut}: kept, and the answer about consent has a file of its own");
     }
     std::fs::write(&file, b"{\"install\":5}").unwrap();
     app = app.again(START);

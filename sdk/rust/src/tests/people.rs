@@ -130,27 +130,54 @@ fn a_no_reaches_every_running_process() {
 }
 
 #[test]
-fn a_yes_counts_where_it_was_said_and_at_the_next_start() {
-    let (mut owner, mut second) = two("a yes");
-    second.consent(false);
-    // The owner had no turn since the no. What waited before it is deleted all the same.
-    owner.consent(true);
-    assert_eq!((owner.status().consent, owner.names().len()), (true, 0));
-    owner.track("d");
-    assert!(owner.asks().is_some());
-    assert_eq!(owner.names(), ["app_opened", "d"]);
-    assert_eq!((second.asks(), second.status().consent), (None, false), "the one that said no goes on with it");
-    drop(second);
-    assert!(App::start(owner.core.config.clone(), START).status().consent);
-    let mut owner = owner.again(START + 1000);
-    assert!(owner.asks().is_some() && owner.status().consent);
+fn a_yes_reaches_every_process_and_never_brings_back_what_waited_before_a_no() {
+    for by_owner in [true, false] {
+        // Neither the other process nor the queue on the disk had a turn between the no and the yes.
+        let (mut owner, mut second) = two(&format!("quick {by_owner}"));
+        let said = if by_owner { &owner } else { &second };
+        said.dwell.set_consent(false);
+        said.dwell.set_consent(true);
+        let mut next = App::start(owner.core.config.clone(), START);
+        assert!(next.status().consent && next.asks().is_none());
+        for app in [&mut owner, &mut second] {
+            app.work();
+            app.asks();
+            assert!(app.status().consent && app.names().iter().all(|n| n != "a" && n != "b"), "{:?}", app.names());
+            app.track("c");
+            app.asks();
+            assert_eq!(app.names(), ["app_opened", "c"], "one no deletes once");
+        }
+        let mut owner = owner.again(START + 1000);
+        assert!(owner.asks().is_some());
+        assert_eq!(owner.names(), ["app_opened", "c"]);
+        // The process ends before its thread had a turn.
+        owner.dwell.set_consent(false);
+        owner.dwell.set_consent(true);
+        let mut owner = owner.again(START + 2000);
+        assert_eq!((owner.asks(), owner.status().consent, owner.status().waiting), (None, true, 0));
+        // Everybody has seen a no, and then a yes comes from one of them.
+        second.consent(false);
+        assert_eq!((owner.asks(), owner.status().consent), (None, false));
+        second.consent(true);
+        assert_eq!((owner.asks(), owner.status().consent), (None, true));
+    }
+}
 
-    // An owner that saw the no is not turned on again because a file went away.
-    let (mut owner, mut second) = two("a yes elsewhere");
-    second.consent(false);
-    assert_eq!(owner.asks(), None);
-    second.consent(true);
-    assert_eq!((owner.asks(), owner.status().consent, second.status().consent), (None, false, true));
+#[test]
+fn an_empty_or_damaged_file_is_a_no_and_a_cleared_folder_is_no_yes() {
+    for text in ["", "\0\0\0", "strange over"] {
+        let mut app = App::new("old no");
+        app.consent(true);
+        app.track("a");
+        std::fs::write(app.folder().join("refused"), text).unwrap();
+        assert!(!App::start(app.core.config.clone(), START).status().consent);
+        app.dwell.set_consent(true);
+        let mut app = app.again(START + 1000);
+        assert_eq!((app.asks(), app.status().consent, app.status().waiting), (None, true, 0), "{text:?}");
+        app.consent(false);
+        std::fs::remove_file(app.folder().join("refused")).unwrap();
+        assert_eq!((app.asks(), app.status().consent), (None, false));
+    }
 }
 
 #[test]
@@ -160,6 +187,7 @@ fn a_no_needs_neither_the_thread_nor_the_state_file() {
     app.track("a");
     // The thread hangs in a slow disk, and then the process is killed.
     app.dwell.set_consent(false);
+    assert!(!app.dwell.status().consent, "and the app sees its answer");
     let mut app = app.again(START + 1000);
     assert!(!app.status().consent);
     assert_eq!((app.asks(), app.status().waiting), (None, 0));
@@ -186,9 +214,19 @@ fn an_answer_that_cannot_be_saved_is_a_problem() {
     assert!(app.folder().join("refused").exists() && !app.status().problem.unwrap_or_default().contains("the answer"));
 
     // A no that nobody can take away stays a no.
-    let mut app = App::new("stuck");
-    std::fs::create_dir(app.folder().join("refused")).unwrap();
-    app.consent(true);
-    let s = app.status();
-    assert!(!s.consent && !s.saved && s.problem.unwrap().contains("the answer about consent"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut app = App::new("stuck");
+        app.consent(false);
+        let writable = |yes| std::fs::set_permissions(app.folder(), PermissionsExt::from_mode(if yes { 0o755 } else { 0o555 })).unwrap();
+        writable(false);
+        // The administrator may write everywhere.
+        if std::fs::write(app.folder().join("x"), "").is_ok() { return }
+        app.dwell.set_consent(true);
+        writable(true);
+        app.work();
+        let s = app.status();
+        assert!(!s.consent && !s.saved && s.problem.unwrap().contains("the answer about consent"));
+    }
 }

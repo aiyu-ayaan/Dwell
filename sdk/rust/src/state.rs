@@ -18,6 +18,8 @@ pub struct State {
     /// The device clock at the last event.
     pub last_use: i64,
     pub analytics: bool,
+    /// The last no after which everything that waited was deleted.
+    pub no: Uuid,
     /// The company's ID of the person the server linked this visitor to.
     pub person: Option<String>,
     pub links: Vec<Link>,
@@ -29,7 +31,7 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        Self { install: Uuid::new_v4(), visitor: Uuid::new_v4(), session: None, last_use: 0, analytics: false, person: None, links: Vec::new(), feedback: Vec::new(), dropped: Dropped::default(), last_sent: None, controls: Saved::default() }
+        Self { install: Uuid::new_v4(), visitor: Uuid::new_v4(), session: None, last_use: 0, analytics: false, no: Uuid::nil(), person: None, links: Vec::new(), feedback: Vec::new(), dropped: Dropped::default(), last_sent: None, controls: Saved::default() }
     }
 }
 
@@ -46,8 +48,7 @@ pub struct Dropped {
 }
 
 pub struct Disk {
-    /// This file is the no, for every process that uses the folder.
-    refusal: PathBuf,
+    pub refusal: PathBuf,
     /// None: another process owns the folder, or it cannot be used.
     folder: Option<PathBuf>,
     /// Held as long as this process owns the folder.
@@ -59,16 +60,45 @@ pub struct Disk {
 
 pub fn refusal(folder: &Path) -> PathBuf { folder.join("dwell").join("refused") }
 
-/// Saves the answer about consent. Works beside the thread that has the queue, so no slow disk and no other process holds up a no. Gives whether there was a no before.
-pub fn save_answer(refusal: &Path, yes: bool) -> std::io::Result<bool> {
-    let before = refusal.exists();
-    if !yes && !before {
-        std::fs::create_dir_all(refusal.parent().unwrap_or(refusal))?;
+/// The last answer about consent, for every process that uses the folder.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Said {
+    /// The last no. A yes keeps it, so that everybody still deletes what waited before that no.
+    pub no: Uuid,
+    pub yes: bool,
+}
+
+/// The file has the ID of the last no, and " over" after a later yes. None: nobody has answered, or nobody can read it now.
+pub fn answer(refusal: &Path) -> Option<Said> {
+    let raw = std::fs::read(refusal).ok()?;
+    let text = String::from_utf8_lossy(&raw);
+    let (no, yes) = text.strip_suffix(" over").map_or((&*text, false), |no| (no, true));
+    // Whatever is not whole is a no.
+    Some(no.parse().map_or(Said { no: Uuid::nil(), yes: false }, |no| Said { no, yes }))
+}
+
+/// Saves the answer. Works beside the thread that has the queue, so no slow disk and no other process holds up a no.
+// shortcut: no lock, so of answers in several processes in the same instant any one may win, lock when that matters
+pub fn save_answer(refusal: &Path, yes: bool) -> std::io::Result<Said> {
+    let no = match answer(refusal) {
+        Some(said) if said.yes == yes => return Ok(said),
+        None if yes => Uuid::nil(),
+        Some(said) if yes && !said.no.is_nil() => said.no,
+        _ => Uuid::new_v4(),
+    };
+    let folder = refusal.parent().unwrap_or(refusal);
+    let next = folder.join(format!("refused.{}", Uuid::new_v4()));
+    let written = std::fs::create_dir_all(folder)
+        .and_then(|()| std::fs::write(&next, format!("{no}{}", if yes { " over" } else { "" })))
+        .and_then(|()| std::fs::rename(&next, refusal));
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&next);
+        if yes { return Err(e) }
+        // An empty file needs no room on a full disk, and is a no too.
         File::create(refusal)?;
+        return Ok(Said { no: Uuid::nil(), yes });
     }
-    // Another process may have been faster.
-    if yes && before && let Err(e) = std::fs::remove_file(refusal) && refusal.exists() { return Err(e) }
-    Ok(before)
+    Ok(Said { no, yes })
 }
 
 impl Disk {
@@ -79,7 +109,7 @@ impl Disk {
         let lock = std::fs::create_dir_all(&folder).and_then(|()| File::create(folder.join("lock"))).map_err(TryLockError::Error).and_then(|f| f.try_lock().map(|()| f));
         // A broken file gives new IDs. The events have a file of their own and stay.
         let mut state: State = std::fs::read(folder.join("state.json")).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default();
-        state.analytics &= !refusal.exists();
+        if let Some(said) = answer(&refusal) { state.analytics = said.yes }
         let problem = match lock {
             Ok(lock) => return (Self { refusal, folder: Some(folder), _lock: Some(lock), problem: None, answer_problem: None }, state),
             Err(TryLockError::WouldBlock) => "another process uses the folder, so everything is in memory only".into(),
@@ -91,8 +121,6 @@ impl Disk {
     }
 
     pub fn events(&self) -> Option<PathBuf> { self.folder.as_ref().map(|f| f.join("events")) }
-
-    pub fn is_refused(&self) -> bool { self.refusal.exists() }
 
     /// The no is there for every process already. After this it survives a power cut too.
     pub fn sync_refusal(&self) { let _ = File::options().write(true).open(&self.refusal).and_then(|f| f.sync_all()); }

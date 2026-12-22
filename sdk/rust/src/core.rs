@@ -2,7 +2,7 @@
 use crate::answer::{self, Do, Pace};
 use crate::controls::{Asking, Controls, good_details};
 use crate::queue::Queue;
-use crate::state::{Disk, Dropped, State};
+use crate::state::{self, Disk, Dropped, Said, State};
 use crate::world::{self, Answer, At, Request, World};
 use crate::{Config, DROPPED, Props, Status, props};
 use dwell_contract::{Batch, Event, Feedback, Identify};
@@ -124,12 +124,23 @@ impl Core {
     }
 
     /// `saved` is what `save_answer` gave, in the thread of the app.
-    pub fn consent(&mut self, at: At, yes: bool, saved: std::io::Result<bool>) {
+    pub fn consent(&mut self, at: At, yes: bool, saved: std::io::Result<Said>) {
         if !yes { self.disk.sync_refusal() }
-        // A yes also ends an older no, perhaps of another process. What waited before that no still goes.
-        if !yes || matches!(saved, Ok(true)) { self.answer_consent(at, false) }
-        if yes && saved.is_ok() { self.answer_consent(at, true) }
+        match saved {
+            Ok(said) => self.follow(at, said),
+            // It counts in memory, but a no on the disk wins.
+            Err(_) => if !yes || state::answer(&self.disk.refusal).is_none_or(|said| said.yes) { self.answer_consent(at, yes) }
+        }
         self.disk.answer_problem = saved.err().map(|e| format!("the answer about consent could not be saved: {e}"));
+    }
+
+    /// What waited before a no goes, also when there was a yes since.
+    fn follow(&mut self, at: At, said: Said) {
+        let new = said.no != self.state.no;
+        if new || !said.yes { self.answer_consent(at, false) }
+        // Only now, so that a crash in between deletes again.
+        if new { self.state.no = said.no; self.save() }
+        if said.yes { self.answer_consent(at, true) }
     }
 
     fn answer_consent(&mut self, at: At, yes: bool) {
@@ -245,8 +256,8 @@ impl Core {
     /// What to do now. Also records the sign of life.
     pub fn next(&mut self) -> Next {
         let at = self.world.at();
-        // Somebody may have said it in another process. Only a yes said here ends it.
-        if self.disk.is_refused() { self.answer_consent(at, false) }
+        // Somebody may have answered in another process.
+        if let Some(said) = state::answer(&self.disk.refusal) { self.follow(at, said) }
         let now = at.forward;
         self.leave_when_due(now);
         let mut wake: Option<i64> = self.leaving.map(|l| l.forward + SWITCH);

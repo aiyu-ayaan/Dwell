@@ -158,7 +158,12 @@ impl Dwell {
     }
 
     /// For a debug screen. A call from this moment may not show yet, and events of the last run show a moment after the start.
-    pub fn status(&self) -> Status { lock(&self.0.shared.status).clone() }
+    pub fn status(&self) -> Status {
+        let mut status = lock(&self.0.shared.status).clone();
+        // The thread may still wait for a slow disk.
+        status.consent &= state::answer(&self.0.refusal).is_none_or(|said| said.yes);
+        status
+    }
 
     /// Sends now, unless the server asked to wait. Does not wait for it.
     pub fn flush(&self) { self.0.tell(Core::flush) }

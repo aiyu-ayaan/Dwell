@@ -43,9 +43,9 @@ dwell.set_consent(false);  // or not, or changed their mind
 ```
 
 - The answer is remembered, so ask once and have a switch in your settings. `dwell.status().consent` says what counts now.
-- **A no is a file of its own, `refused`.** It is there when `set_consent(false)` returns, however slow the disk is, so it also holds if the program is killed right after. Against a power cut the call waits for the disk too, but at most a second. If the file cannot be made, `status().problem` says so, and the no may then count only until the program ends.
-- A no counts for every running process that uses the folder. Each one looks for the file before it sends anything, and then deletes what waits.
-- **A yes counts only in the process where it was said.** It does not turn on another running process that has seen the no, because a file that is gone may also mean that somebody cleared the folder. A yes is remembered for the next start if the process that owns the folder says it. So if your app runs more than once at a time, call `set_consent(true)` in each process.
+- **A no is a file of its own, `refused`.** It says no when `set_consent(false)` returns, however slow the disk is, so it also holds if the program is killed right after. Against a power cut the call waits for the disk too, but at most a second. If the file cannot be written, `status().problem` says so, and the no may then count only until the program ends.
+- The answer counts for every process that uses the folder. Each one looks at the file before it sends anything. The file remembers the last no even after a yes, so every process still deletes what waited before that no.
+- **A request that is already on its way cannot be called back.** What it carries may still arrive after a no.
 - What happens before a yes is not kept for later.
 - A no deletes events and sign-in links that still wait on the device. It does not delete what the server already has.
 
@@ -188,7 +188,7 @@ In the folder `dwell`, readable for whoever can read that folder:
 | --- | --- |
 | `events` | Waiting events, at most 50 MB. If it is full, the oldest go and are counted. An event leaves only after a receipt from Dwell |
 | `state.json` | Random IDs of install, visitor and visit, the consent, the ID of the signed-in person, waiting sign-in links and feedback, and the last controls |
-| `refused` | Empty. It is there as long as the last answer about consent is no |
+| `refused` | The last answer about consent, and a random ID of the last no. An empty or damaged one is a no |
 | `lock` | Held by the one process that owns the folder. A second one works from memory with the same install |
 
 ## Example
