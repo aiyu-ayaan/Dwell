@@ -22,6 +22,8 @@ const SEND_AFTER: i64 = 30_000;
 const SEND_COUNT: usize = 20;
 const BATCH_EVENTS: usize = 500;
 const BATCH_BYTES: u64 = 900_000;
+/// Events in the same millisecond get times of their own, but in a burst no further ahead of the clock than this.
+const AHEAD: i64 = 100;
 /// Events whose clocks agree this well can share one `sent_at`.
 const SAME_CLOCK: i64 = 1000;
 
@@ -226,7 +228,7 @@ impl Core {
         let Some(session) = self.state.session else { return };
         if let Some(last) = self.last {
             let jumped = ((at.ts - last.ts) - (at.forward - last.forward)).abs() > SAME_CLOCK;
-            if !jumped && at.ts <= last.ts { at = at.later(last.ts + 1 - at.ts) }
+            if !jumped && at.ts <= last.ts { at = at.later((last.ts + 1 - at.ts).min(AHEAD)) }
         }
         self.queue.push(Event { event_id, ts: at.ts, visitor: self.state.visitor, session, name: name.into(), version: self.config.version.clone(), props }, at.forward);
         self.state.last_use = at.ts;

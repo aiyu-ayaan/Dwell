@@ -203,6 +203,20 @@ fn every_event_of_a_visit_has_its_own_time() {
     app.track("d");
     assert_eq!(times(&app).last(), Some(&(30_000 - 3_600_000)));
 
+    // A burst does not run ahead of the clock for long. Then events share a time, and none is before the last one.
+    let mut app = App::new("burst");
+    app.consent(true);
+    for i in 0..3000 {
+        app.track("a");
+        if i % 1000 == 999 { app.pass(0.05) }
+    }
+    let all = times(&app);
+    assert!(all.is_sorted() && all[..50].windows(2).all(|w| w[0] < w[1]));
+    assert_eq!((all[1000], all[2000], all[3000]), (100, 150, 200));
+    app.pass(1.0);
+    app.track("b");
+    assert_eq!(times(&app).last(), Some(&1150));
+
     let mut app = App::new("times in use");
     app.consent(true);
     app.in_use(true);
