@@ -183,7 +183,7 @@ Dwell compiles into a single Rust binary (`dwell-server`) started with a subcomm
   - **`sdk/web`**: package `dwell-sdk` for websites, the Electron main process, and pages in Electron and Tauri, with a feedback dialog.
   - **`sdk/android`**: Kotlin library `dwell`, and `dwell-feedback` with a Compose dialog.
   - All three keep events on the device until a receipt arrives, record nothing before consent, read remote controls, and run the same cases from [`contract/cases.json`](contract/cases.json). Each has an example app.
-- **Deployment (`deploy/`, `docker-compose*.yml`, `scripts/dwell.ts`)**: Three Compose topologies — `docker-compose.local.db.yml` (databases only), `docker-compose.local.yml` (local full build), and `docker-compose.yml` (released images) — plus `deploy/make-cert.sh`, `deploy/demo.ts`, and `deploy/test.sh` (outage/durability test).
+- **Deployment (`deploy/`, `docker-compose*.yml`, `scripts/dwell.ts`)**: Three Compose topologies — `docker-compose.local.db.yml` (databases only), `docker-compose.local.yml` (local full build), and `docker-compose.yml` (released images) — plus `deploy/make-cert.sh`, `deploy/demo.ts`, `deploy/backup.sh` and `deploy/restore.sh`, and their tests `deploy/test.sh` (outages) and `deploy/test-backup.sh`.
 
 ## Privacy & security
 
