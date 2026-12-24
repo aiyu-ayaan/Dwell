@@ -95,6 +95,14 @@ for who in $a $b $b; do [ "$(identify $who "$(token anna "$secret")")" = 200 ] |
 [ "$(identify $a "$(token ben "$secret")")" = 409 ] || fail "a visitor got a second person"
 for _ in $(seq 40); do linked=$(ch "SELECT uniqExact(visitor), uniqExact(person) FROM links WHERE app = $id2" | tr '\t' ' '); [ "$linked" = "2 1" ] && break; sleep 0.5; done
 [ "$linked" = "2 1" ] || fail "two devices are not one person: $linked"; echo "ok: one person signs in on two devices and is one"
+# A no on one device counts on the other. Then the company's backend deletes the person.
+now=$(date +%s%3N); app consent '{"install":"'$a'","visitor":"'$a'","platform":"web","sent_at":'$now',"choices":[{"purpose":"analytics","agreed":false,"at":'$now'}]}' | grep -q '"refused_purposes":\["analytics"\]' || fail "a refusal is not saved"
+app identify '{"install":"'$b'","visitor":"'$b'","platform":"web","token":"'"$(token anna "$secret")"'"}' | grep -q '"refused_purposes":\["analytics"\]' || fail "a refusal does not count on the other device"
+server=$(api -X POST $url/api/apps/$id2/server-key | grep -o 'secret_[^"]*'); people() { curl -s -m 20 -o /dev/null -w '%{http_code}' -H "authorization: Bearer $1" "${@:2}" "$url/v1/people?user=anna"; }
+[ "$(people "$key")" = 401 ] || fail "the key of an app exports people"
+[ "$(people "$server") $(people "$server" -X DELETE) $(people "$server")" = '200 204 404' ] || fail "the backend cannot export and delete a person"
+for _ in $(seq 40); do linked=$(ch "SELECT count() FROM links WHERE app = $id2"); [ "$linked" = 0 ] && break; sleep 0.5; done
+[ "$linked" = 0 ] || fail "a deleted person is still linked"; echo "ok: a no counts everywhere, and the backend exports and deletes a person"
 [ "$(curl -s -o /dev/null -w '%{http_code}' $url/v1/unknown)" = 404 ] || fail "an app is sent to the admin app"; echo "ok: the app gets its control, and feedback arrives once"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H 'origin: https://evil.example' -X POST $url/api/apps)" = 403 ] || fail "another website can use the cookie"
 echo "ok: other websites are refused"

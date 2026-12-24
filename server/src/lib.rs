@@ -2,7 +2,9 @@
 pub mod admin;
 pub mod apps;
 pub mod clickhouse;
+pub mod consent;
 pub mod controls;
+pub mod deletion;
 pub mod identity;
 pub mod intake;
 pub mod location;

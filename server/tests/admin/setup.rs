@@ -6,7 +6,9 @@ use sqlx::PgPool;
 pub const URL: &str = "https://dwell.test";
 pub const PASSWORD: &str = "correct horse battery";
 
-pub struct Server { pub pg: PgPool, address: String, name: String }
+pub const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+pub struct Server { pub pg: PgPool, pub address: String, name: String }
 
 impl Server {
     pub async fn start() -> Self {
@@ -20,7 +22,7 @@ impl Server {
     }
 
     async fn listen(pg: &PgPool) -> String {
-        let admin = Admin::new(pg.clone(), Key::new("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap(), URL).unwrap().reaching(vec!["127.0.0.0/8".parse().unwrap()]).unwrap();
+        let admin = Admin::new(pg.clone(), Key::new(KEY).unwrap(), URL).unwrap().reaching(vec!["127.0.0.0/8".parse().unwrap()]).unwrap();
         let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/admin/files");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());

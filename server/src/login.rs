@@ -107,11 +107,13 @@ impl Claims {
     pub fn person(&self, now: i64, must_end: bool) -> Result<String, Refused> {
         let now = now as f64;
         if self.nbf.is_some_and(|t| t > now + CLOCK) { return Err(Refused::Early) }
-        let sub = self.sub.as_ref().filter(|s| !s.trim().is_empty() && s.chars().count() <= 200 && !s.contains('\0')).ok_or(Refused::Nobody)?;
+        let sub = self.sub.as_ref().filter(|s| good_user(s)).ok_or(Refused::Nobody)?;
         // Last, so that "expired" always means: a fresh one of the same kind will do.
         match self.exp { Some(t) if t <= now => Err(Refused::Expired), None if must_end => Err(Refused::Form), _ => Ok(sub.clone()) }
     }
 }
+
+pub fn good_user(id: &str) -> bool { !id.trim().is_empty() && id.chars().count() <= 200 && !id.contains('\0') }
 
 /// The login service of one app, as the settings have it.
 #[derive(Debug)]

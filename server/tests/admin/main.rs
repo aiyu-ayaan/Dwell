@@ -3,6 +3,7 @@ mod access;
 mod accounts;
 mod logins;
 mod pages;
+mod privacy;
 mod product;
 mod factor;
 mod password;

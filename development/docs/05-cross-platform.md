@@ -1,6 +1,6 @@
 # One product on every platform
 
-Status: on 2026-12-21 the server part is built: `POST /v1/identify` ([contract](../../contract/README.md)), a key for each app, and reports that count a signed-in person once. On 2026-12-22 the libraries send it, with `reset` at sign-out. On 2026-12-25 the server also takes ID tokens of an app's login service. Moving a link and sending consent to the server are not built. Sources were read on 2026-12-21. Points without a link are design choices to test.
+Status: on 2026-12-21 the server part is built: `POST /v1/identify` ([contract](../../contract/README.md)), a key for each app, and reports that count a signed-in person once. On 2026-12-22 the libraries send it, with `reset` at sign-out. On 2026-12-25 the server also takes ID tokens of an app's login service. On the same day the server learned to take consent and to delete a person everywhere; the libraries do not send consent yet. Moving a link is not built. Sources were read on 2026-12-21. Points without a link are design choices to test.
 
 ## The problem
 
@@ -53,7 +53,7 @@ The settings of an app name one login service: Firebase, Auth0, Keycloak or anot
 | A visitor already linked to one user signs in as another | The first link stays. A new visitor ID starts |
 | Two user IDs turn out to be one person | Never merged automatically. An owner can merge them, and it is recorded |
 | Offline sign-in | The link is queued with the events and applied when they arrive |
-| User is deleted | All installs, links, events, answers and exports of that user |
+| User is deleted | All installs, links, events, answers and exports of that user. Late events and old sign-ins are refused for 90 days. A new sign-up is a new person |
 
 ## Counting across platforms
 
@@ -107,6 +107,15 @@ How it works (proposed defaults):
 - Before sign-in, consent belongs to the install.
 - After sign-in, a refusal anywhere applies to the person everywhere. An agreement on one device does not switch on tracking on another that has not asked.
 - Export and delete cover all platforms of the person.
+
+How the server does it, since 2026-12-25 ([contract](../../contract/README.md#say-what-somebody-allows)):
+
+- A choice of somebody signed in is also theirs. The last no of a person is kept apart, so a later yes of somebody else on a shared computer does not end it.
+- A no that was said on a device before sign-in becomes the no of the person who signs in there. The next person on that device does not get it.
+- **Proposed:** a person who said no on one device can say yes on another, signed in and later. It counts on that device only.
+- Which choice is newer is decided by the corrected time. Two choices of one device are compared by the clock of the device.
+- The server also refuses events of a person who said no elsewhere, until the device has learned of it. It works from memory, so also while PostgreSQL is down.
+- Consent is kept for each app. A no in one app says nothing about another app of the company.
 
 ## Every kind of app
 

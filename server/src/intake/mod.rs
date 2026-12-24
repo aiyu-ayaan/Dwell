@@ -1,9 +1,10 @@
 //! Takes batches from apps and puts them into the queue. It never reads analytics.
 mod check;
+mod consent;
 mod feedback;
 mod identify;
 
-use crate::{apps::{self, AppInfo}, controls::{self, Control, Who}, location::{address, place::{Place, Places}}, queue, secret::{self, Key}, settings};
+use crate::{apps::{self, AppInfo}, consent as consents, controls::{self, Control, Who}, deletion, location::{address, place::{Place, Places}}, queue, secret::{self, Key}, settings};
 use axum::{Json, Router, extract::{ConnectInfo, DefaultBodyLimit, Request, State}, http::{HeaderMap, HeaderName, Method, StatusCode, header}, middleware::{Next, from_fn_with_state}, response::{IntoResponse, Response}, routing::{get, post}};
 use dwell_contract::{Batch, Config, ConfigRequest, Receipt};
 use ipnet::IpNet;
@@ -13,6 +14,7 @@ use sqlx::PgPool;
 use std::{collections::{HashMap, HashSet}, net::SocketAddr, sync::{Arc, Mutex, RwLock}, time::Duration};
 use tokio::sync::Semaphore;
 use tower_http::cors::{Any, CorsLayer};
+use uuid::Uuid;
 
 const MAX_EVENTS: usize = 1000;
 const MAX_BODY: usize = 1024 * 1024;
@@ -23,6 +25,7 @@ struct Intake {
     /// None until PostgreSQL has answered once.
     keys: RwLock<Option<HashMap<String, AppInfo>>>,
     controls: RwLock<HashMap<i32, Vec<Control>>>,
+    stopped: RwLock<Stopped>,
     places: Option<Places>,
     our_proxies: Vec<IpNet>,
     active: Semaphore,
@@ -32,37 +35,47 @@ struct Intake {
     new_keys: Mutex<HashSet<i32>>,
 }
 
-pub async fn run(pg: PgPool) -> anyhow::Result<()> {
-    let our_proxies = settings::env("TRUSTED_PROXIES", "127.0.0.0/8").split(',').map(|n| n.trim().parse()).collect::<Result<_, _>>()?;
-    let file = settings::env("LOCATION_FILE", "server/data/city.mmdb");
-    let places = Places::open(&file).inspect_err(|e| eprintln!("intake: no places, {file}: {e}")).ok();
-    let active = Semaphore::new(settings::env("MAX_ACTIVE", "1000").parse()?);
-    let key = Key::from_env().inspect_err(|e| eprintln!("intake: apps cannot say who signed in: {e}")).ok();
-    let intake = Arc::new(Intake { valkey: queue::manager()?, pg, keys: RwLock::new(None), controls: RwLock::default(), places, our_proxies, active, key, new_keys: Mutex::default() });
-    tokio::spawn(refresh(intake.clone()));
+/// Whose events are refused. In memory, so this works while PostgreSQL is down.
+#[derive(Default)]
+struct Stopped { /** Hashes, see deletion.rs. */ deleted: HashSet<Vec<u8>>, /** Visitors who said no on another device. */ refused: HashSet<(i32, Uuid)> }
 
-    // Any website may send, because the key decides which app it is. Nothing here can be read.
-    let cors = CorsLayer::new().allow_origin(Any).allow_methods([Method::POST]).allow_headers([header::CONTENT_TYPE, header::IF_NONE_MATCH, HeaderName::from_static("x-app-key")]).expose_headers([header::ETAG, header::RETRY_AFTER]).max_age(Duration::from_secs(3600));
-    let routes = Router::new()
-        .route("/v1/batch", post(batch))
-        .route("/v1/config", post(config))
-        .route("/v1/feedback", post(feedback::save))
-        .route("/v1/identify", post(identify::save))
-        .layer(DefaultBodyLimit::max(MAX_BODY)).layer(from_fn_with_state(intake.clone(), admit)).layer(cors)
-        .route("/health", get(|| async { "ok" }))
-        .with_state(intake);
+pub async fn run(pg: PgPool) -> anyhow::Result<()> {
+    let key = Key::from_env().inspect_err(|e| eprintln!("intake: apps cannot say who signed in: {e}")).ok();
+    let routes = router(pg, key)?;
     let listener = tokio::net::TcpListener::bind(settings::env("LISTEN", "127.0.0.1:18080")).await?;
     eprintln!("intake: listening on {}", listener.local_addr()?);
     axum::serve(listener, routes.into_make_service_with_connect_info::<SocketAddr>()).await?;
     Ok(())
 }
 
+pub fn router(pg: PgPool, key: Option<Key>) -> anyhow::Result<Router> {
+    let our_proxies = settings::env("TRUSTED_PROXIES", "127.0.0.0/8").split(',').map(|n| n.trim().parse()).collect::<Result<_, _>>()?;
+    let file = settings::env("LOCATION_FILE", "server/data/city.mmdb");
+    let places = Places::open(&file).inspect_err(|e| eprintln!("intake: no places, {file}: {e}")).ok();
+    let active = Semaphore::new(settings::env("MAX_ACTIVE", "1000").parse()?);
+    let intake = Arc::new(Intake { valkey: queue::manager()?, pg, keys: RwLock::new(None), controls: RwLock::default(), stopped: RwLock::default(), places, our_proxies, active, key, new_keys: Mutex::default() });
+    tokio::spawn(refresh(intake.clone()));
+
+    // Any website may send, because the key decides which app it is. Nothing here can be read.
+    let cors = CorsLayer::new().allow_origin(Any).allow_methods([Method::POST]).allow_headers([header::CONTENT_TYPE, header::IF_NONE_MATCH, HeaderName::from_static("x-app-key")]).expose_headers([header::ETAG, header::RETRY_AFTER]).max_age(Duration::from_secs(3600));
+    Ok(Router::new()
+        .route("/v1/batch", post(batch))
+        .route("/v1/config", post(config))
+        .route("/v1/consent", post(consent::save))
+        .route("/v1/feedback", post(feedback::save))
+        .route("/v1/identify", post(identify::save))
+        .layer(DefaultBodyLimit::max(MAX_BODY)).layer(from_fn_with_state(intake.clone(), admit)).layer(cors)
+        .route("/health", get(|| async { "ok" }))
+        .with_state(intake))
+}
+
 /// A new key or a changed control takes effect within 10 seconds. While PostgreSQL is down the last known ones stay.
 async fn refresh(intake: Arc<Intake>) {
     loop {
         // Keys last: an app that is let in must not get an answer without its controls.
-        match tokio::try_join!(controls::load(&intake.pg), apps::keys(&intake.pg)) {
-            Ok((controls, keys)) => { *intake.controls.write().unwrap() = controls; *intake.keys.write().unwrap() = Some(keys) }
+        let stopped = async { let (deleted, refused) = tokio::try_join!(deletion::marks(&intake.pg), consents::refused_visitors(&intake.pg))?; anyhow::Ok(Stopped { deleted, refused }) };
+        match tokio::try_join!(controls::load(&intake.pg), apps::keys(&intake.pg), stopped) {
+            Ok((controls, keys, stopped)) => { *intake.stopped.write().unwrap() = stopped; *intake.controls.write().unwrap() = controls; *intake.keys.write().unwrap() = Some(keys) }
             Err(e) => eprintln!("intake: keys and controls not loaded: {e}"),
         }
         // One write in 10 seconds at most, however many forged tokens arrive.
@@ -79,12 +92,17 @@ async fn admit(State(intake): State<Arc<Intake>>, request: Request, next: Next) 
     next.run(request).await
 }
 
-async fn batch(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(batch): Json<Batch>) -> Response {
+async fn batch(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(mut batch): Json<Batch>) -> Response {
     let app = match intake.app(&headers) { Ok(app) => app, Err(answer) => return answer };
     if batch.events.len() > MAX_EVENTS { return StatusCode::PAYLOAD_TOO_LARGE.into_response() }
 
     let place = intake.place(peer, &headers, &app);
-    let (lines, refused) = check::rows(&batch, &app, &place, chrono::Utc::now());
+    let (deleted_visitors, refused_visitors) = intake.stopped(app.id, &batch).await;
+    let (stopped, events) = batch.events.into_iter().partition(|e| deleted_visitors.contains(&e.visitor) || refused_visitors.contains(&e.visitor));
+    batch.events = events;
+    let stopped: Vec<dwell_contract::Event> = stopped;
+    let (lines, mut refused) = check::rows(&batch, &app, &place, chrono::Utc::now());
+    refused.extend(stopped.iter().map(|e| e.event_id));
     let accepted = lines.len();
     if accepted > 0 {
         let mut valkey = intake.valkey.clone();
@@ -92,7 +110,7 @@ async fn batch(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInfo
         // A full Valkey refuses too, so a full queue ends here.
         if let Err(e) = saved { eprintln!("intake: not queued: {e}"); return later(5) }
     }
-    Json(Receipt { batch: batch.batch, accepted, refused }).into_response()
+    Json(Receipt { batch: batch.batch, accepted, refused, deleted_visitors, refused_visitors }).into_response()
 }
 
 /// The values for one install. They are public: anyone with the app can ask for them.
@@ -121,6 +139,19 @@ fn has(headers: &HeaderMap, tag: &str) -> bool {
 }
 
 impl Intake {
+    /// Visitors in this batch who were deleted, and those whose person said no to analytics elsewhere.
+    async fn stopped(&self, app: i32, batch: &Batch) -> (Vec<Uuid>, Vec<Uuid>) {
+        let visitors: HashSet<Uuid> = batch.events.iter().map(|e| e.visitor).collect();
+        let (deleted, maybe): (Vec<Uuid>, Vec<Uuid>) = {
+            let known = self.stopped.read().unwrap();
+            (visitors.iter().copied().filter(|v| !known.deleted.is_empty() && known.deleted.contains(&deletion::mark(app, *v))).collect(), visitors.iter().copied().filter(|v| known.refused.contains(&(app, *v))).collect())
+        };
+        if maybe.is_empty() { return (deleted, maybe) }
+        // Somebody may have said yes again a second ago, and refused events are lost. If PostgreSQL cannot say, the last known no counts.
+        let now = sqlx::query_scalar("SELECT visitor FROM refused_visitor WHERE app_id = $1 AND visitor = ANY($2) AND purpose = 'analytics'").bind(app).bind(&maybe).fetch_all(&self.pg).await.unwrap_or(maybe);
+        (deleted, now)
+    }
+
     fn app(&self, headers: &HeaderMap) -> Result<AppInfo, Response> {
         match self.keys.read().unwrap().as_ref() {
             // Not 401: an app that gets it waits a day.

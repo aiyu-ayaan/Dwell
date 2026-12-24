@@ -5,6 +5,8 @@ use axum::{Json, http::{StatusCode, header}, response::{IntoResponse, Response}}
 pub enum Error {
     Bad(&'static str),
     NotSignedIn,
+    /// Of the company's backend.
+    WrongKey,
     Forbidden,
     /// The person still has the password an owner made.
     ChangePassword,
@@ -24,6 +26,7 @@ impl IntoResponse for Error {
         let (status, text) = match self {
             Self::Bad(text) => (StatusCode::BAD_REQUEST, text),
             Self::NotSignedIn => (StatusCode::UNAUTHORIZED, "Sign in first"),
+            Self::WrongKey => (StatusCode::UNAUTHORIZED, "Send the secret key of the app: Authorization: Bearer secret_..."),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Your role does not allow this"),
             Self::ChangePassword => (StatusCode::FORBIDDEN, "Choose your own password first"),
             Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),

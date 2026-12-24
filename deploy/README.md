@@ -24,7 +24,7 @@ One program, `dwell-server`, is started with a different command for each servic
 | `migrate` | Creates and updates the tables, then ends | 1 |
 | `intake` | Checks events, finds the place, puts them in the queue, answers with a receipt | `INTAKE_COPIES`, 2 |
 | `admin` | The admin app: its pages, team sign-in, roles, apps and keys: [12-team-access.md](../development/docs/12-team-access.md) | `ADMIN_COPIES`, 1 |
-| `writer` | Moves groups from the queue to ClickHouse | `WRITER_COPIES`, 1 |
+| `writer` | Moves groups from the queue to ClickHouse. Finishes deletions, and once a day after 02:00 UTC removes deleted data from disk | `WRITER_COPIES`, 1 |
 
 The databases are in a network without a way in or out.
 
@@ -68,6 +68,22 @@ Without step 4 Dwell listens on this computer only. Another proxy in front must 
 
 `dwell-server sign-in-key <app id>` makes a new key with which the company's backend says who signed in, as the settings of the app do. The key before stops working. An app that uses Firebase, Auth0, Keycloak or a similar service needs no such key: choose the service in the settings of the app. The `admin` service then reads its public keys, so it needs a way out to the internet; the `intake` needs none.
 
+### After restoring a backup
+
+A backup brings back people who were deleted after it was made. So save the list of deletions often, and not only inside the backup of PostgreSQL. It holds hashes, no names:
+
+```sh
+docker compose run --rm -T migrate deletions list > deletions.jsonl
+```
+
+After a restore of PostgreSQL or ClickHouse, before apps can send again:
+
+```sh
+docker compose run --rm -T migrate deletions apply < deletions.jsonl
+```
+
+It deletes these people again and is safe to repeat. If it stops with an error, run it again. Records are kept for 90 days, so do not keep backups for longer.
+
 Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing database.
 
 ## Settings of the program
@@ -75,10 +91,10 @@ Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing d
 | Variable | Default | For |
 | --- | --- | --- |
 | `DATABASE_URL` | the local databases | all |
-| `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | the local databases | `migrate`, `writer` |
+| `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | the local databases | `migrate`, `writer`, `admin`, `deletions apply` |
 | `VALKEY_URL` | the local databases | `intake`, `admin`, `writer` |
 | `LISTEN` | `127.0.0.1:18080`, admin `127.0.0.1:18081` | `intake`, `admin` |
-| `DWELL_SECRET_KEY` | none, needed | `admin`, `intake`, `sign-in-key`: encrypts stored credentials, the secrets of second factors and the keys for sign-ins. The same everywhere |
+| `DWELL_SECRET_KEY` | none, needed | `admin`, `intake`, `sign-in-key`: encrypts stored credentials, the secrets of second factors and the keys for sign-ins, and hashes the IDs of deleted users. The same everywhere |
 | `DWELL_PUBLIC_URL` | `https://localhost:8443` | `admin`, `invite-owner`: links, callbacks, and the only page that may send changes |
 | `TRUSTED_PROXIES` | `127.0.0.0/8` | `intake`: networks whose `X-Forwarded-For` is believed |
 | `LOGIN_NETWORKS` | none | `admin`: networks besides the public internet in which login services of apps may be, for example `10.1.2.0/24`. It never reads from others. Their HTTPS certificate must be one that computers trust |

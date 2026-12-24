@@ -1,8 +1,8 @@
 //! One person on several devices. Only a sign-in links them, never an address or a kind of device.
 //! The company's backend signs who it is, because anybody can send requests with the key of an app.
-use crate::{login::{Claims, Refused as BadToken}, secret::{self, Key}};
+use crate::{consent, deletion, login::{Claims, Refused as BadToken}, secret::{self, Key}};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use dwell_contract::Identify;
+use dwell_contract::{Identify, Platform};
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
@@ -47,12 +47,17 @@ pub fn user(token: &str, key: &str, now: i64) -> Result<String, BadToken> {
     Claims::read(claims)?.person(now, false)
 }
 
+pub async fn save_install(tx: &mut sqlx::PgConnection, app: i32, install: Uuid, platform: Platform) -> Result<(), Refused> {
+    sqlx::query("INSERT INTO install (app_id, id, platform) VALUES ($1, $2, $3) ON CONFLICT (app_id, id) DO UPDATE SET last_seen = now()")
+        .bind(app).bind(install).bind(platform.name()).execute(tx).await
+        .map_err(|e| if e.as_database_error().is_some_and(|d| d.is_foreign_key_violation()) { Refused::Platform } else { e.into() })?;
+    Ok(())
+}
+
 /// The first link of a visitor stays. The same request again gives the same answer.
 pub async fn link(pg: &PgPool, app: i32, user: &str, who: &Identify) -> Result<Link, Refused> {
     let mut tx = pg.begin().await?;
-    sqlx::query("INSERT INTO install (app_id, id, platform) VALUES ($1, $2, $3) ON CONFLICT (app_id, id) DO UPDATE SET last_seen = now()")
-        .bind(app).bind(who.install).bind(who.platform.name()).execute(&mut *tx).await
-        .map_err(|e| if e.as_database_error().is_some_and(|d| d.is_foreign_key_violation()) { Refused::Platform } else { e.into() })?;
+    save_install(&mut tx, app, who.install, who.platform).await?;
     // shortcut: if somebody signs in to two apps for the first time in the same instant, they stay two people. Merge them by hand when owners can.
     sqlx::query("INSERT INTO person (app_id, user_id, key) SELECT a.id, $2, coalesce((SELECT p.key FROM person p JOIN app o ON o.id = p.app_id WHERE a.shares_accounts AND o.shares_accounts AND p.user_id = $2 ORDER BY p.id LIMIT 1), gen_random_uuid())
         FROM app a WHERE a.id = $1 ON CONFLICT (app_id, user_id) DO NOTHING").bind(app).bind(user).execute(&mut *tx).await?;
@@ -60,7 +65,8 @@ pub async fn link(pg: &PgPool, app: i32, user: &str, who: &Identify) -> Result<L
     sqlx::query("INSERT INTO visitor (app_id, id, install_id, person_id, linked_at) VALUES ($1, $2, $3, $4, now()) ON CONFLICT (app_id, id) DO UPDATE SET person_id = $4, linked_at = now() WHERE visitor.person_id IS NULL")
         .bind(app).bind(who.visitor).bind(who.install).bind(id).execute(&mut *tx).await?;
     let linked: Option<i64> = sqlx::query_scalar("SELECT person_id FROM visitor WHERE app_id = $1 AND id = $2").bind(app).bind(who.visitor).fetch_one(&mut *tx).await?;
-    if linked != Some(id) { return Err(Refused::Taken) }
+    if linked != Some(id) || deletion::knows(&mut *tx, app, who.visitor).await? { return Err(Refused::Taken) }
+    consent::belongs_to_person(&mut tx, app, who.install, id).await?;
     tx.commit().await?;
     Ok(Link { app, visitor: who.visitor, person })
 }

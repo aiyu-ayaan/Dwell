@@ -33,7 +33,18 @@ Names follow the habit of each language (`set_consent`, `setConsent`). Nothing t
   - Without consent it does nothing. The app calls it again after consent.
   - The link is remembered as done only after the server's answer.
 - **409:** if the visitor in the link is still the current one, a new visitor starts and the link is sent again with it. If not, the link is dropped. A second 409 for the same link drops it.
-- **403:** the link is dropped and `status` says that a new token is needed. Since 2026-12-25 the answer also says why (`expired`, `refused`, `off`, see the [contract](../../contract/README.md#say-who-signed-in)). The libraries do not use the word yet (#25).
+- **403:** the link is dropped and `status` says that a new token is needed. Since 2026-12-25 the answer also says why (`expired`, `refused`, `off`, `deleted`, see the [contract](../../contract/README.md#say-who-signed-in)). The libraries do not use the word yet (#25).
+
+### Consent and deletion, for the next version
+
+The server part is built since 2026-12-25 ([contract](../../contract/README.md#say-what-somebody-allows)), the libraries do not use it yet. What they have to do:
+
+- `set_consent` also puts the choice into the list of links and feedback, with the time of the choice. Only the last choice for a purpose has to wait there. It is sent before links and events, also after a no, when nothing else may be sent. `do` in the cases (`consent_answers`) says what follows.
+- `visitor` is sent only if the server has confirmed the link of the present visitor. A no while a link still waits is therefore sent without it, and the link is deleted with the no. The no then belongs to the device.
+- A no from elsewhere (`refused_purposes`, `refused_visitors`) acts like `set_consent(false)` on the device, but is not sent. `status` says that it came from another device, so the app can ask again.
+- A no from elsewhere stays until the next `set_consent(true)` here, or until another person signs in: before `reset`, the choice was that of the person who left. What the device itself had said counts again after `reset`.
+- `deleted_visitors` with the present visitor: a new visitor and session start, as in `reset`. No sign-in is sent again by itself.
+- A library must not start recording because a list is empty or missing. Only a yes on this device does that.
 
 ## Events the library sends itself
 
@@ -202,4 +213,4 @@ Until somebody agrees, nothing is recorded, and Overview and Reports stay empty 
 
 ## Not in the first version
 
-Surveys with questions made in the admin app, the inbox and push, the live connection, and sending a refusal to the server: the server has no request for them yet. Page views are not recorded by themselves, because addresses of pages can hold secrets; the app calls `track`.
+Surveys with questions made in the admin app, the inbox and push, and the live connection: the server has no request for them yet. Sending consent to the server: the server is ready, see [above](#consent-and-deletion-for-the-next-version). Page views are not recorded by themselves, because addresses of pages can hold secrets; the app calls `track`.

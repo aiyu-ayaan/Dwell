@@ -5,6 +5,7 @@
   import Icon from './Icon.svelte';
   import Icons from './Icons.svelte';
   import Mark from './Mark.svelte';
+  import Overdue from './Overdue.svelte';
   import { deleteApp } from '../lib/delete';
   import Confirm from './Confirm.svelte';
   let confirm: Confirm;
@@ -13,6 +14,7 @@
 <Settings section="apps" title="Apps" lead="Every app has its own numbers, controls and keys.">
   {#snippet actions({ owner })}{#if owner}<a class="button main" href="/add/"><Icon name="plus" />Add app</a>{/if}{/snippet}
   {#snippet children({ apps, owner, reload })}
+    <Overdue />
     {#if apps.length}<ul class="card rows">{#each apps as a (a.id)}
       <li class="app-row">
         <Mark app={a} />

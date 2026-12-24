@@ -1,6 +1,7 @@
 {
   "about": "Every library runs these cases. The rules behind them are in development/docs/15-library-design.md.",
   "batch_answers": [
+    { "case": "a receipt that names a deleted visitor", "status": 200, "body": "{\"batch\":\"$batch\",\"accepted\":1,\"refused\":[\"$event\"],\"deleted_visitors\":[\"00000000-0000-4000-8000-000000000001\"]}", "do": "delete", "dropped": 1 },
     { "case": "a receipt deletes the batch", "status": 200, "body": "{\"batch\":\"$batch\",\"accepted\":2,\"refused\":[]}", "do": "delete", "dropped": 0 },
     { "case": "refused events are deleted and counted", "status": 200, "body": "{\"batch\":\"$batch\",\"accepted\":1,\"refused\":[\"$event\"]}", "do": "delete", "dropped": 1 },
     { "case": "a receipt without the list of refused events", "status": 200, "body": "{\"batch\":\"$batch\",\"accepted\":2}", "do": "delete", "dropped": 0 },
@@ -25,11 +26,24 @@
     { "case": "no network", "status": 0, "body": "", "do": "back_off" }
   ],
   "identify_answers": [
+    { "case": "linked, and the person said no elsewhere", "status": 200, "body": "{\"visitor\":\"$visitor\",\"refused_purposes\":[\"analytics\"]}", "do": "delete" },
+    { "case": "the person was deleted after this sign-in", "status": 403, "body": "{\"error\":\"deleted\"}", "do": "drop" },
     { "case": "linked", "status": 200, "body": "{\"visitor\":\"$visitor\"}", "do": "delete" },
     { "case": "a login page", "status": 200, "body": "<html></html>", "do": "back_off" },
     { "case": "another visitor in the answer", "status": 200, "body": "{\"visitor\":\"00000000-0000-4000-8000-000000000001\"}", "do": "back_off" },
     { "case": "the token is wrong or too old", "status": 403, "body": "", "do": "drop" },
     { "case": "this visitor is somebody else", "status": 409, "body": "", "do": "new_visitor" },
+    { "case": "a mistake", "status": 422, "body": "", "do": "drop" },
+    { "case": "a wrong key", "status": 401, "body": "", "do": "wait", "seconds": 86400 },
+    { "case": "busy", "status": 503, "headers": { "retry-after": "5" }, "body": "", "do": "wait", "seconds": 5 },
+    { "case": "a broken server", "status": 500, "body": "", "do": "back_off" }
+  ],
+  "consent_answers": [
+    { "case": "saved", "status": 200, "body": "{\"install\":\"$install\",\"refused_purposes\":[]}", "do": "delete", "refused": [] },
+    { "case": "saved, and the person said no elsewhere", "status": 200, "body": "{\"install\":\"$install\",\"refused_purposes\":[\"analytics\"]}", "do": "delete", "refused": ["analytics"] },
+    { "case": "a purpose this library does not know", "status": 200, "body": "{\"install\":\"$install\",\"refused_purposes\":[\"something_new\"]}", "do": "delete", "refused": ["something_new"] },
+    { "case": "a login page", "status": 200, "body": "<html></html>", "do": "back_off" },
+    { "case": "another install in the answer", "status": 200, "body": "{\"install\":\"00000000-0000-4000-8000-000000000001\",\"refused_purposes\":[]}", "do": "back_off" },
     { "case": "a mistake", "status": 422, "body": "", "do": "drop" },
     { "case": "a wrong key", "status": 401, "body": "", "do": "wait", "seconds": 86400 },
     { "case": "busy", "status": 503, "headers": { "retry-after": "5" }, "body": "", "do": "wait", "seconds": 5 },

@@ -1,6 +1,6 @@
 //! Apps and their public keys.
 use super::{Admin, access::{Member, Permission}, audit, error::Error};
-use crate::{apps, identity, controls::{self, Control}};
+use crate::{apps, deletion, identity, controls::{self, Control}};
 use axum::{Json, extract::{Path, State}, http::StatusCode, response::IntoResponse};
 use dwell_contract::Platform;
 use serde::Deserialize;
@@ -121,30 +121,13 @@ pub async fn remove(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
     member.require(Permission::CreateApp)?;
     let name: String = sqlx::query_scalar("SELECT name FROM app WHERE id = $1").bind(app).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
     if form.confirm != name { return Err(Error::Bad("The name you typed is not the name of this app")) }
-    // The events first: if ClickHouse is down, the app stays and somebody can try again.
-    forget(&admin, format!("app = {app}")).await?;
     let mut tx = admin.pg.begin().await?;
     audit(&mut *tx, member.id, None, "app.remove", json!({ "app": app })).await?;
-    sqlx::query("DELETE FROM app WHERE id = $1").bind(app).execute(&mut *tx).await?;
+    if !deletion::erase_app(&mut tx, app).await? { return Err(Error::NotFound) }
+    let id = deletion::record_app(&mut tx, app).await?;
     tx.commit().await?;
+    deletion::hide_now(&admin.pg, &admin.ch, id).await;
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// Deletes events now, and once more when those that were still on their way have arrived. `which` holds only numbers and IDs.
-/// shortcut: the second time is lost if this service stops within the minute, use the deletion table when consent is built
-pub async fn forget(admin: &Admin, which: String) -> anyhow::Result<()> {
-    async fn delete(ch: &crate::clickhouse::ClickHouse, which: &str) -> anyhow::Result<()> {
-        for table in ["events", "activity", "visits", "links"] { ch.query(&format!("DELETE FROM {table} WHERE {which}")).await?; }
-        ch.forget_answers().await?; // it may still show who was deleted
-        Ok(())
-    }
-    delete(&admin.ch, &which).await?;
-    let ch = admin.ch.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-        if let Err(e) = delete(&ch, &which).await { eprintln!("admin: late events were not deleted: {e}") }
-    });
-    Ok(())
 }
 
 pub async fn keys(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>) -> Result<Json<Value>, Error> {
