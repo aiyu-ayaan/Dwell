@@ -10,6 +10,7 @@ Rust, AGPL-3.0-only. One program that is started once for each service. How to r
 | `src/writer.rs` | Queue to ClickHouse |
 | `src/admin/` | Team sign-in, roles, login services, apps and keys |
 | `src/secret.rs` | Tokens, and encryption of stored credentials |
+| `src/login.rs`, `src/admin/logins.rs` | Tokens of an app's login service: the check, and the settings with the keys |
 | `src/apps.rs` | Apps and keys |
 | `src/location/` | The visitor's address behind proxies, and address to place |
 | `migrations/` | Tables of PostgreSQL and ClickHouse |
