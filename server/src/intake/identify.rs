@@ -1,6 +1,6 @@
 //! An app says who signed in. PostgreSQL has the link, and the queue brings a copy to the reports.
 use super::{Intake, later};
-use crate::{identity::{self, Refused}, queue};
+use crate::{consent, deletion, identity::{self, Refused}, queue};
 use axum::{Json, extract::State, http::{HeaderMap, StatusCode}, response::{IntoResponse, Response}};
 use dwell_contract::Identify;
 use redis::AsyncCommands;
@@ -15,6 +15,13 @@ pub async fn save(State(intake): State<Arc<Intake>>, headers: HeaderMap, Json(wh
     let Some(key) = &intake.key else { eprintln!("intake: nobody can be linked without DWELL_SECRET_KEY"); return later(60) };
     let secret = match identity::open(key, app.id, sealed) { Ok(s) => s, Err(e) => { eprintln!("intake: {e}"); return later(60) } };
     let Some(user) = identity::user(&who.token, &secret, chrono::Utc::now().timestamp()) else { return StatusCode::FORBIDDEN.into_response() };
+    // An anonymous app links nobody.
+    if app.anonymous { return StatusCode::FORBIDDEN.into_response() }
+    match deletion::refuses(&intake.pg, app.id, &deletion::mark_user(key, app.id, &user), &who.token).await {
+        Ok(false) => {}
+        Ok(true) => return StatusCode::FORBIDDEN.into_response(),
+        Err(e) => { eprintln!("intake: nobody linked: {e}"); return later(5) }
+    }
     let link = match identity::link(&intake.pg, app.id, &user, &who).await {
         Ok(link) => link,
         Err(Refused::Taken) => return StatusCode::CONFLICT.into_response(),
@@ -25,5 +32,8 @@ pub async fn save(State(intake): State<Arc<Intake>>, headers: HeaderMap, Json(wh
     let line = serde_json::to_string(&link).expect("a link is always valid JSON");
     let queued: redis::RedisResult<String> = intake.valkey.clone().xadd(queue::STREAM, "*", &[(queue::LINKS, line)]).await;
     if let Err(e) = queued { eprintln!("intake: link not queued: {e}"); return later(5) }
-    Json(json!({ "visitor": who.visitor })).into_response()
+    match consent::refused(&intake.pg, app.id, who.install, Some(who.visitor)).await {
+        Ok(refused) => Json(json!({ "visitor": who.visitor, "refused_purposes": refused })).into_response(),
+        Err(e) => { eprintln!("intake: consent not read: {e}"); later(5) }
+    }
 }

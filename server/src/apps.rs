@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 /// What the intake needs to know about the app behind a key.
 #[derive(Clone)]
-pub struct AppInfo { pub id: i32, pub time_zone: chrono_tz::Tz, pub detail: Detail, /** Encrypted, see identity.rs. */ pub sign_in_key: Option<Vec<u8>> }
+pub struct AppInfo { pub id: i32, pub time_zone: chrono_tz::Tz, pub detail: Detail, /** Encrypted, see identity.rs. */ pub sign_in_key: Option<Vec<u8>>, /** Nothing is saved that recognises a device again. */ pub anonymous: bool }
 
 /// Returns the app's ID and its public key.
 pub async fn create(pg: &PgPool, name: &str, platforms: &[String], time_zone: &str) -> anyhow::Result<(i32, String)> {
@@ -26,11 +26,11 @@ pub async fn add_key(db: impl sqlx::PgExecutor<'_>, app: i32) -> sqlx::Result<Op
 
 /// Every key that is not revoked. The intake keeps them in memory, so it works while PostgreSQL is down.
 pub async fn keys(pg: &PgPool) -> anyhow::Result<HashMap<String, AppInfo>> {
-    type Row = (String, i32, String, String, Option<Vec<u8>>);
+    type Row = (String, i32, String, String, Option<Vec<u8>>, bool);
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT k.key, a.id, a.time_zone, a.location_detail, a.sign_in_key FROM app_key k JOIN app a ON a.id = k.app_id WHERE k.revoked_at IS NULL").fetch_all(pg).await?;
-    Ok(rows.into_iter().map(|(key, id, zone, detail, sign_in_key)| {
+        "SELECT k.key, a.id, a.time_zone, a.location_detail, a.sign_in_key, a.anonymous FROM app_key k JOIN app a ON a.id = k.app_id WHERE k.revoked_at IS NULL").fetch_all(pg).await?;
+    Ok(rows.into_iter().map(|(key, id, zone, detail, sign_in_key, anonymous)| {
         let detail = match detail.as_str() { "city" => Detail::City, "region" => Detail::Region, "country" => Detail::Country, _ => Detail::Off };
-        (key, AppInfo { id, time_zone: zone.parse().unwrap_or(chrono_tz::UTC), detail, sign_in_key })
+        (key, AppInfo { id, time_zone: zone.parse().unwrap_or(chrono_tz::UTC), detail, sign_in_key, anonymous })
     }).collect())
 }

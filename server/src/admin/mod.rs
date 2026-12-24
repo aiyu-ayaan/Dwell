@@ -2,6 +2,7 @@
 #![allow(clippy::type_complexity)] // rows are read as tuples, right beside their SQL
 pub mod access;
 mod apps;
+mod backend;
 mod controls;
 mod error;
 mod feedback;
@@ -74,6 +75,9 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/apps/{id}/keys", get(apps::keys).post(apps::add_key))
         .route("/api/apps/{id}/keys/{key}", delete(apps::revoke_key))
         .route("/api/apps/{id}/sign-in-key", post(apps::new_sign_in_key).delete(apps::remove_sign_in_key))
+        .route("/api/apps/{id}/server-key", post(backend::new_key).delete(backend::remove_key))
+        .route("/api/apps/{id}/privacy", get(backend::privacy).put(backend::change_privacy))
+        .route("/api/overdue-deletions", get(backend::overdue))
         .route("/api/controls", get(controls::list))
         .route("/api/apps/{id}/controls", post(controls::create))
         .route("/api/apps/{id}/controls/{key}", put(controls::change).delete(controls::remove))
@@ -103,6 +107,8 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/audit", get(team::audit_log))
         .route("/api/{*unknown}", any(|| async { Error::NotFound }))
         .layer(from_fn_with_state(admin.clone(), protect))
+        // Below the line above, because a backend has no page and no cookie, only its key. No other website may read it, so no CORS.
+        .route("/v1/people", get(backend::export).delete(backend::remove))
         .fallback_service(pages::service(admin.clone(), files.as_ref()))
         .layer(CompressionLayer::new())
         .with_state(admin)
@@ -117,7 +123,7 @@ async fn protect(State(admin): State<Arc<Admin>>, request: Request, next: Next) 
     response
 }
 
-/// Writes down who changed what. `details` holds no names or addresses.
-async fn audit(db: impl sqlx::PgExecutor<'_>, member: i32, app: Option<i32>, action: &str, details: serde_json::Value) -> sqlx::Result<()> {
-    sqlx::query("INSERT INTO audit_entry (member_id, app_id, action, details) VALUES ($1, $2, $3, $4)").bind(member).bind(app).bind(action).bind(details).execute(db).await.map(drop)
+/// Writes down who changed what. Without a member it was the company's backend. `details` holds no names or addresses.
+async fn audit(db: impl sqlx::PgExecutor<'_>, member: impl Into<Option<i32>>, app: Option<i32>, action: &str, details: serde_json::Value) -> sqlx::Result<()> {
+    sqlx::query("INSERT INTO audit_entry (member_id, app_id, action, details) VALUES ($1, $2, $3, $4)").bind(member.into()).bind(app).bind(action).bind(details).execute(db).await.map(drop)
 }

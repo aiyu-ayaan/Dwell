@@ -62,6 +62,13 @@ async fn every_route_with_every_role() {
         (get.clone(), format!("/api/apps/{two}/people/{item}/export"), none.clone(), [401, 404, 403, 404, 404]),
         (delete.clone(), format!("/api/apps/{two}/people/{item}"), json!({ "confirm": "x" }), [401, 404, 403, 400, 400]),
         (put.clone(), format!("/api/apps/{two}"), json!({ "name": "Two", "platforms": ["web"], "location_detail": "city", "shares_accounts": false }), [401, 404, 403, 204, 204]),
+        (get.clone(), format!("/api/apps/{two}/privacy"), none.clone(), [401, 404, 200, 200, 200]),
+        (put.clone(), format!("/api/apps/{two}/privacy"), json!({ "anonymous": false }), [401, 404, 403, 204, 204]),
+        (post.clone(), format!("/api/apps/{two}/server-key"), none.clone(), [401, 404, 403, 201, 201]),
+        (delete.clone(), format!("/api/apps/{two}/server-key"), none.clone(), [401, 404, 403, 204, 404]),
+        (get.clone(), "/api/overdue-deletions".into(), none.clone(), [401, 200, 200, 200, 200]),
+        (get.clone(), "/v1/people?user=a".into(), none.clone(), [401; 5]), // a session is worth nothing here
+        (delete.clone(), "/v1/people?user=a".into(), none.clone(), [401; 5]),
         (get.clone(), format!("/api/apps/{two}/size"), none.clone(), [401, 403, 403, 403, 200]),
         (delete.clone(), format!("/api/apps/{two}"), json!({ "confirm": "not its name" }), [401, 403, 403, 403, 400]),
         (post.clone(), "/api/sign-up".into(), json!({ "email": "b@x.example", "password": PASSWORD }), [409; 5]),

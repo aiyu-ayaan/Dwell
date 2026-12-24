@@ -1,4 +1,4 @@
-use dwell_server::{admin, apps, clickhouse::ClickHouse, identity, intake, migrate, secret::Key, settings, writer};
+use dwell_server::{admin, apps, clickhouse::ClickHouse, deletion, identity, intake, migrate, secret::Key, settings, writer};
 use sqlx::PgPool;
 
 const HELP: &str = "usage: dwell-server <command>
@@ -7,6 +7,8 @@ const HELP: &str = "usage: dwell-server <command>
   sign-in-key <app id>                           make and print a new key for the tokens that say who signed in
   invite-owner <email>                           print a link for the first owner, or for one who cannot sign in
   create-owner <email>                           add an owner, the password is read from the input
+  deletions list                                 print who was deleted, one line of JSON each, without names
+  deletions apply                                read these lines from the input and delete again, after a restore
   admin                                          service: the API of the admin app
   intake                                         service: take events from apps
   writer                                         service: move events from the queue to ClickHouse";
@@ -32,10 +34,18 @@ async fn main() -> anyhow::Result<()> {
             std::io::stdin().read_line(&mut password)?;
             admin::create_owner(&postgres().await?, email, password.trim_end_matches(['\r', '\n'])).await?;
         }
+        ["deletions", "list"] => for line in deletion::lines(&postgres().await?).await? { println!("{line}") },
+        ["deletions", "apply"] => {
+            let (pg, ch) = (postgres().await?, ClickHouse::from_env());
+            for (n, line) in std::io::stdin().lines().enumerate() {
+                let line = line?;
+                if !line.trim().is_empty() { deletion::apply(&pg, &ch, &line).await.map_err(|e| e.context(format!("line {}", n + 1)))? }
+            }
+        }
         ["admin"] => admin::run(PgPool::connect_lazy(&settings::database_url())?).await?,
         // Lazy: the intake starts while PostgreSQL is down.
         ["intake"] => intake::run(PgPool::connect_lazy(&settings::database_url())?).await?,
-        ["writer"] => writer::run(ClickHouse::from_env()).await?,
+        ["writer"] => writer::run(PgPool::connect_lazy(&settings::database_url())?, ClickHouse::from_env()).await?,
         _ => anyhow::bail!(HELP),
     }
     Ok(())
