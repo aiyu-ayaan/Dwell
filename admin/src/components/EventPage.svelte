@@ -11,6 +11,7 @@
   import { change, decimal, nameField, number, outOf, PLATFORM, sayField } from '../lib/words';
   import type { Context } from './Shell.svelte';
   import Bars from './Bars.svelte';
+  import Counted from './Counted.svelte';
   import Blank from './Blank.svelte';
   import Chart, { type Line } from './Chart.svelte';
   import Delta from './Delta.svelte';
@@ -204,6 +205,7 @@
             {/snippet}
           </Chart>
         </div>
+        <footer><Counted of={['did', 'times', 'change']} /></footer>
       </section>
 
       <header class="line">
@@ -220,6 +222,7 @@
         <section class="card">
           <header><h2>On which devices?</h2><p class="soft small">Somebody who did it on two devices is in both lines</p></header>
           <Bars total={data.all.people} rows={data.platforms.map(p => ({ name: PLATFORM[p.platform as Platform], note: `${number(p.times)} times`, people: p.people }))} />
+          <Counted of={['did', 'times']} />
         </section>
       {/if}
 

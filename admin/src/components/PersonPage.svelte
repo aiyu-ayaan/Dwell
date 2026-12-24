@@ -5,6 +5,7 @@
   import { country, dayName, duration, number, PLATFORM, PLATFORMS, sayGets, sayEvent, sayField, when } from '../lib/words';
   import type { Context } from './Shell.svelte';
   import AppTag from './AppTag.svelte';
+  import Counted from './Counted.svelte';
   import Confirm from './Confirm.svelte';
   import Icon from './Icon.svelte';
   import Plat from './Plat.svelte';
@@ -52,6 +53,7 @@
   {:else}<div class="lanes-chart">{#each laneRows as row (row.platform)}<div class="lane" style:--c="var(--{row.platform})"><Plat on={row.platform} />
       <div class="days" role="group" aria-label="{PLATFORM[row.platform]}, minutes per day" style:--n={days.length}>{#each row.cells as cell, i (cell.day)}<button type="button" aria-pressed={picked === cell.day} tabindex={i === days.length - 1 ? 0 : -1} aria-label="{dayName(cell.day)}, {cell.minutes === undefined ? 'not used' : `${cell.minutes.toFixed(1)} minutes`}" title="{dayName(cell.day)}: {cell.minutes === undefined ? 'not used' : `${cell.minutes.toFixed(1)} min`}" onclick={() => (picked = picked === cell.day ? undefined : cell.day)} onkeydown={e => step(e, i)}>{#if cell.minutes !== undefined}<i style:height="{cell.minutes / most * 78}%"></i>{/if}</button>{/each}</div></div>{/each}
       <div class="lane" aria-hidden="true"><span></span><div class="axis">{#each [0, .25, .5, .75] as k (k)}<span style:left="{k * 100}%">{dayName(days[Math.floor(k * days.length)]).slice(4)}</span>{/each}</div></div></div>{/if}
+  <Counted of={['used', 'spent']} />
 </section>
 <div class="row32">
   <section class="card"><header class="line"><h2>What they did</h2><select aria-label="Day" bind:value={() => picked ?? '', v => (picked = v || undefined)}><option value="">All days</option>{#each days.toReversed().filter(d => data.days.some(x => x.day === d)) as d (d)}<option value={d}>{dayName(d)}</option>{/each}</select></header>
