@@ -1,6 +1,6 @@
 //! One person on several devices. Only a sign-in links them, never an address or a kind of device.
 //! The company's backend signs who it is, because anybody can send requests with the key of an app.
-use crate::{consent, deletion, secret::{self, Key}};
+use crate::{consent, deletion, login::{Claims, Refused as BadToken}, secret::{self, Key}};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use dwell_contract::{Identify, Platform};
 use hmac::{Hmac, KeyInit, Mac};
@@ -34,22 +34,18 @@ pub async fn new_key(db: impl sqlx::PgExecutor<'_>, key: &Key, app: i32) -> sqlx
 
 pub fn open(key: &Key, app: i32, sealed: &[u8]) -> anyhow::Result<String> { key.open(sealed, &belongs_to(app)) }
 
-/// The company's ID of the person, from a JWT with HS256. None: it is not signed with this key, or it is too old.
-pub fn user(token: &str, key: &str, now: i64) -> Option<String> {
+/// The company's ID of the person, from a JWT that its backend signed with HS256. Tokens of a login service are in login.rs.
+pub fn user(token: &str, key: &str, now: i64) -> Result<String, BadToken> {
     #[derive(Deserialize)] struct Head { alg: String }
-    #[derive(Deserialize)] struct Claims { sub: String, exp: Option<f64> }
-    let (signed, signature) = token.rsplit_once('.')?;
-    let (head, claims) = signed.split_once('.')?;
+    let (signed, signature) = token.rsplit_once('.').ok_or(BadToken::Form)?;
+    let (head, claims) = signed.split_once('.').ok_or(BadToken::Form)?;
     let decode = |text: &str| URL_SAFE_NO_PAD.decode(text).ok();
-    let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).ok()?;
+    let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).map_err(|_| BadToken::Signature)?;
     mac.update(signed.as_bytes());
-    mac.verify_slice(&decode(signature)?).ok()?;
-    if serde_json::from_slice::<Head>(&decode(head)?).ok()?.alg != "HS256" { return None }
-    let Claims { sub, exp } = serde_json::from_slice(&decode(claims)?).ok()?;
-    (good_user(&sub) && exp.is_none_or(|e| e > now as f64)).then_some(sub)
+    mac.verify_slice(&decode(signature).ok_or(BadToken::Form)?).map_err(|_| BadToken::Signature)?;
+    if !decode(head).and_then(|h| serde_json::from_slice::<Head>(&h).ok()).is_some_and(|h| h.alg == "HS256") { return Err(BadToken::Algorithm) }
+    Claims::read(claims)?.person(now, false)
 }
-
-pub fn good_user(id: &str) -> bool { !id.trim().is_empty() && id.chars().count() <= 200 && !id.contains('\0') }
 
 pub async fn save_install(tx: &mut sqlx::PgConnection, app: i32, install: Uuid, platform: Platform) -> Result<(), Refused> {
     sqlx::query("INSERT INTO install (app_id, id, platform) VALUES ($1, $2, $3) ON CONFLICT (app_id, id) DO UPDATE SET last_seen = now()")
@@ -90,13 +86,13 @@ mod tests {
     fn only_a_token_signed_with_the_key_names_a_person() {
         const HEAD: &str = r#"{"alg":"HS256","typ":"JWT"}"#;
         let read = |head, claims, key| user(&token(head, claims, key), "right", 1000);
-        assert_eq!(read(HEAD, r#"{"sub":"user-42"}"#, "right").as_deref(), Some("user-42"));
-        assert_eq!(read(HEAD, r#"{"sub":"user-42","exp":1001}"#, "right").as_deref(), Some("user-42"));
-        for (head, claims, key) in [(HEAD, r#"{"sub":"user-42"}"#, "wrong"), (r#"{"alg":"none"}"#, r#"{"sub":"user-42"}"#, "right"), (HEAD, r#"{"sub":"user-42","exp":1000}"#, "right"), (HEAD, r#"{"sub":" "}"#, "right"), (HEAD, "{}", "right")] {
-            assert_eq!(read(head, claims, key), None, "{head} {claims} {key}");
+        assert_eq!(read(HEAD, r#"{"sub":"user-42"}"#, "right").as_deref(), Ok("user-42"));
+        assert_eq!(read(HEAD, r#"{"sub":"user-42","exp":1001}"#, "right").as_deref(), Ok("user-42"));
+        for (head, claims, key, why) in [(HEAD, r#"{"sub":"user-42"}"#, "wrong", BadToken::Signature), (HEAD, r#"{"sub":"user-42","exp":1}"#, "wrong", BadToken::Signature), (r#"{"alg":"none"}"#, r#"{"sub":"user-42"}"#, "right", BadToken::Algorithm), (HEAD, r#"{"sub":"user-42","exp":1000}"#, "right", BadToken::Expired), (HEAD, r#"{"sub":"user-42","nbf":1100}"#, "right", BadToken::Early), (HEAD, r#"{"sub":" "}"#, "right", BadToken::Nobody), (HEAD, "{}", "right", BadToken::Nobody)] {
+            assert_eq!(read(head, claims, key), Err(why), "{head} {claims} {key}");
         }
-        for text in ["", "..", "a.b", "a.b.c"] { assert_eq!(user(text, "right", 0), None); }
+        for text in ["", "..", "a.b", "a.b.c"] { assert!(user(text, "right", 0).is_err(), "{text}"); }
         // Made by another program: the example of RFC 7515, A.1, has a key with raw bytes, so this one is from jwt.io.
-        assert_eq!(user("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c", "your-256-bit-secret", 0).as_deref(), Some("1234567890"));
+        assert_eq!(user("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c", "your-256-bit-secret", 0).as_deref(), Ok("1234567890"));
     }
 }

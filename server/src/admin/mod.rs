@@ -7,6 +7,7 @@ mod controls;
 mod error;
 mod feedback;
 mod fields;
+mod logins;
 mod pages;
 mod people;
 mod providers;
@@ -30,6 +31,7 @@ pub struct Admin {
     valkey: ConnectionManager,
     key: secret::Key,
     http: reqwest::Client,
+    logins: logins::Reader,
     /// Scheme, host and port that people type, without a slash at the end.
     public_url: String,
     /// Each password check needs 19 MB, so only a few run at once.
@@ -38,12 +40,17 @@ pub struct Admin {
 
 impl Admin {
     pub fn new(pg: PgPool, key: secret::Key, public_url: &str) -> anyhow::Result<Self> {
-        Ok(Self { pg, ch: ClickHouse::from_env(), valkey: queue::manager()?, key, http: providers::client()?, public_url: public_url.trim_end_matches('/').into(), checking: Semaphore::new(4) })
+        Ok(Self { pg, ch: ClickHouse::from_env(), valkey: queue::manager()?, key, http: providers::client()?, logins: Reader::new(vec![])?, public_url: public_url.trim_end_matches('/').into(), checking: Semaphore::new(4) })
     }
+
+    /// Lets it read the keys of login services in networks of the company too.
+    pub fn reaching(mut self, networks: Vec<ipnet::IpNet>) -> anyhow::Result<Self> { self.logins = Reader::new(networks)?; Ok(self) }
 }
 
 pub async fn run(pg: PgPool) -> anyhow::Result<()> {
-    let admin = Admin::new(pg, secret::Key::from_env()?, &public_url())?;
+    let networks = settings::env("LOGIN_NETWORKS", "").split(',').map(str::trim).filter(|n| !n.is_empty()).map(|n| n.parse()).collect::<Result<_, _>>()?;
+    let admin = Admin::new(pg.clone(), secret::Key::from_env()?, &public_url())?.reaching(networks)?;
+    tokio::spawn(admin.logins.clone().keep_reading(pg));
     let listener = tokio::net::TcpListener::bind(settings::env("LISTEN", "127.0.0.1:18081")).await?;
     eprintln!("admin: listening on {}", listener.local_addr()?);
     axum::serve(listener, router(admin, settings::env("ADMIN_FILES", "admin/dist"))).await?;
@@ -51,6 +58,7 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
 }
 
 pub fn public_url() -> String { settings::env("DWELL_PUBLIC_URL", "https://localhost:8443") }
+pub use logins::Reader;
 pub use team::{create_owner, invite_owner};
 
 /// `files` is the folder with the built admin app.
@@ -78,6 +86,8 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/apps/{id}/server-key", post(backend::new_key).delete(backend::remove_key))
         .route("/api/apps/{id}/privacy", get(backend::privacy).put(backend::change_privacy))
         .route("/api/overdue-deletions", get(backend::overdue))
+        .route("/api/apps/{id}/login", get(logins::show).put(logins::change).delete(logins::remove))
+        .route("/api/apps/{id}/login/test", post(logins::test))
         .route("/api/controls", get(controls::list))
         .route("/api/apps/{id}/controls", post(controls::create))
         .route("/api/apps/{id}/controls/{key}", put(controls::change).delete(controls::remove))

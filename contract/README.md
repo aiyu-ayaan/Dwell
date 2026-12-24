@@ -39,15 +39,30 @@ An event is refused when its name is empty or longer than 100 characters, its ve
 { "install": "7c9e…", "visitor": "1b4e…", "platform": "web", "token": "eyJ…" }
 ```
 
-A person who does this on each device counts once. `token` is a JWT that the company's backend makes after a sign-in: HS256, signed with the key for sign-ins of the app, with `sub` (the company's own ID of the user, best a number, never an email address) and `exp`. That key never goes into an app.
+A person who does this on each device counts once. An ID without a signature is never accepted, because the app key is public. `token` is a JWT of one of two kinds, and an app may use both. Its `alg` decides which check runs:
+
+| `alg` | Who made it | Checked with |
+| --- | --- | --- |
+| `RS256`, `ES256` | The login service that the app uses anyway, for example Firebase Authentication, Auth0 or Keycloak. It is the **ID token** (OpenID Connect), not the access token | The public keys of the service that is chosen in the settings of the app. `iss`, `aud`, `sub`, `exp` and `iat` are needed; `nbf` counts when it is there |
+| `HS256` | The company's backend, after a sign-in | The key for sign-ins of the app, which never goes into an app. `sub` is needed, `exp` is best there too |
+
+Everything else is refused, also `none`. Keys and addresses in the head of a token are ignored.
+
+`sub` is the ID of the person, up to 200 characters, never an email address. It counts as it is: **the same `sub` is the same person, whichever way it came.** An app with both ways has to use the same ID in both, or one person counts twice.
 
 | Answer | Meaning |
 | --- | --- |
 | 200 with `{"visitor": "..."}` | Linked. Sending it again changes nothing. Events from before count too |
-| 403 | The token is wrong or has expired, or sign-ins are switched off for this app. Get a new token |
+| 403 with `{"error": "expired"}` | The token was too old when it arrived. Ask the app for a fresh one at once and send that |
+| 403 with `{"error": "refused"}` | The token is wrong: another service, another client ID, a wrong signature, not valid yet, or no `sub`. Never send it again. A new token helps only at the next sign-in or start |
+| 403 with `{"error": "off"}` | This kind of token is not switched on for this app. The same as `refused` |
+| 403 with anything else | From an older server. The same as `refused` |
+| 401 | The app key is wrong or switched off. Keep the token and wait a day |
 | 409 | This visitor is already somebody else. Start a new visitor and send it again |
 | 422 | An ID is missing, or the app has no such platform. A mistake in the library |
-| 429, 503 | Wait for the seconds in `Retry-After`, then send again |
+| 429, 503 | Wait for the seconds in `Retry-After`, then send again. 503 also comes while the server reads a new key of the login service, usually for less than a minute. If the token expires while waiting, ask the app for a fresh one |
+
+The body of a request may have up to 16 KB.
 
 After a sign-out an app starts a new visitor and keeps its install. Otherwise two people on one computer become one.
 

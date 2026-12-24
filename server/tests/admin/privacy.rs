@@ -229,7 +229,7 @@ async fn after_a_deletion_nothing_is_left_and_nothing_comes_back() {
     assert_eq!(second.event(stranger_install, stranger).await["accepted"], 0);
     let new_token = token(&secret, json!({ "sub": user, "iat": now() + 1, "exp": now() + 3600 }));
     let (offline, fresh) = (Uuid::new_v4(), Uuid::new_v4());
-    assert_eq!(second.send("identify", who(phone, offline, &old_token)).await.0, 403, "a sign-in from before");
+    assert_eq!(second.send("identify", who(phone, offline, &old_token)).await, (403, json!({ "error": "deleted" })), "a sign-in from before");
     assert_eq!(second.send("identify", who(phone, offline, &token(&secret, json!({ "sub": user })))).await.0, 403, "a token without a time");
     assert_eq!(second.send("identify", who(phone, anna_p, &new_token)).await.0, 409, "a deleted visitor");
     // She signs up again and is somebody new.

@@ -117,7 +117,7 @@ pub struct Identify {
     pub install: uuid::Uuid,
     pub visitor: uuid::Uuid,
     pub platform: Platform,
-    /// A JWT that the company's backend signed with HS256. `sub` is its own ID of the person.
+    /// A JWT: the ID token of the app's login service (RS256, ES256), or one that the company's backend signed (HS256). `sub` is the ID of the person.
     pub token: String,
 }
 

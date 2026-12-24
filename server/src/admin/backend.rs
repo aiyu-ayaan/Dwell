@@ -1,7 +1,7 @@
 //! For the backend of the company: everything about one of its users, and deleting them. It has a secret key for one app and no session.
 //! The user ID is in the query, where every character can be written and nginx does not log it.
 use super::{Admin, access::{Member, Permission}, audit, error::Error, people};
-use crate::{identity, secret};
+use crate::{login, secret};
 use axum::{Json, extract::{Path, Query, State}, http::{HeaderMap, StatusCode, header}, response::IntoResponse};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -14,7 +14,7 @@ pub struct Of { user: String }
 async fn asked(admin: &Admin, headers: &HeaderMap, of: &Of) -> Result<i32, Error> {
     let key = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).ok_or(Error::WrongKey)?;
     let app = sqlx::query_scalar("SELECT id FROM app WHERE server_key_hash = $1").bind(secret::hash(key)).fetch_optional(&admin.pg).await?.ok_or(Error::WrongKey)?;
-    if identity::good_user(&of.user) { Ok(app) } else { Err(Error::Bad("The user ID needs 1 to 200 characters")) }
+    if login::good_user(&of.user) { Ok(app) } else { Err(Error::Bad("The user ID needs 1 to 200 characters")) }
 }
 
 pub async fn export(State(admin): State<Arc<Admin>>, headers: HeaderMap, Query(of): Query<Of>) -> Result<impl IntoResponse, Error> {
