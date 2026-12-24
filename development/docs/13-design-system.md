@@ -13,6 +13,7 @@ What the admin app is built from. The values live in `admin/src/styles/global.cs
 | Platforms | `--web`, `--desktop`, `--android` | Only for platforms |
 | Apps | `--app1`, `--app2`, `--app3` | Only for apps |
 | Map | `--none`, `--few`, `--many` | Shares, never a platform |
+| QR code | `--qr-paper`, `--qr-dots` | Dark on light in both themes, because phones read nothing else |
 | Weight | 400, `--label` 560, `--title` 640 | Text, label, title. No others |
 | Corners | `--radius`, `--radius-s`, `--radius-xs` | Card, control, part of a control |
 | Shadow | `--shadow` | Only for what floats |
@@ -25,7 +26,7 @@ What the admin app is built from. The values live in `admin/src/styles/global.cs
 
 ## Parts to use again
 
-`Shell` (frame), `Settings` (its categories), `Load` (waiting, failing, fresh numbers), `Blank` (nothing here yet), `Confirm` (before a loss), `Bars`, `Heat`, `Chart`, `Plat`, `AppTag`, `Secret`, `Trend` (a small line in a row). A table to sort is `.hits`. A list with details beside it is `.split` with `.keys`. Many things of one kind are one `.card.rows` with a line between them, never a card for each. Deleting from such a row is `.button.quiet.danger`: red only when pointed at. `.reach` compares the three platforms.
+`Shell` (frame), `Settings` (its categories), `Load` (waiting, failing, fresh numbers), `Blank` (nothing here yet), `Confirm` (before a loss), `Bars`, `Heat`, `Chart`, `Plat`, `AppTag`, `Secret`, `CodeInput` (a code from the app or a recovery code), `Trend` (a small line in a row). A table to sort is `.hits`. A list with details beside it is `.split` with `.keys`. Many things of one kind are one `.card.rows` with a line between them, never a card for each. Deleting from such a row is `.button.quiet.danger`: red only when pointed at. `.reach` compares the three platforms.
 
 Classes in `global.css` count for every page. Search for a name before using it for something new: `.bar`, `.count`, `.live`, `.share`, `.rows` and `.lane` are taken.
 
