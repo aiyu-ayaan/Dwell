@@ -52,7 +52,7 @@ Dwell is the internal admin app of a product company. One place holds all its pr
 
 One page for each user: all platforms, devices and versions, sessions, timeline of events, config they receive, feedback they sent. The team can search, filter, export and delete.
 
-End users do not sign in. When someone asks for their data, the team exports or deletes it here, or the company's own backend calls the API.
+End users do not sign in. When someone asks for their data, the team exports or deletes it here, or the company's own backend calls the API with a secret key from the settings of the app.
 
 ## Feedback
 

@@ -40,7 +40,7 @@ await fetch(url, { method: 'DELETE', headers });                 // 204: deleted
   <section class="card" id="server-key"><header class="line"><div><h2>Download and delete from your server</h2><p class="soft small">When somebody deletes their account with you, your server can delete them here too.</p></div>
       <span class={['with', data.server_key ? 'good' : 'soft']}><Icon name={data.server_key ? 'check' : 'off'} />{data.server_key ? 'On' : 'Off'}</span></header>
     {#if key}<Secret label="Secret key for your server. It is shown only now" value={key} /><div class="actions"><button type="button" class="button main" onclick={() => copy(`DWELL_SERVER_KEY=${key}\n\n${code}`)}>Copy key and instructions</button></div>{/if}
-    {#if mayChange}<div class="actions">{#if data.server_key}<button type="button" class="button" onclick={() => replace(load)}>Replace the key</button><button type="button" class="button danger" onclick={() => off(load)}>Switch off</button>{:else}<button type="button" class="button main" onclick={() => first(load)}>Switch on</button>{/if}</div>{/if}
+    {#if mayChange}<div class="actions">{#if data.server_key}<button type="button" class="button" onclick={() => replace(load)}>Replace the key</button><button type="button" class="button danger" onclick={() => off(load)}>Switch off</button>{:else}<button type="button" class="button" onclick={() => first(load)}>Make a key</button>{/if}</div>{/if}
     <details class="more"><summary>For your developer</summary><pre>{code}</pre></details></section>
 {/snippet}</Load>
 <Confirm bind:this={confirm!} />

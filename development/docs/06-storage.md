@@ -70,7 +70,8 @@ Files: [server/migrations](../../server/migrations). Built so far:
 | --- | --- | --- |
 | PostgreSQL | `app`, `app_platform`, `app_key` | Time zone, detail of the place, shared accounts |
 | PostgreSQL | `person`, `install`, `visitor` | Filled when somebody signs in |
-| PostgreSQL | `consent`, `deletion` | Nothing fills them yet. Keys of two columns keep every link inside one app |
+| PostgreSQL | `consent`, `refusal` | The last choice of each device, and the last no of each person. Keys of two columns keep every link inside one app |
+| PostgreSQL | `deletion`, `nightly` | Who was deleted, as hashes only, and when the nightly job last ran |
 | PostgreSQL | `team_member`, `audit_entry` | Nothing fills them yet |
 | ClickHouse | `events` | Copies of an event share the device time and ID, so they are merged |
 | ClickHouse | `links` | A copy of which visitor is which person. It goes through the queue |
@@ -99,10 +100,20 @@ Config is read far more often than it changes.
 
 ## Deleting a person
 
-1. PostgreSQL deletes the user, links, answers and consent at once, and keeps a record that a deletion is due.
-2. ClickHouse hides the events and the rows in the daily table and the table of visits. Once a day, one job removes all hidden rows from disk. It rewrites every file, so it does not run for each person.
-3. The job checks that nothing remains and closes the record. Overdue deletions show on Settings.
-4. Old backups expire on a fixed schedule. After a restore, due deletions run again.
+Built on 2026-12-25. The same path deletes a whole app.
+
+1. PostgreSQL deletes the user, links, answers and consent at once, and in the same transaction keeps a record that a deletion is due. The record holds only hashes: of each visitor, and of the user ID with `DWELL_SECRET_KEY`.
+2. ClickHouse hides the events, the links and the rows in the daily table and the table of visits. If it is down or the service stops, the `writer` does this from the record.
+3. When everything that was in the queue at that time has been stored, the `writer` hides once more.
+4. For 90 days the intake refuses events of these visitors. It keeps the hashes in memory, so this works while PostgreSQL is down. After that the record goes, and events that old are refused anyway.
+5. Once a day, after 02:00 UTC (proposed), one job in the `writer` removes all hidden rows from disk. It rewrites every month of an affected table, so it does not run for each person. Of several writers only one does it, and a missed night is made up at the next start.
+6. The job checks the files, hidden rows included, and closes the record when nothing remains. A deletion that is open after two days (proposed) shows on Settings.
+
+The same job merges months that got new events, for [faster reports](#path-of-an-event).
+
+**After a restore** the backup brings deleted people back. `dwell-server deletions list` prints the records, `deletions apply` runs them again. So the list has to be saved apart from the databases and more often than they are ([deploy/README.md](../../deploy/README.md#after-restoring-a-backup)). A backup older than 90 days can hold people whose record is gone.
+
+**Limits.** Feedback carries only the install, so feedback that a deleted person wrote offline and that arrives later is kept. Feedback written by others on the same device is deleted with the person. A new `DWELL_SECRET_KEY` makes the hashes of user IDs useless: old sign-ins of deleted people are then not refused, their events still are.
 
 Raw events also expire after a period the company chooses. Dropping a whole month is cheap.
 

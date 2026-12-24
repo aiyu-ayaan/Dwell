@@ -78,6 +78,9 @@ All under `/api`, JSON, with the session cookie. Changes need the `Origin` heade
 | `POST`, `DELETE /me/providers/{id}` | Connects or disconnects a service | Signed in |
 | `GET /apps`, `POST /apps` `{name, platforms, time_zone}` | Lists or adds apps | By role |
 | `GET`, `POST /apps/{id}/keys`, `DELETE /apps/{id}/keys/{key}` | Keys | By role |
+| `POST`, `DELETE /apps/{id}/server-key` | Makes the secret key for the company's backend, shown once, or switches it off. A new one replaces the old one at once | By role |
+| `GET`, `PUT /apps/{id}/privacy` `{anonymous}` | Whether devices are forgotten after each visit. `GET` also gives how many devices said yes and no | By role |
+| `GET /overdue-deletions` | Deletions that should be finished: app, number, since when | Signed in, for the apps they may see |
 | `GET /team`, `PUT`, `DELETE /team/{id}` `{role, apps}` | People. `apps` is app ID to role | Owner |
 | `POST /team/invites` `{email, role, apps}`, `DELETE /team/invites/{id}` | Invites | Owner |
 | `POST /team/{id}/new-link` | A new way in for somebody | Owner |
