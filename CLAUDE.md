@@ -2,17 +2,17 @@
 
 Dwell is an open-source admin app that a product company hosts itself. Its team sees how people use the company's web, desktop and Android apps, changes those apps remotely, collects feedback, sends notifications, and imports data from Google Analytics, Search Console and other services with APIs.
 
-**Status:** phase 1, started on 2026-12-21. Product code lives in `server/`, `sdk/`, `contract/` and `deploy/`; events are taken in and stored, and the admin app has reports, custom fields, controls, feedback, people and settings; the Rust, web and Android libraries work, but are not published and no real app uses them yet; there is no `experiments/` folder. Phase 0 still has open tasks in `development/TODO.md`.
+**Status:** phase 1, started on 2026-12-21. Product code lives in `server/`, `sdk/`, `contract/` and `deploy/`; events are taken in and stored, and the admin app has reports, custom fields, controls, feedback, people and settings; the Rust, web and Android libraries work, but are not published and no real app uses them yet; there is no `experiments/` folder. Phase 0 still has open tasks in Tasker.
 
-## Track work in TODO.md
+## Track work in Tasker
 
-`development/TODO.md` is the main task list. Read it before starting work.
+The main task list is the Tasker project `All Projects` > `Dwell` (MCP server `tasker`). Read it before starting work.
 
-- Tick a task only when it is done and checked.
-- Add new tasks to the phase they belong to.
-- Update the status line and the "Now" section with every change.
-- Each phase is also a GitHub issue under the tracking issue #9. When a task is ticked here, tick it there too.
-- Decisions belong to the owner. Do not tick or assume one that is still open.
+- Phases are milestones. Add new tasks to the phase they belong to, and mark one done only when it is checked.
+- Record every decision on the "Decisions" page, and keep "Status and now" current.
+- Each phase is also a GitHub issue under the tracking issue #9. Track the same work there.
+- Decisions belong to the owner. Do not close or assume one that is still open (tasks labelled `decision`).
+- `development/TODO.md` is frozen since the move on 2026-12-24. Do not add to it.
 
 ## Documents
 

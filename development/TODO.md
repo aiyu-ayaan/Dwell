@@ -1,5 +1,7 @@
 # TODO
 
+> Frozen on 2026-12-24. Tasks and decisions are now tracked in Tasker, and phases in GitHub issues under [#9](https://github.com/aiyu-ayaan/Dwell/issues/9).
+
 Status on 2026-12-22: phase 1 has started. Some phase 0 checks are still open. Documents: [docs/README.md](docs/README.md).
 
 This file tracks all work on Dwell. Tick a task when it is done and checked, add new tasks to their phase, and update the status line and "Now" with every change.
