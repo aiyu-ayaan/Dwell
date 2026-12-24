@@ -16,27 +16,41 @@ The main task list is the Tasker project `All Projects` > `Dwell` (MCP server `t
 
 ## Documents
 
+The guides for users of the repository stay here:
+
 | Read | For |
 | --- | --- |
 | `deploy/README.md` | Compose files, services, commands, settings |
 | `contract/README.md` | The request apps send, and every answer |
-| `development/docs/README.md` | The plan in short, and what is decided |
-| `development/docs/01-research.md` | Audience, competitors, privacy, name, risks |
-| `development/docs/02-architecture.md` | Stack, data model, platforms, API, security, tests |
-| `development/docs/03-features-and-design.md` | Features, metric definitions, screens, visual direction |
-| `development/docs/04-integrations.md` | Outside services, their access and limits |
-| `development/docs/05-cross-platform.md` | One person on web, desktop and Android |
-| `development/docs/06-storage.md` | Databases, load, path of an event, deletion |
-| `development/docs/07-client-libraries.md` | Library use, offline queue, retries, outages |
-| `development/docs/08-notifications.md` | FCM, inbox, campaigns, tracking |
-| `development/docs/09-phase-0-results.md` | Measured numbers and corrections to the plan |
-| `development/docs/10-live-data.md` | WebSocket, what is live, broken connections |
-| `development/docs/11-location.md` | Country, region, city, accuracy, privacy |
-| `development/docs/12-team-access.md` | Team sign-in, login services, roles, admin API |
-| `development/docs/13-design-system.md` | Tokens, parts to use again, moving between pages |
-| `development/docs/15-library-design.md` | Exact behaviour of the Rust, web and Android libraries |
 
-When a decision changes, update the document and the "Decided" table in the same change.
+Development documents are pages in the Tasker project `Dwell` (`pXE7qmGmVkAjI`), under "Development documents".
+Read one with `get_item` (kind `note`, the ID below). Write changes there, not into `development/`.
+
+| Page | ID | For |
+| --- | --- | --- |
+| Dwell: project documents | `nfKqMxEUOfMxY` | The plan in short, and what is decided |
+| Status and now | `ncp9ujRZdHl3G` | Where the work stands |
+| Decisions | `nUsHXAQRtfcg2` | Every decision since the move |
+| 01 Research | `n1eer4Ji0JcVt` | Audience, competitors, privacy, name, risks |
+| 02 Architecture | `nipL1SuMd8wnp` | Stack, data model, platforms, API, security, tests |
+| 03 Features and design | `n63rn_jZMWD9a` | Features, metric definitions, screens, visual direction |
+| 04 Integrations | `nEmWAJahRq7fW` | Outside services, their access and limits |
+| 05 One product on every platform | `nrlmxW5nn6Jof` | One person on web, desktop and Android |
+| 06 Storage | `nXdmeZToWfZ69` | Databases, load, path of an event, deletion |
+| 07 Client libraries and offline delivery | `nZNzGffO8EaKd` | Library use, offline queue, retries, outages |
+| 08 Notifications | `nl6XZG0NAml4C` | FCM, inbox, campaigns, tracking |
+| 09 Phase 0 results | `nGr_e1vqY86-0` | Measured numbers and corrections to the plan |
+| 10 Live data | `nABz4u6_dGRQT` | WebSocket, what is live, broken connections |
+| 11 Location | `nH5HwJksNzwce` | Country, region, city, accuracy, privacy |
+| 12 Team access | `nRgabjPZr2GPr` | Team sign-in, login services, roles, admin API |
+| 13 Design system | `nOZ3wlUGOuOAb` | Tokens, parts to use again, moving between pages |
+| 14 Report speed | `nzsN27iAawi4-` | Report speed with 10 million events |
+| 15 Design of the client libraries | `nkJ99jNGI9e0F` | Exact behaviour of the Rust, web and Android libraries |
+
+The design book of the same project says what Dwell is and holds its global rules. Mockups are files on the
+"Dwell mockups" page (`n2dls9SY-5BNV`). `development/` is an old copy, kept until the owner removes it.
+
+When a decision changes, update the page, the "Decisions" page and the design book in the same change.
 
 ## Stack
 
@@ -83,9 +97,9 @@ Proposed unless marked as decided.
 - Service credentials are encrypted, and imports use read-only access where offered.
 - Every feature that stores user data must also support export and delete.
 - A survey never leads into a Google Play review.
-- Use the metric definitions in `03-features-and-design.md`. Do not invent others.
+- Use the metric definitions in the Tasker page "03 Features and design". Do not invent others.
 - `sdk/` and `contract/` are MIT, everything else is AGPL-3.0-only. Never copy code from the server or admin app into them. Their dependencies must allow use in closed-source apps.
-- For any UI work, mockups included, load the skills `/ui-ux-pro-max` and `/frontend-design:frontend-design` first. The visual direction in `03-features-and-design.md` wins where they disagree.
+- For any UI work, mockups included, load the skills `/ui-ux-pro-max` and `/frontend-design:frontend-design` first. The visual direction in the Tasker page "03 Features and design" wins where they disagree.
 - Debug the admin app, mockups and web library in a real browser with Claude in Chrome (skill `/claude-in-chrome`): console, network requests, and the page at 390 and 1440 pixels.
 - Write TypeScript, never JavaScript: admin app, web SDK, scripts, config files and mockups. Use `strict`, and no `any` without a comment that says why. Built `.js` output is not committed.
 - Use pnpm, never npm.
