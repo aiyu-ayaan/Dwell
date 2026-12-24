@@ -4,6 +4,7 @@ pub mod access;
 mod apps;
 mod controls;
 mod error;
+mod events;
 mod feedback;
 mod fields;
 mod pages;
@@ -81,6 +82,8 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/apps/{id}/controls/{key}/restore", post(controls::restore))
         .route("/api/apps/{id}/controls/{key}/preview", post(controls::preview))
         .route("/api/apps/{id}/controls/{key}/history", get(controls::history))
+        .route("/api/apps/{id}/events", get(events::list).post(events::add).delete(events::stop))
+        .route("/api/apps/{id}/events/{name}", put(events::describe).delete(events::forget))
         .route("/api/apps/{id}/fields", get(fields::list))
         .route("/api/apps/{id}/fields/{key}", put(fields::describe).delete(fields::forget))
         .route("/api/feedback", get(feedback::list))

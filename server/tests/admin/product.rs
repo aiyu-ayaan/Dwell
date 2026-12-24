@@ -112,7 +112,7 @@ async fn numbers_match_a_hand_count() {
     ch.insert_events((0..9).map(|i| early(Uuid::new_v4(), 1, -60, 100 + i, "open", "web", "2", "PT")).collect::<Vec<_>>().join("\n")).await.unwrap();
 
     let o = owner.get("/api/reports?days=7").await;
-    assert_eq!(o["all"]["sum"], json!({ "people": 12.0, "signed_in": 0.0, "fresh": 10.0, "visits": 14.0, "time": 0.0, "most_time": 0.0, "back": [0.0, 50.0, null], "before": { "people": 2.0, "fresh": 2.0, "visits": 2.0, "time": 0.0 } }));
+    assert_eq!(o["all"]["sum"], json!({ "people": 12.0, "signed_in": 0.0, "fresh": 10.0, "visits": 14.0, "time": 0.0, "most_time": 0.0, "average_time": 90.0 / 14.0, "back": [0.0, 50.0, null], "back_same": [0.0, 50.0, null], "before": { "people": 2.0, "fresh": 2.0, "visits": 2.0, "time": 0.0 } }));
     assert_eq!((&o["now"], &o["recent"].as_array().unwrap().len(), &o["apps"][0]["sum"]), (&json!(1), &4, &o["all"]["sum"]));
     assert_eq!((&o["all"]["days"]["people"], &o["all"]["days"]["fresh"]), (&json!([0.0, 0.0, 1.0, 1.0, 1.0, 10.0, 1.0]), &json!([0.0, 0.0, 0.0, 0.0, 1.0, 9.0, 0.0])));
     let (web, android) = (&o["platforms"][0], &o["platforms"][1]);

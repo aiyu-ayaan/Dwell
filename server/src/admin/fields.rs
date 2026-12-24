@@ -14,6 +14,12 @@ pub async fn described(admin: &Admin, app: i32) -> sqlx::Result<Vec<(String, Str
     sqlx::query_as("SELECT key, name, about, unit FROM field WHERE app_id = $1 ORDER BY lower(name), key").bind(app).fetch_all(&admin.pg).await
 }
 
+/// The fields of an event, each with its key and what kind of value it has.
+pub fn kinds() -> String {
+    format!("arrayMap(kv -> (kv.1, transform(substring(kv.2, 1, 1), ['\"', 't', 'f', '{{', '['], ['text', 'switch', 'switch', 'json', 'json'], 'number')),
+                    arrayFilter(kv -> kv.2 != 'null' AND lengthUTF8(kv.1) BETWEEN 1 AND {LONGEST}, JSONExtractKeysAndValuesRaw(props)))")
+}
+
 /// The fields that arrived in the last 90 days, most people first, then those that are only described.
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>) -> Result<Json<Value>, Error> {
     member.require_in(Permission::ReadApp, app)?;
@@ -22,9 +28,8 @@ pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Path(app): Pa
         async {
             // Most events of an app have the same fields. People are counted once for each such set and then put together, not for each field of each event.
             admin.ch.rows::<Found>(&format!("SELECT field.1 AS key, arraySort(groupUniqArrayArray(100)(names)) AS events, uniqExactMerge(who) AS people, groupUniqArray(field.2) AS kinds
-                FROM (SELECT fields, groupUniqArray(100)(name) AS names, uniqExactState(visitor) AS who FROM (SELECT name, visitor, arrayMap(kv -> (kv.1, transform(substring(kv.2, 1, 1), ['\"', 't', 'f', '{{', '['], ['text', 'switch', 'switch', 'json', 'json'], 'number')),
-                    arrayFilter(kv -> kv.2 != 'null' AND lengthUTF8(kv.1) BETWEEN 1 AND {LONGEST}, JSONExtractKeysAndValuesRaw(props))) AS fields FROM person_events WHERE app = {app} AND day > today() - 90 AND props != '{{}}' AND {}) GROUP BY fields)
-                ARRAY JOIN fields AS field GROUP BY key ORDER BY people DESC, key LIMIT 200", reports::by_people())).await.map_err(Error::from)
+                FROM (SELECT fields, groupUniqArray(100)(name) AS names, uniqExactState(visitor) AS who FROM (SELECT name, visitor, {} AS fields FROM person_events WHERE app = {app} AND day > today() - 90 AND props != '{{}}' AND {}) GROUP BY fields)
+                ARRAY JOIN fields AS field GROUP BY key ORDER BY people DESC, key LIMIT 200", kinds(), reports::by_people())).await.map_err(Error::from)
         },
     )?;
     let mut slots: Vec<Option<(String, String, String, String)>> = names.into_iter().map(Some).collect();
@@ -78,14 +83,14 @@ pub struct Which { app: i32, key: String, event: Option<String> }
 pub async fn numbers(State(admin): State<Arc<Admin>>, member: Member, Query(range): Query<reports::Range>, Query(which): Query<Which>) -> Result<Json<Value>, Error> {
     member.require_in(Permission::ReadApp, which.app)?;
     if which.key.chars().count() > LONGEST || which.event.as_ref().is_some_and(|e| e.chars().count() > LONGEST) { return Err(Error::Bad("Choose a field")) }
-    let this = reports::condition(&admin, &member, &range).await?.ok_or(Error::NotFound)?;
+    let (this, ch) = reports::condition(&admin, &member, &range).await?.ok_or(Error::NotFound)?;
     let (event, only) = which.event.as_deref().map_or(("", ""), |e| (e, " AND name = {event:String}"));
     // A copy of an event that is not merged yet must not count twice.
     let from = format!("(SELECT visitor, JSONExtractRaw(props, {{key:String}}) AS raw FROM person_events WHERE {this}{only} AND JSONHas(props, {{key:String}}) AND raw != 'null' LIMIT 1 BY event_id)");
     let values = [("param_key", which.key.as_str()), ("param_event", event)];
     let (sum, parts) = tokio::try_join!(
-        async { admin.ch.rows_with::<Sum>(&format!("SELECT uniqExact(visitor) AS people, count() AS times, uniqExact(raw) AS different, countIf(n IS NOT NULL) AS numbers, ifNull(min(n), 0) AS low, ifNull(quantileExact(0.5)(n), 0) AS typical, ifNull(avg(n), 0) AS average, ifNull(max(n), 0) AS high, ifNull(sum(n), 0) AS total FROM (SELECT visitor, raw, toFloat64OrNull(raw) AS n FROM {from})"), &values).await },
-        async { admin.ch.rows_with::<Part>(&format!("SELECT raw, uniqExact(visitor) AS people, count() AS times FROM {from} GROUP BY raw ORDER BY people DESC, times DESC, raw LIMIT 50"), &values).await },
+        async { ch.rows_with::<Sum>(&format!("SELECT uniqExact(visitor) AS people, count() AS times, uniqExact(raw) AS different, countIf(n IS NOT NULL) AS numbers, ifNull(min(n), 0) AS low, ifNull(quantileExact(0.5)(n), 0) AS typical, ifNull(avg(n), 0) AS average, ifNull(max(n), 0) AS high, ifNull(sum(n), 0) AS total FROM (SELECT visitor, raw, toFloat64OrNull(raw) AS n FROM {from})"), &values).await },
+        async { ch.rows_with::<Part>(&format!("SELECT raw, uniqExact(visitor) AS people, count() AS times FROM {from} GROUP BY raw ORDER BY people DESC, times DESC, raw LIMIT 50"), &values).await },
     )?;
     let sum = sum.first().ok_or(Error::NotFound)?;
     // One text among the numbers would make their average a lie.

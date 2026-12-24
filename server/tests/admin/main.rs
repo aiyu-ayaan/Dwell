@@ -5,4 +5,5 @@ mod pages;
 mod product;
 mod password;
 mod providers;
+mod reports;
 mod setup;
