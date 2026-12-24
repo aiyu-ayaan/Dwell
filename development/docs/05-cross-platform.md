@@ -54,7 +54,7 @@ Every event keeps the IDs it had when it happened. Events are never rewritten.
 | Sessions | Not merged. One session belongs to one platform | Sessions there |
 | Funnel | Steps may happen on different platforms, for people signed in | Steps there |
 
-Showing both kinds of retention matters. A person who moves from web to desktop looks lost on the web and is not lost at all.
+For both kinds, the group of a platform is the people who started there. Showing both kinds matters. A person who moves from web to desktop looks lost on the web and is not lost at all.
 
 Reports that only a cross-platform product needs:
 
@@ -67,7 +67,14 @@ A day follows the project's time zone on every platform. Otherwise a person who 
 
 ## One event list
 
-Each product has one list of event names used by every platform, for example `document_exported`. The platform is a property, never part of the name. Dwell warns when an unknown event arrives, or when a platform sends a different type for a property.
+Each product has one list of event names used by every platform, for example `document_exported`. The platform is a property, never part of the name. Dwell warns when an unknown event arrives, or when a platform sends a different type for a property. An event is never refused for this.
+
+How it works (proposed defaults):
+
+- An app starts without warnings. Somebody who may change the app starts the list with the names that have arrived so far. Only later names cause a warning. Comparing can be stopped, and the names stay.
+- A name can get a title, which every page then shows, and a note for the team.
+- Warnings cover the last 7 days, so a corrected mistake goes away by itself. `app_opened` comes from the libraries and never causes one.
+- Types are compared for each event and property: text, number, yes or no, and list or object. Two types on one platform count as well.
 
 ## Config on several platforms
 

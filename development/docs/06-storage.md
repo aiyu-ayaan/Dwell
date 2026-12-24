@@ -69,6 +69,7 @@ Files: [server/migrations](../../server/migrations). Built so far:
 | Store | Table | Notes |
 | --- | --- | --- |
 | PostgreSQL | `app`, `app_platform`, `app_key` | Time zone, detail of the place, shared accounts |
+| PostgreSQL | `event` | The list of event names of an app, with a title and a note. `app.events_listed_at` says since when Dwell compares |
 | PostgreSQL | `person`, `install`, `visitor` | Filled when somebody signs in |
 | PostgreSQL | `consent`, `deletion` | Nothing fills them yet. Keys of two columns keep every link inside one app |
 | PostgreSQL | `team_member`, `audit_entry` | Nothing fills them yet |

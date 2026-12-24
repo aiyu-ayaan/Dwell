@@ -145,7 +145,7 @@ See [`deploy/README.md`](deploy/README.md) for the full production checklist. In
 
 ## App surfaces & navigation
 
-The admin app (`admin/`) comprises **19 Astro pages** built with Svelte 5 and plain CSS variables, sharing a sticky filter bar (`?app=&days=&platform=`) and live WebSocket updates:
+The admin app (`admin/`) comprises **19 Astro pages** built with Svelte 5 and plain CSS variables, sharing a sticky filter bar (`?app=&days=&platform=&sent=&is=`) and live WebSocket updates:
 
 <p align="center">
   <img src="docs/surfaces-and-flow.svg" alt="Dwell admin UI surfaces and user flow" />
