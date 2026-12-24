@@ -16,7 +16,7 @@ impl Server {
         let (server, _) = { let url = settings::database_url(); let (server, db) = url.rsplit_once('/').unwrap(); (server.to_owned(), db.to_owned()) };
         let pg = PgPool::connect(&format!("{server}/{name}")).await.unwrap();
         migrate::run(&pg, &ClickHouse::from_env()).await.unwrap();
-        let admin = Admin::new(pg.clone(), Key::new("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap(), URL).unwrap();
+        let admin = Admin::new(pg.clone(), Key::new("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap(), URL).unwrap().reaching(vec!["127.0.0.0/8".parse().unwrap()]).unwrap();
         let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/admin/files");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
