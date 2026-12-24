@@ -13,6 +13,8 @@ pub enum Do<T> {
     Drop,
     /// Too large.
     Split,
+    /// The token was too old when it arrived. A fresh one may do.
+    Fresh,
     /// This visitor is somebody else.
     NewVisitor,
     /// Nothing changed.
@@ -31,10 +33,18 @@ fn other<T>(a: &Answer) -> Do<T> {
     }
 }
 
+fn json(a: &Answer) -> serde_json::Value { serde_json::from_slice(&a.body).unwrap_or_default() }
+
 /// Only an answer that names what was sent comes from Dwell. A login page says 200 too.
 fn names(a: &Answer, field: &str, id: Uuid) -> bool {
-    a.status == 200 && serde_json::from_slice::<serde_json::Value>(&a.body).is_ok_and(|v| v.get(field).and_then(|v| v.as_str()?.parse().ok()) == Some(id))
+    a.status == 200 && json(a).get(field).and_then(|v| v.as_str()?.parse().ok()) == Some(id)
 }
+
+/// Whether the person said no to analytics, here or on another device. Purposes this library does not know change nothing.
+fn refused(a: &Answer) -> bool { json(a).get("refused_purposes").and_then(|v| v.as_array()).is_some_and(|all| all.iter().any(|p| p == "analytics")) }
+
+/// Whether a 403 gives this reason.
+pub fn because(a: &Answer, word: &str) -> bool { a.status == 403 && json(a).get("error").is_some_and(|e| e == word) }
 
 pub fn batch(a: &Answer, id: Uuid) -> Do<Receipt> {
     match a.status {
@@ -44,11 +54,22 @@ pub fn batch(a: &Answer, id: Uuid) -> Do<Receipt> {
     }
 }
 
-pub fn link(a: &Answer, visitor: Uuid) -> Do<()> {
+/// Done says whether analytics is refused.
+pub fn link(a: &Answer, visitor: Uuid) -> Do<bool> {
     match a.status {
-        _ if names(a, "visitor", visitor) => Do::Done(()),
+        _ if names(a, "visitor", visitor) => Do::Done(refused(a)),
+        _ if because(a, "expired") => Do::Fresh,
         403 | 422 => Do::Drop,
         409 => Do::NewVisitor,
+        _ => other(a),
+    }
+}
+
+/// Done says whether analytics is refused.
+pub fn consent(a: &Answer, install: Uuid) -> Do<bool> {
+    match a.status {
+        _ if names(a, "install", install) => Do::Done(refused(a)),
+        422 => Do::Drop,
         _ => other(a),
     }
 }

@@ -52,7 +52,8 @@
     { "case": "the app does not know yet, and nobody was signed in", "before": null, "says": "unknown", "do": "nothing" },
     { "case": "something that is no token", "before": "anna", "says": "not a token", "do": "nothing" },
     { "case": "the server refused this person", "before": null, "refused": "anna", "says": "anna", "do": "nothing" },
-    { "case": "the server refused somebody else", "before": null, "refused": "anna", "says": "ben", "do": "link" }
+    { "case": "the server refused somebody else, who used this visitor", "before": null, "refused": "anna", "says": "ben", "do": "new_visitor_and_link" },
+    { "case": "the person the server refused has left", "before": null, "refused": "anna", "says": "nobody", "do": "new_visitor" }
   ],
   "consent_answers": [
     { "case": "saved", "status": 200, "body": "{\"install\":\"$install\",\"refused_purposes\":[]}", "do": "delete", "refused": [] },

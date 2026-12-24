@@ -4,6 +4,7 @@ mod controls;
 mod events;
 mod outage;
 mod fake;
+mod login;
 mod people;
 mod queue;
 mod server;

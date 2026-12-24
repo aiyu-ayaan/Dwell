@@ -55,6 +55,8 @@ What follows is in the cases under `logins`. `before` is the `sub` the present v
 | `new_visitor` | As `reset` |
 | `new_visitor_and_link` | As `reset`, then `identify` |
 
+Somebody the server refused has used the visitor too. So the next person gets a new one, although nobody was linked.
+
 - **`fresh`** in `identify_answers`: with `login`, ask once with `fresh` and send that token for the same visitor, if it is for the same `sub`. If that is refused as expired too, or without `login`, it is a `drop`.
 - **After a `drop`** the library does not send this `sub` again until the app said nobody or somebody else, or the app starts again. After the word `deleted` a new start is not enough: that is remembered with the state. Otherwise a deleted person would come back only because a device was still signed in.
 - With `login`, calls to `identify` and `reset` do nothing and `status` says so. Without it they work as before.
@@ -62,13 +64,15 @@ What follows is in the cases under `logins`. `before` is the `sub` the present v
 - **One owner.** In Electron and Tauri the process that owns the IDs follows the login. The login itself often lives in the page, so the page can hand its `login` to the owner over the bridge that exists. If several windows do that, the last answer that is not unknown counts.
 - **Firebase** says nobody for a moment at each start, before it has read its own storage. That must be unknown. So its adapter waits until it is ready.
 
-### Consent and deletion, for the next version
+### Consent and deletion, in all three libraries
 
-The server part is built since 2026-12-25 ([contract](../../contract/README.md#say-what-somebody-allows)), the libraries do not use it yet. What they have to do:
+The server part is described in the [contract](../../contract/README.md#say-what-somebody-allows). What the libraries do:
 
 - `set_consent` also puts the choice into the list of links and feedback, with the time of the choice. Only the last choice for a purpose has to wait there. It is sent before links and events, also after a no, when nothing else may be sent. `do` in the cases (`consent_answers`) says what follows.
+- The same answer again is not sent twice. An app may call `set_consent` at each start, and that must not undo a no from another device.
 - `visitor` is sent only if the server has confirmed the link of the present visitor. A no while a link still waits is therefore sent without it, and the link is deleted with the no. The no then belongs to the device.
 - A no from elsewhere (`refused_purposes`, `refused_visitors`) acts like `set_consent(false)` on the device, but is not sent. `status` says that it came from another device, so the app can ask again.
+- The login is still asked after a no from elsewhere, as long as the device itself has a yes. Otherwise nobody would notice that another person signs in. Nothing about it is sent.
 - A no from elsewhere stays until the next `set_consent(true)` here, or until another person signs in: before `reset`, the choice was that of the person who left. What the device itself had said counts again after `reset`.
 - `deleted_visitors` with the present visitor: a new visitor and session start, as in `reset`. No sign-in is sent again by itself.
 - A library must not start recording because a list is empty or missing. Only a yes on this device does that.

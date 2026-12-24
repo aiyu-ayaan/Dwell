@@ -56,7 +56,8 @@ impl App {
         self.dwell.track(name, props);
         self.work();
     }
-    pub fn consent(&mut self, yes: bool) { self.dwell.set_consent(yes); self.work() }
+    /// Tests that are not about sending the choice start as if the server had it.
+    pub fn consent(&mut self, yes: bool) { self.dwell.set_consent(yes); self.work(); self.core.state.choice = None; self.core.settle() }
     pub fn in_use(&mut self, yes: bool) { self.core.use_changed(self.at(), yes); self.core.settle() }
 
     pub fn identify(&mut self, sub: &str) { self.core.identify(token(sub)); self.core.settle() }
@@ -75,11 +76,21 @@ impl App {
         let Next::Send(r) = next else { return None };
         Some((r.url[r.url.find("/v1/").unwrap()..].into(), serde_json::from_slice(&r.body).unwrap()))
     }
+    /// The next request that is not a choice about consent. That one is saved first.
+    pub fn asks_more(&mut self) -> Option<(String, Value)> {
+        let next = self.asks()?;
+        if next.0 != "/v1/consent" { return Some(next) }
+        let no = next.1["choices"][0]["agreed"] == false;
+        self.gets(says(200, json!({ "install": next.1["install"], "refused_purposes": if no { vec!["analytics"] } else { vec![] } })));
+        self.asks()
+    }
     pub fn gets(&mut self, answer: Answer) { self.core.answered(answer); self.core.settle() }
     /// Seconds until the library wants to do something by itself.
     pub fn waits(&mut self) -> Option<f64> {
         match self.core.next() { Next::Wait(t) => t.map(|t| (t - self.at().forward) as f64 / 1000.0), Next::Send(r) => panic!("{} was sent", r.url) }
     }
+    /// Waits for the login of the app, which has a thread of its own.
+    pub fn login(&mut self) { let job = self.jobs.recv_timeout(std::time::Duration::from_secs(5)).unwrap(); job(&mut self.core); self.work() }
     pub fn status(&self) -> Status { self.core.shared.status.lock().unwrap().clone() }
 
     /// Does what was handed to the thread that a real app has.
