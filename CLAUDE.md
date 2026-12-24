@@ -24,7 +24,7 @@ The guides for users of the repository stay here:
 | `contract/README.md` | The request apps send, and every answer |
 
 Development documents are pages in the Tasker project `Dwell` (`pXE7qmGmVkAjI`), under "Development documents".
-Read one with `get_item` (kind `note`, the ID below). Write changes there, not into `development/`.
+Read one with `get_item` (kind `note`, the ID below). Write changes there first.
 
 | Page | ID | For |
 | --- | --- | --- |
@@ -48,7 +48,8 @@ Read one with `get_item` (kind `note`, the ID below). Write changes there, not i
 | 15 Design of the client libraries | `nkJ99jNGI9e0F` | Exact behaviour of the Rust, web and Android libraries |
 
 The design book of the same project says what Dwell is and holds its global rules. Mockups are files on the
-"Dwell mockups" page (`n2dls9SY-5BNV`). `development/` is an old copy, kept until the owner removes it.
+"Dwell mockups" page (`n2dls9SY-5BNV`). `development/` stays: it is the public copy for contributors, who cannot open Tasker. When a page in
+`development/docs/` changes in Tasker, make the same change in the file.
 
 When a decision changes, update the page, the "Decisions" page and the design book in the same change.
 
