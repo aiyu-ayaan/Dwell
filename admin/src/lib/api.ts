@@ -1,9 +1,11 @@
+import type { LoginKind } from './login.ts';
+
 export type Role = 'viewer' | 'editor' | 'owner';
 export type Platform = 'web' | 'desktop' | 'android';
 export type Provider = { id: number; kind: string; name: string };
 export type Detail = 'off' | 'country' | 'region' | 'city';
 /** `people` is null while ClickHouse is down. `connected` are the platforms that sent something. `tone` is set by Shell: 1 to 3, the colour. */
-export type App = { id: number; name: string; time_zone: string; platforms: Platform[]; role: Role; open_feedback: number; icon: string | null; location_detail: Detail; shares_accounts: boolean; /** It can say who signed in. */ signs_in: boolean; people: number | null; connected: Platform[]; tone: number };
+export type App = { id: number; name: string; time_zone: string; platforms: Platform[]; role: Role; open_feedback: number; icon: string | null; location_detail: Detail; shares_accounts: boolean; /** It can say who signed in, in one of the two ways that follow. */ signs_in: boolean; sign_in_key: boolean; login: LoginKind | null; people: number | null; connected: Platform[]; tone: number };
 /** `role` counts for all apps, also later ones. `apps` holds roles for single apps. */
 export type Access = { role: Role | null; apps: Record<string, Role> };
 export type Member = Access & { id: number; name: string; email: string; must_change_password: boolean };
