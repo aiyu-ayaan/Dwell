@@ -64,6 +64,8 @@ docker compose -f docker-compose.local.yml down          # add -v to delete the 
 
 Without step 4 Dwell listens on this computer only. Another proxy in front must also use HTTPS towards Dwell. If it has a public address, add it to `TRUSTED_PROXIES`, otherwise places are those of the proxy. nginx limits requests for each address it sees, so behind such a proxy all visitors share one limit.
 
+`dwell-server reset-second-factor <email>` takes away the second factor of somebody who lost the phone and the recovery codes, and ends their sessions. It is for the last owner. For others, an owner does it on the team page.
+
 `dwell-server sign-in-key <app id>` makes a new key with which the company's backend says who signed in, as the settings of the app do. The key before stops working. An app that uses Firebase, Auth0, Keycloak or a similar service needs no such key: choose the service in the settings of the app. The `admin` service then reads its public keys, so it needs a way out to the internet; the `intake` needs none.
 
 ### After restoring a backup
@@ -92,7 +94,7 @@ Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing d
 | `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | the local databases | `migrate`, `writer`, `admin`, `deletions apply` |
 | `VALKEY_URL` | the local databases | `intake`, `admin`, `writer` |
 | `LISTEN` | `127.0.0.1:18080`, admin `127.0.0.1:18081` | `intake`, `admin` |
-| `DWELL_SECRET_KEY` | none, needed | `admin`, `intake`, `sign-in-key`: encrypts stored credentials and the keys for sign-ins, and hashes the IDs of deleted users. The same everywhere |
+| `DWELL_SECRET_KEY` | none, needed | `admin`, `intake`, `sign-in-key`: encrypts stored credentials, the secrets of second factors and the keys for sign-ins, and hashes the IDs of deleted users. The same everywhere |
 | `DWELL_PUBLIC_URL` | `https://localhost:8443` | `admin`, `invite-owner`: links, callbacks, and the only page that may send changes |
 | `TRUSTED_PROXIES` | `127.0.0.0/8` | `intake`: networks whose `X-Forwarded-For` is believed |
 | `LOGIN_NETWORKS` | none | `admin`: networks besides the public internet in which login services of apps may be, for example `10.1.2.0/24`. It never reads from others. Their HTTPS certificate must be one that computers trust |

@@ -17,7 +17,7 @@ pub struct Search { #[serde(default)] q: String }
 /// The 200 who were here last. A search looks at the start of the number, and of the company's own ID.
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Query(range): Query<reports::Range>, Query(search): Query<Search>) -> Result<Json<Value>, Error> {
     let q = search.q.trim().to_lowercase();
-    let Some(this) = reports::condition(&admin, &member, &range).await? else { return Ok(Json(json!([]))) };
+    let Some((this, ch)) = reports::condition(&admin, &member, &range).await? else { return Ok(Json(json!([]))) };
     let mut only = String::new();
     if !q.is_empty() {
         if q.chars().count() > 200 || q.contains('\0') { return Ok(Json(json!([]))) }
@@ -28,7 +28,7 @@ pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Query(range):
         if ways.is_empty() { return Ok(Json(json!([]))) }
         only = format!(" AND ({})", ways.join(" OR "));
     }
-    let mut people: Vec<Known> = admin.ch.rows(&format!("SELECT app, visitor, arraySort(p -> indexOf(['web', 'desktop', 'android'], p), groupUniqArray(platform)) AS platforms, max(l).2 AS version, max(l).3 AS country, uniqExact(day) AS days, uniqExact(session) AS visits, toUnixTimestamp64Milli(max(l).1) AS last
+    let mut people: Vec<Known> = ch.rows(&format!("SELECT app, visitor, arraySort(p -> indexOf(['web', 'desktop', 'android'], p), groupUniqArray(platform)) AS platforms, max(l).2 AS version, max(l).3 AS country, uniqExact(day) AS days, uniqExact(session) AS visits, toUnixTimestamp64Milli(max(l).1) AS last
         FROM (SELECT app, visitor, platform, day, session, last AS l FROM person_visits WHERE {this}{only}) GROUP BY app, visitor ORDER BY last DESC, visitor LIMIT 200")).await?;
     if !people.is_empty() {
         let keys: Vec<Uuid> = people.iter().map(|p| p.visitor).collect();

@@ -27,7 +27,7 @@
       {#if open.kind}<FieldValues field={open} {query} edit={mayChange ? () => editor.write(open) : undefined} />
       {:else}<section class="card"><header><h2>{nameField(open)}</h2><code class="dev">{open.key}</code><p class="soft small">Nothing has arrived. Your developer sends it along with an event:</p></header><pre>{example(open)}</pre>
         <div class="actions"><button type="button" class="button" onclick={() => copy(example(open))}>Copy for the developer</button>{#if mayChange}<button type="button" class="button" onclick={() => editor.write(open)}>Edit</button>{/if}</div></section>{/if}
-      {#if open.events.length}<section class="card"><header><h2>Sent when people do this</h2></header><div class="actions">{#each open.events as e (e)}<a class="button" href={to(`/reports/event/?${new URLSearchParams({ name: e, by: open.key })}`, app.id)}>{sayEvent(e)}<Icon name="next" /></a>{/each}</div></section>{/if}
+      {#if open.events.length}<section class="card"><header><h2>Sent when people do this</h2></header><div class="actions">{#each open.events as e (e)}<a class="button" href={to(`/reports/event/?${new URLSearchParams({ name: e, by: open.key })}`, app.id)}>{sayEvent(e, app)}<Icon name="next" /></a>{/each}</div></section>{/if}
       {#if mayChange && open.described}<div><button type="button" class="button danger" onclick={() => editor.forget(open)}>Remove its name and description</button></div>{/if}{/key}</div></div>
 {/if}
 <FieldEditor bind:this={editor!} {list} reload={async (_, key) => { await reload(); if (key) pick(key); }} {app} />

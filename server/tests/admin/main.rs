@@ -5,6 +5,8 @@ mod logins;
 mod pages;
 mod privacy;
 mod product;
+mod factor;
 mod password;
 mod providers;
+mod reports;
 mod setup;

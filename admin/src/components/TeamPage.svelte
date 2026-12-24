@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, message, type Access, type Member } from '../lib/api';
+  import { api, message, type Access, type Member, type TeamMember } from '../lib/api';
   import { ROLE, when } from '../lib/words';
   import { note } from '../lib/toast.svelte';
   import type { Context } from './Shell.svelte';
@@ -9,7 +9,7 @@
   import Secret from './Secret.svelte';
   let { me, apps, owner, reload }: Context = $props();
   type Invite = Access & { id: number; email: string; expires_at: string };
-  let team = $state<{ members: Member[]; invites: Invite[] }>(), error = $state(''), confirm: Confirm;
+  let team = $state<{ members: TeamMember[]; invites: Invite[] }>(), error = $state(''), confirm: Confirm;
   let email = $state(''), name = $state(''), access = $state<Access>({ role: 'viewer', apps: {} }), way = $state<'password' | 'link'>('password'), problem = $state(''), busy = $state(false);
   let made = $state<{ title: string; text: string; label: string; value: string }>();
   let dialog = $state<HTMLDialogElement>(), editing = $state<Member>(), changed = $state<Access>({ role: null, apps: {} });
@@ -34,7 +34,8 @@
     try { await api('PUT', `/team/${editing!.id}`, clean(changed)); dialog?.close(); note('Saved. It counts at once'); await Promise.all([load(), reload()]); } catch (e) { problem = message(e); }
     busy = false;
   }
-  const link = (m: Member) => confirm.show({ title: `New way in for ${m.name}?`, text: 'You get a link to pass on, for somebody who cannot sign in any more. When it is used, they are signed out everywhere else.', yes: 'Make a link', act: async () => { const r = await api<{ link: string }>('POST', `/team/${m.id}/new-link`); made = { title: `New link for ${m.name}`, text: 'It is shown only once, and works once within 7 days.', label: 'Link', value: r.link }; scrollTo({ top: 0 }); } });
+  const link = (m: Member) => confirm.show({ title: `New way in for ${m.name}?`, text: 'You get a link to pass on, for somebody who cannot sign in any more. When it is used, they are signed out everywhere else. Two-step sign-in stays on.', yes: 'Make a link', act: async () => { const r = await api<{ link: string }>('POST', `/team/${m.id}/new-link`); made = { title: `New link for ${m.name}`, text: 'It is shown only once, and works once within 7 days.', label: 'Link', value: r.link }; scrollTo({ top: 0 }); } });
+  const reset = (m: Member) => confirm.show({ title: `Reset two-step sign-in for ${m.name}?`, text: `For somebody who lost the phone and the recovery codes. First make sure that it is really ${m.name} who asks. They are signed out everywhere, and then the password alone is enough until they set it up again.`, yes: 'Reset', act: async () => { await api('DELETE', `/team/${m.id}/second-factor`); await load(); note('Two-step sign-in reset'); } });
   const remove = (m: Member) => confirm.show({ title: `Remove ${m.name}`, type: m.email, text: `${m.name} loses access to Dwell:`, lost: ['Signed out at once, on every device', 'Password and connected logins are deleted. To come back, they need a new invite', 'What they changed stays, and the change log says “somebody who left”'], yes: 'Remove this person', act: async () => { await api('DELETE', `/team/${m.id}`); if (m.id === me.member.id) location.replace('/sign-in/'); else await load(); } });
   const cancel = async (i: Invite) => { try { await api('DELETE', `/team/invites/${i.id}`); await load(); note('Invite cancelled'); } catch (e) { error = message(e); } };
 </script>
@@ -43,8 +44,8 @@
 {#if made}<section class="card made" role="status"><header class="line"><h2>{made.title}</h2><button type="button" class="button" onclick={() => (made = undefined)}>I have passed it on</button></header><p>{made.text}</p><Secret label={made.label} value={made.value} /></section>{/if}
 {#if team}
   <section class="card"><header><h2>People</h2></header>
-    <ul class="rows">{#each team.members as m (m.id)}<li class="line"><div><strong>{m.name}</strong>{#if m.id === me.member.id}<span class="soft"> (you)</span>{/if}<br /><span class="soft">{m.name === m.email ? '' : `${m.email}. `}{say(m)}{m.must_change_password ? '. Has not signed in yet' : ''}</span></div>
-      <div class="actions"><button type="button" class="button" onclick={() => edit(m)}>Change access</button><button type="button" class="button" onclick={() => link(m)}>New link</button><button type="button" class="button danger" onclick={() => remove(m)}>Remove</button></div></li>{/each}
+    <ul class="rows">{#each team.members as m (m.id)}<li class="line"><div><strong>{m.name}</strong>{#if m.id === me.member.id}<span class="soft"> (you)</span>{/if}<br /><span class="soft">{m.name === m.email ? '' : `${m.email}. `}{say(m)}{m.must_change_password ? '. Has not signed in yet' : ''}{m.second_factor ? '. Two-step sign-in' : ''}</span></div>
+      <div class="actions"><button type="button" class="button" onclick={() => edit(m)}>Change access</button><button type="button" class="button" onclick={() => link(m)}>New link</button>{#if m.second_factor && m.id !== me.member.id}<button type="button" class="button" onclick={() => reset(m)}>Reset two-step sign-in</button>{/if}<button type="button" class="button danger" onclick={() => remove(m)}>Remove</button></div></li>{/each}
       {#each team.invites as i (i.id)}<li class="line"><div><strong>{i.email}</strong><br /><span class="soft">Invited until {when(i.expires_at)}. {say(i)}</span></div><div class="actions"><button type="button" class="button" onclick={() => cancel(i)}>Cancel invite</button></div></li>{/each}</ul></section>
   <section class="card"><header><h2>Add a person</h2></header>
     <form method="post" onsubmit={add}>

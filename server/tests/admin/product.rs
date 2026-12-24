@@ -112,7 +112,7 @@ async fn numbers_match_a_hand_count() {
     ch.insert_events((0..9).map(|i| early(Uuid::new_v4(), 1, -60, 100 + i, "open", "web", "2", "PT")).collect::<Vec<_>>().join("\n")).await.unwrap();
 
     let o = owner.get("/api/reports?days=7").await;
-    assert_eq!(o["all"]["sum"], json!({ "people": 12.0, "signed_in": 0.0, "fresh": 10.0, "visits": 14.0, "time": 0.0, "most_time": 0.0, "back": [0.0, 50.0, null], "before": { "people": 2.0, "fresh": 2.0, "visits": 2.0, "time": 0.0 } }));
+    assert_eq!(o["all"]["sum"], json!({ "people": 12.0, "signed_in": 0.0, "fresh": 10.0, "visits": 14.0, "time": 0.0, "most_time": 0.0, "average_time": 90.0 / 14.0, "back": [0.0, 50.0, null], "back_same": [0.0, 50.0, null], "before": { "people": 2.0, "fresh": 2.0, "visits": 2.0, "time": 0.0 } }));
     assert_eq!((&o["now"], &o["recent"].as_array().unwrap().len(), &o["apps"][0]["sum"]), (&json!(1), &4, &o["all"]["sum"]));
     assert_eq!((&o["all"]["days"]["people"], &o["all"]["days"]["fresh"]), (&json!([0.0, 0.0, 1.0, 1.0, 1.0, 10.0, 1.0]), &json!([0.0, 0.0, 0.0, 0.0, 1.0, 9.0, 0.0])));
     let (web, android) = (&o["platforms"][0], &o["platforms"][1]);
@@ -230,6 +230,9 @@ async fn time_counts_a_visit_in_halves_once_and_two_devices_at_once_once() {
     // What people did is kept as bits, 64 in a number. 71 names need two numbers.
     ch.insert_events((0..70).map(|i| rows(2, "android", &[250]).replace("\"open\"", &format!("\"n{i}\""))).collect::<Vec<_>>().join("\n")).await.unwrap();
     let actions = owner.get(&format!("/api/reports/usage?days=7&app={id}")).await["actions"].as_array().unwrap().clone();
+    // A name can reach the visits just after the list of names was read. The report then leaves it out instead of failing.
+    ch.query(&format!("INSERT INTO visits (app, day, visitor, session, platform, names) SELECT app, day, visitor, session, platform, ['later'] FROM events WHERE app = {id} LIMIT 1")).await.unwrap();
+    assert_eq!(owner.get(&format!("/api/reports/usage?days=7&app={id}")).await["actions"].as_array().unwrap().len(), 71);
     assert_eq!((actions.len(), actions.iter().all(|a| a["people"] == 1 && a["days"][5] == 1 && a["platforms"].as_array().unwrap().contains(&json!("android")))), (71, true));
     assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{id}"), json!({ "confirm": "A" })).await, 204);
     s.stop().await;

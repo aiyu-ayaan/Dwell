@@ -7,7 +7,7 @@ use tokio::sync::{OnceCell, Semaphore};
 type Asked = Arc<Mutex<HashMap<String, Weak<OnceCell<String>>>>>;
 
 #[derive(Clone)]
-pub struct ClickHouse { http: reqwest::Client, url: String, database: String, user: String, password: String, reads: Arc<Semaphore>, asked: Asked, wait: Duration }
+pub struct ClickHouse { http: reqwest::Client, url: String, database: String, user: String, password: String, reads: Arc<Semaphore>, asked: Asked, wait: Duration, values: Vec<(String, String)> }
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -30,11 +30,15 @@ impl ClickHouse {
             reads: Arc::new(Semaphore::new(max_reads)),
             asked: Asked::default(),
             wait: Duration::from_secs(30),
+            values: vec![],
         }
     }
 
     /// For a migration, which may have to read all events.
     pub fn patient(self) -> Self { Self { wait: Duration::from_secs(3600), ..self } }
+
+    /// The same databases, with these values in every question it is asked. For a condition that many questions share.
+    pub fn with(&self, values: Vec<(String, String)>) -> Self { Self { values, ..self.clone() } }
 
     pub async fn query(&self, sql: &str) -> Result<String, Error> { self.send(&[], sql.to_owned()).await }
 
@@ -45,6 +49,10 @@ impl ClickHouse {
 
     /// Text goes into `values` and stands in the SQL as {name:String}. Each name begins with "param_".
     pub async fn rows_with<T: serde::de::DeserializeOwned>(&self, sql: &str, values: &[(&str, &str)]) -> anyhow::Result<Vec<T>> {
+        // ClickHouse reads \n and \t in a value as a new line and a tab, and refuses real ones.
+        let values: Vec<(&str, String)> = self.values.iter().map(|(n, v)| (n.as_str(), v.as_str())).chain(values.iter().copied())
+            .map(|(n, v)| (n, v.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n").replace('\0', "\\0"))).collect();
+        let values: Vec<(&str, &str)> = values.iter().map(|(n, v)| (*n, v.as_str())).collect();
         // Several people who open the same page at once share one answer. Who may see it was checked before.
         let answer = {
             let mut asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
@@ -57,7 +65,7 @@ impl ClickHouse {
             anyhow::Ok(self.send(&[&[("max_bytes_before_external_group_by", "500000000"),
                 // Only a count that takes long is kept, for 30 seconds, as long as an open page waits before it asks again.
                 ("use_query_cache", "1"), ("query_cache_ttl", "30"), ("query_cache_min_query_duration", "200"), ("query_cache_nondeterministic_function_handling", "save"),
-                ("default_format", "JSONEachRow"), ("output_format_json_quote_64bit_integers", "0")], values].concat(), sql.to_owned()).await?)
+                ("default_format", "JSONEachRow"), ("output_format_json_quote_64bit_integers", "0")], &values[..]].concat(), sql.to_owned()).await?)
         }).await?;
         text.lines().map(|line| Ok(serde_json::from_str(line)?)).collect()
     }

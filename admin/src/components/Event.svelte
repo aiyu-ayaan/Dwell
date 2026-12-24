@@ -24,7 +24,7 @@
   });
 </script>
 
-<Shell page="reports" title={name ? sayEvent(name) : 'What people do'} filters crumbs={[{ name: 'Reports', href: '/reports/' }]}>
+<Shell page="reports" title={app => name ? sayEvent(name, app) : 'What people do'} filters crumbs={[{ name: 'Reports', href: '/reports/' }]}>
   {#snippet children(context)}
     {#if context.app && name}
       <EventPage {...context} app={context.app} {name} {by} {split} />

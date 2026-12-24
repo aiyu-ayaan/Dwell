@@ -4,12 +4,13 @@ Rust, AGPL-3.0-only. One program that is started once for each service. How to r
 
 | Path | Holds |
 | --- | --- |
-| `src/main.rs` | The commands: `migrate`, `create-app`, `invite-owner`, `admin`, `intake`, `writer` |
+| `src/main.rs` | The commands: `migrate`, `create-app`, `invite-owner`, `reset-second-factor`, `admin`, `intake`, `writer` |
 | `src/intake/` | HTTP, limits, receipt; `check.rs` turns events into rows |
 | `src/queue.rs` | The Valkey stream between the intake and the writer |
 | `src/writer.rs` | Queue to ClickHouse |
-| `src/admin/` | Team sign-in, roles, login services, apps and keys |
+| `src/admin/` | Team sign-in, second factor, roles, login services, apps and keys |
 | `src/secret.rs` | Tokens, and encryption of stored credentials |
+| `src/totp.rs` | Codes of an authenticator app |
 | `src/login.rs`, `src/admin/logins.rs` | Tokens of an app's login service: the check, and the settings with the keys |
 | `src/apps.rs` | Apps and keys |
 | `src/location/` | The visitor's address behind proxies, and address to place |

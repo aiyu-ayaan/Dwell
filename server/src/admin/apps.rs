@@ -11,15 +11,16 @@ use std::{collections::BTreeSet, sync::Arc};
 #[derive(Deserialize)] struct Used { app: i32, platform: String, people: u64 }
 
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Value>, Error> {
-    let rows: Vec<(i32, String, String, Vec<String>, i64, Option<String>, String, bool, bool, Option<String>)> = sqlx::query_as("SELECT id, name, time_zone, ARRAY(SELECT platform FROM app_platform WHERE app_id = app.id ORDER BY array_position(ARRAY['web', 'desktop', 'android'], platform)),
-        (SELECT count(*) FROM feedback WHERE app_id = app.id AND done_at IS NULL), icon, location_detail, shares_accounts, sign_in_key IS NOT NULL, (SELECT kind FROM app_login WHERE app_id = app.id) FROM app ORDER BY id").fetch_all(&admin.pg).await?;
+    let rows: Vec<(i32, String, String, Vec<String>, i64, Option<String>, String, bool, bool, Option<String>, Column<Value>)> = sqlx::query_as("SELECT id, name, time_zone, ARRAY(SELECT platform FROM app_platform WHERE app_id = app.id ORDER BY array_position(ARRAY['web', 'desktop', 'android'], platform)),
+        (SELECT count(*) FROM feedback WHERE app_id = app.id AND done_at IS NULL), icon, location_detail, shares_accounts, sign_in_key IS NOT NULL, (SELECT kind FROM app_login WHERE app_id = app.id),
+        (SELECT coalesce(jsonb_object_agg(name, title), '{}') FROM event WHERE app_id = app.id AND title <> '') FROM app ORDER BY id").fetch_all(&admin.pg).await?;
     // The menu is on every page and has to work without ClickHouse. Then `people` is missing.
     let used = admin.ch.rows::<Used>("SELECT app, platform, uniqExactIf(visitor, day > today() - 30) AS people FROM person_activity GROUP BY GROUPING SETS ((app), (app, platform))").await.inspect_err(|e| eprintln!("admin: {e}")).ok();
-    Ok(Json(rows.into_iter().filter_map(|(id, name, zone, platforms, open, icon, location, shares, key, login)| {
+    Ok(Json(rows.into_iter().filter_map(|(id, name, zone, platforms, open, icon, location, shares, key, login, Column(events))| {
         let role = member.role_in(id)?;
         let people = used.as_ref().map(|u| u.iter().find(|u| u.app == id && u.platform.is_empty()).map_or(0, |u| u.people));
         let connected: Vec<_> = used.iter().flatten().filter(|u| u.app == id && !u.platform.is_empty()).map(|u| &u.platform).collect();
-        Some(json!({ "id": id, "name": name, "time_zone": zone, "platforms": platforms, "role": role, "open_feedback": open, "icon": icon, "location_detail": location, "shares_accounts": shares, "signs_in": key || login.is_some(), "sign_in_key": key, "login": login, "people": people, "connected": connected }))
+        Some(json!({ "id": id, "name": name, "time_zone": zone, "platforms": platforms, "role": role, "open_feedback": open, "icon": icon, "location_detail": location, "shares_accounts": shares, "signs_in": key || login.is_some(), "sign_in_key": key, "login": login, "event_names": events, "people": people, "connected": connected }))
     }).collect()))
 }
 

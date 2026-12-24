@@ -6,7 +6,7 @@
 
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { api, Failed, message, type App, type Field, type Overview, type Part, type Platform, type Usage } from '../lib/api';
+  import { api, Failed, message, type App, type EventNames, type Field, type Overview, type Part, type Platform, type Usage } from '../lib/api';
   import { csv, download } from '../lib/csv';
   import { live } from '../lib/live.svelte';
   import { change, dayName, duration, FIELD_KIND, nameField, newest, number, outOf, PLATFORM, sayEvent } from '../lib/words';
@@ -16,6 +16,7 @@
   import Blank from './Blank.svelte';
   import Chart, { type Line } from './Chart.svelte';
   import Delta from './Delta.svelte';
+  import EventList from './EventList.svelte';
   import FieldEditor from './FieldEditor.svelte';
   import FieldsView from './FieldsView.svelte';
   import Funnel from './Funnel.svelte';
@@ -25,7 +26,7 @@
   import Plat from './Plat.svelte';
   import Stay from './Stay.svelte';
 
-  let { app, days, platform, query, to }: Omit<Context, 'app'> & { app: App } = $props();
+  let { app, days, platform, query, to, reload }: Omit<Context, 'app'> & { app: App } = $props();
 
   const VIEWS = { events: 'What people do', fields: 'Custom fields', retention: 'Do people come back?', funnels: 'Where do people stop?', versions: 'Do people update?', time: 'How long do people stay?' };
   type View = keyof typeof VIEWS;
@@ -34,9 +35,12 @@
   const usagePath = $derived(`/reports/usage?${query}`);
   const overviewPath = $derived(`/reports?${query}`);
   const fieldsPath = $derived(`/apps/${app.id}/fields`);
+  const namesPath = $derived(`/apps/${app.id}/events`);
 
   let reportState = $state.raw<{ key: string; usage: Usage | null; overview: Overview | null } | undefined>();
   let fieldsState = $state.raw<{ key: string; value: Field[] } | undefined>();
+  let namesState = $state.raw<{ key: string; value: EventNames } | undefined>();
+  let namesError = $state('');
   let error = $state('');
   let staleError = $state('');
   let fieldsError = $state('');
@@ -52,6 +56,8 @@
 
   const data = $derived(reportState?.usage ?? null);
   const all = $derived(reportState?.overview ?? null);
+  const list = $derived(namesState?.key === namesPath ? namesState.value : undefined);
+  const toCheck = $derived((list?.events.filter(e => e.missing).length ?? 0) + (list?.differ.length ?? 0));
   const fields = $derived(fieldsState?.key === fieldsPath ? fieldsState.value : []);
 
   async function loadReports() {
@@ -80,6 +86,17 @@
       else { staleError = msg; live.off = true; }
     }
     busy = false;
+    // After the numbers, so that they never wait for it.
+    if (mine === latestReports && namesState?.key !== namesPath) loadNames();
+  }
+
+  async function loadNames() {
+    const path = namesPath;
+    namesError = '';
+    try {
+      const value = await api<EventNames>('GET', path);
+      if (path === namesPath) namesState = { key: path, value };
+    } catch (e) { if (path === namesPath) namesError = message(e); }
   }
 
   async function loadFields() {
@@ -161,7 +178,7 @@
   const lines = $derived.by((): Line[] => !all ? [] : [{ name: platform ? PLATFORM[platform] : 'Everyone', color: platform ? `var(--${platform})` : 'var(--ink)', icon: platform, values: all.all.days.people },
     ...(!platform && parts.length > 1 ? parts.map(p => ({ name: PLATFORM[p.platform as Platform], color: `var(--${p.platform})`, icon: p.platform as Platform, values: p.days.people })) : [])]);
   const steps = $derived(names.slice(0, 3));
-  const funnel = $derived(`/reports/funnel?${new URLSearchParams({ app: String(app.id), days: String(days), hours: '168', steps: JSON.stringify(steps), ...(platform && { platform }) })}`);
+  const funnel = $derived(`/reports/funnel?${query}&${new URLSearchParams({ hours: '168', steps: JSON.stringify(steps) })}`);
   /** People are counted for each device, never together: somebody with two devices would count twice. */
   const groups = $derived.by(() => {
     const by = new Map<string, Usage['versions']>();
@@ -172,7 +189,7 @@
   function save() {
     if (!data) return;
     const sheets = {
-      events: () => [['What they did', 'Name for developers', 'Used on', 'People', 'Times'], ...data.actions.map(a => [sayEvent(a.name), a.name, a.platforms.map(p => PLATFORM[p]).join(' '), a.people, a.times])],
+      events: () => [['What they did', 'Name for developers', 'Used on', 'People', 'Times'], ...data.actions.map(a => [sayEvent(a.name, app), a.name, a.platforms.map(p => PLATFORM[p]).join(' '), a.people, a.times])],
       retention: () => [['Week', 'New people', ...BACK.map(b => `${b}, percent`)], ...data.weeks.map(w => [w.week, w.people, ...w.back])],
       versions: () => [['Used on', 'Version', 'People'], ...data.versions.map(v => [PLATFORM[v.platform], v.version, v.people])],
     };
@@ -198,14 +215,15 @@
     {:else if !view}
       <div class="dash">
         <section class="card wide">
-          <header class="line"><h2>People</h2><p class="soft small">{number(data.normal_day)} on a normal day</p></header>
+          <header class="line"><h2>People</h2><p class="soft small">{number(data.normal_day)} on a normal day{days === 30 ? `, ${outOf(data.normal_day, data.people)} people` : ''}</p></header>
           <p class="answer"><strong>{number(data.people)}</strong> {data.people === 1 ? 'person' : 'people'} in {days} days {#if sum && sum.before.people >= 5}<Delta value={change(sum.people, sum.before.people)} />{/if}</p>
           {#if all}<Chart {lines} days={all.days} label="People" />{/if}
         </section>
 
         <section class="card">
           <header class="line"><h2>What people do</h2>{@render more('events')}</header>
-          <Bars total={data.people} rows={data.actions.slice(0, 8).map(a => ({ name: sayEvent(a.name), people: a.people, href: event(a.name) }))} />
+          <Bars total={data.people} rows={data.actions.slice(0, 8).map(a => ({ name: sayEvent(a.name, app), people: a.people, href: event(a.name) }))} />
+          {#if toCheck}<p class="with small"><Icon name="warn" /><a href="#view-events" onclick={e => go(e, 'events')}>{toCheck} {toCheck === 1 ? 'thing' : 'things'} to check in the list of names</a></p>{/if}
           {#if data.lost}<p class="soft small">{number(data.lost)} {data.lost === 1 ? 'record' : 'records'} could not be kept on people’s devices, so the real numbers can be a little higher.</p>{/if}
         </section>
 
@@ -241,7 +259,7 @@
           {#if steps.length > 1}
             <Load path={funnel} every={0} small>
               {#snippet children(n: number[])}
-                {#if n[0]}<p class="answer"><strong>{outOf(n[n.length - 1], n[0])}</strong> do all {n.length} steps</p><Bars total={n[0]} rows={n.map((people, i) => ({ name: sayEvent(steps[i] ?? ''), people }))} />{:else}<p class="soft">Nobody did the first step.</p>{/if}
+                {#if n[0]}<p class="answer"><strong>{outOf(n[n.length - 1], n[0])}</strong> do all {n.length} steps</p><Bars total={n[0]} rows={n.map((people, i) => ({ name: sayEvent(steps[i] ?? '', app), people }))} />{:else}<p class="soft">Nobody did the first step.</p>{/if}
               {/snippet}
             </Load>
           {:else}
@@ -263,6 +281,7 @@
         <section class="card">
           <header class="line"><h2>One person, several devices</h2><a class="link" href="/settings/app/?id={app.id}#sign-in">{app.signs_in ? 'Settings' : 'Set up'}</a></header>
           {#if app.signs_in}<p class="answer"><strong>{outOf(sum?.signed_in ?? 0, sum?.people ?? 0)}</strong> are signed in</p><p class="soft small">They count once on all their devices. Everybody else counts once for each device.</p>
+            {#if parts.length > 1}<dl class="defs tight">{#each parts as p (p.platform)}<div><dt>{PLATFORM[p.platform as Platform]}</dt><dd>{outOf(p.sum.signed_in, p.sum.people)}</dd></div>{/each}</dl>{/if}
           {:else}<p class="answer"><strong>Off</strong></p><p class="soft small">Somebody who uses two devices counts as two people, so the numbers can be too high.</p>{/if}
         </section>
       </div>
@@ -274,7 +293,12 @@
           {#if ['events', 'retention', 'versions'].includes(view)}<button type="button" class="button" onclick={save}>Download as a spreadsheet</button>{/if}
         </div>
         {#if view === 'events'}
-          <section class="card" aria-label="What people do"><Actions rows={data.actions} people={data.people} {platform} {to} /></section>
+          <section class="card" aria-label="What people do"><Actions {app} rows={data.actions} people={data.people} {platform} {to} /></section>
+          {#if namesError}
+            <div class="notice bad" role="alert"><Icon name="warn" /><p>{namesError}</p><button type="button" class="button" onclick={loadNames}>Try again</button></div>
+          {:else if list}
+            <EventList {app} {list} changed={() => Promise.all([loadNames(), reload()])} />
+          {/if}
         {:else if view === 'fields'}
           {#if fieldsError}
             <div class="notice bad" role="alert"><Icon name="warn" /><p>{fieldsError}</p><button type="button" class="button" onclick={loadFields}>Try again</button></div>
@@ -289,8 +313,9 @@
               {#if data.life.quiet}<footer>{number(data.life.quiet)} more {data.life.quiet === 1 ? 'person' : 'people'} used it in the {days} days before, but not since.</footer>{/if}
             </section>
             <section class="card">
-              <header><h2>Do new people come back?</h2><p class="soft small">24% means: of 100 new people, 24 were there again on that day</p></header>
-              <Heat cols={BACK} rows={parts.map((p: Part) => ({ name: PLATFORM[p.platform as Platform], values: p.sum.back, part: p }))}>{#snippet name(r)}<Plat on={r.part.platform as Platform} />{/snippet}</Heat>
+              <header><h2>Do new people come back?</h2><p class="soft small">24% means: of 100 new people who started there, 24 were there again on that day</p></header>
+              <Heat cols={BACK} rows={parts.flatMap((p: Part) => [{ name: `${p.platform} any`, where: 'Back on any device', values: p.sum.back, part: p }, { name: `${p.platform} same`, where: `Back on ${PLATFORM[p.platform as Platform]}`, values: p.sum.back_same, part: p }].slice(platform || app.platforms.length === 1 ? 1 : 0))}>{#snippet name(r)}<Plat on={r.part.platform as Platform} /><small class="dev">{r.where}</small>{/snippet}</Heat>
+              {#if !platform && app.platforms.length > 1}<footer>Somebody who moves from one device to another looks lost in the second line of each pair, but not in the first.</footer>{/if}
             </section>
           </div>
           <section class="card">
@@ -301,7 +326,7 @@
             </details>
           </section>
         {:else if view === 'funnels'}
-          {#if names.length > 1}<Funnel {app} {names} {days} {platform} />{:else}<Blank icon="reports" title="Too little to compare" text="This needs an app in which people do at least two different things." />{/if}
+          {#if names.length > 1}<Funnel {app} {names} {query} />{:else}<Blank icon="reports" title="Too little to compare" text="This needs an app in which people do at least two different things." />{/if}
         {:else if view === 'versions'}
           <section class="card">
             <header><p class="soft small">The version people used last</p></header>

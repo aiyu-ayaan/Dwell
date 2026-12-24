@@ -9,7 +9,7 @@
   onMount(() => { const q = new URLSearchParams(location.search); id = q.get('id') ?? ''; of = Number(q.get('of')); });
 </script>
 
-<Shell page="people" title="One person" filters crumbs={[{ name: 'People', href: '/people/' }]}>
+<Shell page="people" title="One person" filters group={false} crumbs={[{ name: 'People', href: '/people/' }]}>
   {#snippet children(context)}
     {#if findApp(context.apps) && /^[0-9a-f-]{36}$/.test(id)}
       <!-- Not again and again: each time is a line in the change log. -->

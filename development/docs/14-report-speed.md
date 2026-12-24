@@ -53,5 +53,5 @@ The counts of a dashboard keep all processor cores busy, so only less work makes
 ## Also open from the same work
 
 - The libraries do not send sign-ins yet. Until then an app calls `/v1/identify` itself, or one person on two devices counts twice.
-- All reports cannot yet be filtered by the value of a custom field.
+- Reports filtered by the value of a custom field were not measured. Each query of a dashboard then looks for the people in all events of the app, so they cost more than without the filter.
 - The new report pages were not looked at signed in on `https://localhost:8443`, or at exactly 1440 pixels wide.

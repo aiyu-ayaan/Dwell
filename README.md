@@ -145,7 +145,7 @@ See [`deploy/README.md`](deploy/README.md) for the full production checklist. In
 
 ## App surfaces & navigation
 
-The admin app (`admin/`) comprises **19 Astro pages** built with Svelte 5 and plain CSS variables, sharing a sticky filter bar (`?app=&days=&platform=`) and live WebSocket updates:
+The admin app (`admin/`) comprises **19 Astro pages** built with Svelte 5 and plain CSS variables, sharing a sticky filter bar (`?app=&days=&platform=&sent=&is=`) and live WebSocket updates:
 
 <p align="center">
   <img src="docs/surfaces-and-flow.svg" alt="Dwell admin UI surfaces and user flow" />
@@ -176,7 +176,7 @@ Dwell compiles into a single Rust binary (`dwell-server`) started with a subcomm
   - **`intake`** (`:8080`, 2 replicas by default): validates app keys, checks payloads (`check.rs`, `feedback.rs`, `controls.rs`), resolves location via DB-IP `city.mmdb` in memory, appends to the Valkey stream (`queue.rs`), and returns an immediate receipt.
   - **`writer`** (`1+` replicas): consumes Valkey stream groups and batches analytics rows into ClickHouse (`writer.rs`).
   - **`admin`** (`:8081`, serves `admin/dist`): serves the admin API (`reports.rs`, `people.rs`, `controls.rs`, `feedback.rs`, `apps.rs`, `team.rs`, `providers.rs`, `session.rs`, `sign_in.rs`, `access.rs`), encrypts stored credentials with `DWELL_SECRET_KEY`, and pushes live updates over WebSocket.
-  - **CLI subcommands**: `migrate` (PostgreSQL + ClickHouse schema setup), `create-app`, `invite-owner`, and `create-owner`.
+  - **CLI subcommands**: `migrate` (PostgreSQL + ClickHouse schema setup), `create-app`, `invite-owner`, `reset-second-factor`, and `create-owner`.
 - **Admin UI (`admin/`)**: Astro + Svelte 5 + TypeScript + plain CSS (`global.css`), communicating with `admin` over `/api/*` and live WebSockets.
 - **SDKs (`sdk/`)**:
   - **`sdk/rust`**: crate `dwell` for desktop programs and the Rust side of Tauri.

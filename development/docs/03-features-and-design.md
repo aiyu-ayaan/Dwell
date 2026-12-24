@@ -45,6 +45,7 @@ Dwell is the internal admin app of a product company. One place holds all its pr
 - A few long sessions distort an average, so the median always stands beside it.
 - A person counts once across platforms only after signing in. Otherwise each install counts. Reports show the signed-in share.
 - Retention is shown for any platform and for the same platform. See [05-cross-platform.md](05-cross-platform.md).
+- **Filter by a custom field (proposed default):** every report of one app can count only people who sent a chosen value at least once, on any day and any platform. It then counts everything they did, not only the events with that value. So every definition above stays the same for a smaller group, and the group does not change with the days or the platform. Text, numbers and yes or no can be chosen, lists and objects cannot. The filter is part of the address. “Right now” and feedback on the Overview are not filtered, and say so.
 - Uninstalls cannot be seen reliably. Dwell shows inactivity instead.
 - Each number links to its definition.
 
@@ -76,7 +77,7 @@ Imported data appears on the same time axis as Dwell's own data, always labelled
 | Screen | Shows |
 | --- | --- |
 | Overview | What happens right now, people, who comes back, time, latest feedback, imported totals, import errors |
-| Reports | “All apps”: one card for each app with its people, a small trend and what people do most. A card opens the dashboard of the app: people day by day, what people do, custom fields, whether they come back, where they stop, whether they update, how long they stay, and how many are recognised on every device. “See more” opens the details of one card. An event has its own page, split by device or by a custom field |
+| Reports | “All apps”: one card for each app with its people, a small trend and what people do most. A card opens the dashboard of the app: people day by day, what people do, custom fields, whether they come back, where they stop, whether they update, how long they stay, and how many are recognised on every device. “See more” opens the details of one card. An event has its own page, split by device or by a custom field. The details of “What people do” also hold the list of names, see [05-cross-platform.md](05-cross-platform.md) |
 | Devices | Platform mix, order, moves, features compared |
 | Places | World map, countries, regions and cities. See [11-location.md](11-location.md) |
 | People | List, filters and one page per person |
