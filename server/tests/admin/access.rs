@@ -78,6 +78,12 @@ async fn every_route_with_every_role() {
         (delete.clone(), "/api/providers/999".into(), none.clone(), [401, 403, 403, 403, 404]),
         (post.clone(), "/api/me/providers/999".into(), none.clone(), [401, 404, 404, 404, 404]),
         (delete.clone(), "/api/me/providers/999".into(), none.clone(), [401, 404, 404, 404, 404]),
+        (post.clone(), "/api/sign-in/code".into(), json!({ "code": "123456" }), [401; 5]),
+        (post.clone(), "/api/me/second-factor".into(), none.clone(), [401, 200, 200, 200, 200]),
+        (put.clone(), "/api/me/second-factor".into(), json!({ "password": "wrong", "code": "123456" }), [401, 400, 400, 400, 400]),
+        (delete.clone(), "/api/me/second-factor".into(), json!({ "password": "wrong", "code": "123456" }), [401, 400, 400, 400, 400]),
+        (post.clone(), "/api/me/second-factor/recovery-codes".into(), json!({ "password": "wrong", "code": "123456" }), [401, 400, 400, 400, 400]),
+        (delete.clone(), "/api/team/999/second-factor".into(), none.clone(), [401, 403, 403, 403, 404]),
         (put.clone(), "/api/me/password".into(), json!({ "new": "short" }), [401, 400, 400, 400, 400]),
     ];
     for (method, path, body, expected) in table {

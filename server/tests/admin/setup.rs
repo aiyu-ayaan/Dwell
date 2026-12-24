@@ -16,13 +16,20 @@ impl Server {
         let (server, _) = { let url = settings::database_url(); let (server, db) = url.rsplit_once('/').unwrap(); (server.to_owned(), db.to_owned()) };
         let pg = PgPool::connect(&format!("{server}/{name}")).await.unwrap();
         migrate::run(&pg, &ClickHouse::from_env()).await.unwrap();
+        Self { address: Self::listen(&pg).await, pg, name }
+    }
+
+    async fn listen(pg: &PgPool) -> String {
         let admin = Admin::new(pg.clone(), Key::new("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap(), URL).unwrap();
         let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/admin/files");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, admin::router(admin, files)).await });
-        Self { pg, address, name }
+        address
     }
+
+    /// Another copy of the service on the same databases.
+    pub async fn copy(&self) -> Self { Self { address: Self::listen(&self.pg).await, pg: self.pg.clone(), name: self.name.clone() } }
 
     pub async fn stop(self) {
         self.pg.close().await;

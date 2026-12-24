@@ -10,4 +10,5 @@ pub mod migrate;
 pub mod queue;
 pub mod secret;
 pub mod settings;
+pub mod totp;
 pub mod writer;

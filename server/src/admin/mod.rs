@@ -4,6 +4,7 @@ pub mod access;
 mod apps;
 mod controls;
 mod error;
+mod factor;
 mod feedback;
 mod fields;
 mod pages;
@@ -50,6 +51,7 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
 }
 
 pub fn public_url() -> String { settings::env("DWELL_PUBLIC_URL", "https://localhost:8443") }
+pub use factor::reset_second_factor;
 pub use team::{create_owner, invite_owner};
 
 /// `files` is the folder with the built admin app.
@@ -58,6 +60,7 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/sign-in", get(providers::list).post(sign_in::with_password))
+        .route("/api/sign-in/code", post(factor::with_code))
         .route("/api/sign-in/{id}/start", post(providers::start))
         .route("/api/sign-in/{id}/callback", get(providers::callback))
         .route("/api/sign-up", post(team::sign_up))
@@ -65,6 +68,8 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/invites/accept", post(team::accept_with_password))
         .route("/api/me", get(team::me))
         .route("/api/me/password", put(sign_in::change_password))
+        .route("/api/me/second-factor", post(factor::begin).put(factor::turn_on).delete(factor::turn_off))
+        .route("/api/me/second-factor/recovery-codes", post(factor::renew_recovery_codes))
         .route("/api/me/providers/{id}", post(providers::connect).delete(providers::disconnect))
         .route("/api/providers", post(providers::add))
         .route("/api/providers/{id}", put(providers::change_secret).delete(providers::remove))
@@ -100,6 +105,7 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/team/invites/{id}", delete(team::cancel_invite))
         .route("/api/team/{id}", put(team::change).delete(team::remove))
         .route("/api/team/{id}/new-link", post(team::new_link))
+        .route("/api/team/{id}/second-factor", delete(factor::reset_by_owner))
         .route("/api/audit", get(team::audit_log))
         .route("/api/{*unknown}", any(|| async { Error::NotFound }))
         .layer(from_fn_with_state(admin.clone(), protect))

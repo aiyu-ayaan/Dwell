@@ -12,7 +12,7 @@ pub fn hash(token: &str) -> Vec<u8> { Sha256::digest(token.as_bytes()).to_vec() 
 
 pub fn base64_url(bytes: &[u8]) -> String { URL_SAFE_NO_PAD.encode(bytes) }
 
-fn random<const N: usize>() -> [u8; N] {
+pub fn random<const N: usize>() -> [u8; N] {
     let mut bytes = [0; N];
     getrandom::fill(&mut bytes).expect("the system gives random numbers");
     bytes

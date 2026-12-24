@@ -27,6 +27,12 @@ pub async fn start(db: &mut sqlx::PgConnection, member: i32) -> sqlx::Result<Str
     Ok(set_cookie(COOKIE, &token, DAYS * 86_400))
 }
 
+/// Also what has begun and could still become a session: the step for a code, and the way back from a login service.
+pub async fn end_all(db: &mut sqlx::PgConnection, member: i32) -> sqlx::Result<()> {
+    for table in ["session", "sign_in_step", "sign_in_attempt"] { sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE member_id = $1"))).bind(member).execute(&mut *db).await?; }
+    Ok(())
+}
+
 pub async fn sign_out(State(admin): State<Arc<Admin>>, headers: HeaderMap) -> Result<impl IntoResponse, Error> {
     if let Some(token) = cookie(&headers, COOKIE) { sqlx::query("DELETE FROM session WHERE token_hash = $1").bind(secret::hash(&token)).execute(&admin.pg).await?; }
     Ok((StatusCode::NO_CONTENT, AppendHeaders([(header::SET_COOKIE, set_cookie(COOKIE, "", 0))])))

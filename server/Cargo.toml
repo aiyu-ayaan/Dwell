@@ -18,10 +18,12 @@ getrandom = "0.4.4"
 hmac = "0.13.0"
 ipnet = "2"
 maxminddb = "0.34"
+qrcodegen = "1.8.0"
 redis = { version = "1", features = ["tokio-comp", "connection-manager", "streams"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "query", "rustls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
+sha1 = "0.11.0" # authenticator apps use SHA-1
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "uuid", "chrono", "json"] }
 thiserror = "2.0.21"
