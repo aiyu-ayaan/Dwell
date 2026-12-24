@@ -274,7 +274,7 @@ async fn after_a_deletion_nothing_is_left_and_nothing_comes_back() {
     assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{id}/server-key"), Value::Null).await, 204);
     assert_eq!(backend(Method::GET, &key, "ben").await.status(), 401);
     let changes = owner.get("/api/audit").await;
-    let by_backend = changes.as_array().unwrap().iter().filter(|c| c["member"].is_null() && c["app"] == id).map(|c| c["action"].as_str().unwrap()).collect::<Vec<_>>();
+    let by_backend = changes.as_array().unwrap().iter().filter(|c| c["details"]["by"] == "server" && c["app"] == id).map(|c| c["action"].as_str().unwrap()).collect::<Vec<_>>();
     assert_eq!(by_backend, ["person.remove", "person.remove", "person.export"]);
     writing.abort();
     assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{id}"), json!({ "confirm": "A" })).await, 204);

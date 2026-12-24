@@ -124,6 +124,9 @@ pub async fn export(State(admin): State<Arc<Admin>>, member: Member, Path((app, 
     Ok(Json(everything(&admin, app, &someone, Some(member.id)).await?))
 }
 
+/// Without a member it was the company's backend. A member who left is empty in the log too.
+fn said_by(by: Option<i32>) -> Value { if by.is_some() { json!({}) } else { json!({ "by": "server" }) } }
+
 /// Everything Dwell has about this person, as JSON. `by` is empty for the company's backend.
 pub async fn everything(admin: &Admin, app: i32, someone: &Someone, by: Option<i32>) -> Result<Value, Error> {
     let who = someone.events(app);
@@ -132,7 +135,7 @@ pub async fn everything(admin: &Admin, app: i32, someone: &Someone, by: Option<i
     let devices = devices(admin, &who).await?;
     let installs: Vec<Uuid> = devices.iter().map(|d| d.install).chain(someone.installs.iter().copied()).collect();
     let (_, said, agreed, refused) = tokio::try_join!(
-        audit(&admin.pg, by, Some(app), "person.export", json!({})),
+        audit(&admin.pg, by, Some(app), "person.export", said_by(by)),
         feedback(admin, app, &installs, None),
         consent(admin, app, &installs, someone.person, None),
         sqlx::query_as::<_, (String, chrono::DateTime<chrono::Utc>)>("SELECT purpose, refused_at FROM refusal WHERE app_id = $1 AND person_id = $2").bind(app).bind(someone.person).fetch_all(&admin.pg),
@@ -160,7 +163,7 @@ pub async fn erase(admin: &Admin, app: i32, someone: Someone, by: Option<i32>) -
     let mut tx = admin.pg.begin().await?;
     let visitors = deletion::erase(&mut tx, app, someone.person, someone.visitors, someone.installs).await?;
     let id = deletion::record(&mut tx, app, someone.user.map(|u| deletion::mark_user(&admin.key, app, &u)), &visitors).await?;
-    audit(&mut *tx, by, Some(app), "person.remove", json!({})).await?;
+    audit(&mut *tx, by, Some(app), "person.remove", said_by(by)).await?;
     tx.commit().await?;
     deletion::hide_now(&admin.pg, &admin.ch, id).await;
     Ok(())

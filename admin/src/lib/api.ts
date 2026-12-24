@@ -10,6 +10,8 @@ export type App = { id: number; name: string; time_zone: string; platforms: Plat
 export type Access = { role: Role | null; apps: Record<string, Role> };
 export type Member = Access & { id: number; name: string; email: string; must_change_password: boolean };
 export type Me = { member: Member; has_password: boolean; providers: number[] };
+/** What an app remembers and what devices said. `anonymous`: nothing outlasts a visit. */
+export type Privacy = { anonymous: boolean; server_key: boolean; consent: { purpose: string; agreed: number; refused: number }[] };
 export type System = 'windows' | 'macos' | 'linux' | 'android' | 'ios' | 'chromeos';
 /** Something the app says when it asks, for example plan is "pro". One of the values is enough. */
 export type AppDetail = { name: string; how: 'is' | 'contains' | 'from' | 'below'; values: string[] };
@@ -50,7 +52,7 @@ export type Person = {
   first: number; last: number; from: string; to: string; days: { day: string; platform: Platform; minutes: number }[];
   events: { id: string; name: string; at: number; day: string; platform: Platform; version: string; props: string }[];
   devices: { install: string; platform: Platform; version: string; country: string; region: string; city: string; first: number; last: number }[];
-  fields: { key: string; name: string; unit: string }[]; controls: { key: string; name: string; value: unknown; built_in: boolean }[]; feedback: { id: string; kind: string; score: number | null; message: string; platform: Platform; version: string; at: string }[]; consent: { purpose: string; agreed: boolean; at: string }[];
+  fields: { key: string; name: string; unit: string }[]; controls: { key: string; name: string; value: unknown; built_in: boolean }[]; feedback: { id: string; kind: string; score: number | null; message: string; platform: Platform; version: string; at: string }[]; consent: { install: string; platform: Platform; purpose: string; agreed: boolean; at: string }[];
 };
 
 /** Its message is written for the person and can be shown as it is. */

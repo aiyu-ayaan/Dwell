@@ -10,6 +10,7 @@
   import Icon from './Icon.svelte';
   import IconInput from './IconInput.svelte';
   import Secret from './Secret.svelte';
+  import Privacy from './Privacy.svelte';
   import SignIns from './SignIns.svelte';
   let { edited, owner, reload }: Context & { edited: App } = $props();
   type Key = { key: string; created_at: string };
@@ -53,5 +54,6 @@
   {#if keys}<ul class="rows">{#each keys as k (k.key)}<li><Secret label="Made {when(k.created_at)}" value={k.key} />{#if mayChange}<button class="button danger" onclick={() => revoke(k)}>Switch off</button>{/if}</li>{:else}<li class="soft">No key. This app cannot send anything.</li>{/each}</ul>{/if}
   <footer><a href="/add/?connect={edited.id}">Instructions for your developer</a></footer></section>
 <SignIns app={edited} {reload} />
+<Privacy app={edited} />
 {#if owner}<section class="card danger-zone"><header><h2>Delete this app</h2></header><div class="line"><p class="soft">All its numbers, feedback and controls are deleted for the whole team. It cannot be undone.</p><button class="button danger" onclick={() => deleteApp(edited, confirm, () => location.assign('/settings/'))}>Delete {edited.name}</button></div></section>{/if}
 <Confirm bind:this={confirm!} />
