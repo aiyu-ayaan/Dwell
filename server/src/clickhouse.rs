@@ -7,7 +7,7 @@ use tokio::sync::{OnceCell, Semaphore};
 type Asked = Arc<Mutex<HashMap<String, Weak<OnceCell<String>>>>>;
 
 #[derive(Clone)]
-pub struct ClickHouse { http: reqwest::Client, url: String, user: String, password: String, reads: Arc<Semaphore>, asked: Asked, wait: Duration }
+pub struct ClickHouse { http: reqwest::Client, url: String, database: String, user: String, password: String, reads: Arc<Semaphore>, asked: Asked, wait: Duration }
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -23,6 +23,7 @@ impl ClickHouse {
         Self {
             http: reqwest::Client::new(),
             url: env("CLICKHOUSE_URL", "http://127.0.0.1:18123"),
+            database: env("CLICKHOUSE_DB", "dwell"),
             user: env("CLICKHOUSE_USER", "dwell"),
             password: env("CLICKHOUSE_PASSWORD", "dwell-dev"),
             // One count already uses all processor cores. More than 4 at once were not faster and need more memory.
@@ -77,7 +78,7 @@ impl ClickHouse {
     }
 
     async fn send(&self, params: &[(&str, &str)], body: String) -> Result<String, Error> {
-        let answer = self.http.post(&self.url).query(&[("database", "dwell")]).query(params)
+        let answer = self.http.post(&self.url).query(&[("database", self.database.as_str())]).query(params)
             .header("X-ClickHouse-User", &self.user).header("X-ClickHouse-Key", &self.password)
             .timeout(self.wait).body(body).send().await?;
         let status = answer.status();
