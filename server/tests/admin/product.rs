@@ -230,6 +230,9 @@ async fn time_counts_a_visit_in_halves_once_and_two_devices_at_once_once() {
     // What people did is kept as bits, 64 in a number. 71 names need two numbers.
     ch.insert_events((0..70).map(|i| rows(2, "android", &[250]).replace("\"open\"", &format!("\"n{i}\""))).collect::<Vec<_>>().join("\n")).await.unwrap();
     let actions = owner.get(&format!("/api/reports/usage?days=7&app={id}")).await["actions"].as_array().unwrap().clone();
+    // A name can reach the visits just after the list of names was read. The report then leaves it out instead of failing.
+    ch.query(&format!("INSERT INTO visits (app, day, visitor, session, platform, names) SELECT app, day, visitor, session, platform, ['later'] FROM events WHERE app = {id} LIMIT 1")).await.unwrap();
+    assert_eq!(owner.get(&format!("/api/reports/usage?days=7&app={id}")).await["actions"].as_array().unwrap().len(), 71);
     assert_eq!((actions.len(), actions.iter().all(|a| a["people"] == 1 && a["days"][5] == 1 && a["platforms"].as_array().unwrap().contains(&json!("android")))), (71, true));
     assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{id}"), json!({ "confirm": "A" })).await, 204);
     s.stop().await;

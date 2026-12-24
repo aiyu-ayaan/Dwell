@@ -214,12 +214,13 @@ pub async fn usage(State(admin): State<Arc<Admin>>, member: Member, Query(range)
     let Some(s) = scope(&admin, &member, &range).await? else { return Ok(Json(Value::Null)) };
     let (this, both, Scope { first, today, days, events, ch, .. }) = (s.this(), s.both(), &s);
     // What somebody did is one bit for each name, 64 in a number. Putting numbers together is much faster than putting lists of names together.
-    let numbers = ch.rows::<People>(&format!("SELECT uniqExact(name) AS people FROM {events} WHERE {both}")).await?.first().map_or(0, |n| n.people).div_ceil(64).max(1);
-    let list = format!("(SELECT arraySlice(arraySort(groupUniqArray(toString(name))), 1, {numbers} * 64) FROM {events} WHERE {both}) AS list");
+    let numbers = ch.rows::<People>(&format!("SELECT uniqExact(name) AS people FROM {events} WHERE {both}")).await?.first().map_or(0, |n| n.people + 1).div_ceil(64).max(1);
+    // The first bit is for names that arrived after this list was read. Nothing counts it.
+    let list = format!("(SELECT arraySlice(arraySort(groupUniqArray(toString(name))), 1, {numbers} * 64 - 1) FROM {events} WHERE {both}) AS list");
     let each = |of: &dyn Fn(u64) -> String| (0..numbers).map(of).collect::<Vec<_>>().join(", ");
-    let did = format!("arrayMap(n -> indexOf(list, n) - 1, names) AS at, {}", each(&|i| format!("arraySum(n -> if(intDiv(n, 64) = {i}, bitShiftLeft(toUInt64(1), n % 64), 0), at) AS did{i}")));
+    let did = format!("arrayMap(n -> indexOf(list, n), names) AS at, {}", each(&|i| format!("arraySum(n -> if(intDiv(n, 64) = {i}, bitShiftLeft(toUInt64(1), n % 64), 0), at) AS did{i}")));
     let together = |name: &str, when: &str| each(&|i| format!("groupBitOrIf(did{i}, {when}) AS {name}{i}"));
-    let count = |name: &str| format!("sumForEach(arrayMap(i -> toUInt64(bitTest([{}][intDiv(i, 64) + 1], i % 64)), range(length(list))))", each(&|i| format!("{name}{i}")));
+    let count = |name: &str| format!("sumForEach(arrayMap(i -> toUInt64(bitTest([{}][intDiv(i, 64) + 1], i % 64)), range(1, length(list) + 1)))", each(&|i| format!("{name}{i}")));
     let (people, mut actions, times, action_days, versions, starts, life, daily, lost) = tokio::try_join!(
         async { ch.rows::<Total>(&s.people()).await },
         async { ch.rows::<Action>(&format!("WITH {list} SELECT app, name, people, people_before FROM (SELECT app, {} AS now, {} AS old FROM (SELECT app, visitor, {}, {} FROM (SELECT app, visitor, day, {did} FROM person_visits WHERE {both}) GROUP BY app, visitor) GROUP BY app)
