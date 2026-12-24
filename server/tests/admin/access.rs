@@ -30,6 +30,10 @@ async fn every_route_with_every_role() {
         (post.clone(), format!("/api/apps/{two}/sign-in-key"), none.clone(), [401, 404, 403, 201, 201]),
         (post.clone(), "/api/apps/999/sign-in-key".into(), none.clone(), [401, 404, 403, 404, 404]),
         (delete.clone(), format!("/api/apps/{two}/sign-in-key"), none.clone(), [401, 404, 403, 204, 404]),
+        (get.clone(), format!("/api/apps/{two}/login"), none.clone(), [401, 404, 200, 200, 200]),
+        (put.clone(), format!("/api/apps/{two}/login"), json!({ "kind": "oidc", "issuer": "https://10.0.0.1", "audiences": ["us"] }), [401, 404, 403, 400, 400]),
+        (delete.clone(), format!("/api/apps/{two}/login"), none.clone(), [401, 404, 403, 404, 404]),
+        (post.clone(), format!("/api/apps/{two}/login/test"), json!({ "kind": "oidc", "issuer": "https://10.0.0.1", "audiences": ["us"] }), [401, 404, 403, 400, 400]),
         (get.clone(), "/api/controls".into(), none.clone(), [401, 200, 200, 200, 200]),
         (post.clone(), format!("/api/apps/{two}/controls"), json!({ "key": "a", "kind": "switch", "name": "A", "value": true }), [401, 404, 403, 201, 409]),
         (put.clone(), format!("/api/apps/{one}/controls/missing"), json!({ "version": 1, "name": "A", "value": true }), [401, 404, 403, 404, 404]),
@@ -84,6 +88,12 @@ async fn every_route_with_every_role() {
         (delete.clone(), "/api/providers/999".into(), none.clone(), [401, 403, 403, 403, 404]),
         (post.clone(), "/api/me/providers/999".into(), none.clone(), [401, 404, 404, 404, 404]),
         (delete.clone(), "/api/me/providers/999".into(), none.clone(), [401, 404, 404, 404, 404]),
+        (post.clone(), "/api/sign-in/code".into(), json!({ "code": "123456" }), [401; 5]),
+        (post.clone(), "/api/me/second-factor".into(), none.clone(), [401, 200, 200, 200, 200]),
+        (put.clone(), "/api/me/second-factor".into(), json!({ "password": "wrong", "code": "123456" }), [401, 400, 400, 400, 400]),
+        (delete.clone(), "/api/me/second-factor".into(), json!({ "password": "wrong", "code": "123456" }), [401, 400, 400, 400, 400]),
+        (post.clone(), "/api/me/second-factor/recovery-codes".into(), json!({ "password": "wrong", "code": "123456" }), [401, 400, 400, 400, 400]),
+        (delete.clone(), "/api/team/999/second-factor".into(), none.clone(), [401, 403, 403, 403, 404]),
         (put.clone(), "/api/me/password".into(), json!({ "new": "short" }), [401, 400, 400, 400, 400]),
     ];
     for (method, path, body, expected) in table {

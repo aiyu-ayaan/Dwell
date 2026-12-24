@@ -1,13 +1,18 @@
+import type { LoginKind } from './login.ts';
+
 export type Role = 'viewer' | 'editor' | 'owner';
 export type Platform = 'web' | 'desktop' | 'android';
 export type Provider = { id: number; kind: string; name: string };
 export type Detail = 'off' | 'country' | 'region' | 'city';
 /** `people` is null while ClickHouse is down. `connected` are the platforms that sent something. `tone` is set by Shell: 1 to 3, the colour. */
-export type App = { id: number; name: string; time_zone: string; platforms: Platform[]; role: Role; open_feedback: number; icon: string | null; location_detail: Detail; shares_accounts: boolean; /** It can say who signed in. */ signs_in: boolean; /** What the team calls what people do, by the name for developers. */ event_names: Record<string, string>; people: number | null; connected: Platform[]; tone: number };
+export type App = { id: number; name: string; time_zone: string; platforms: Platform[]; role: Role; open_feedback: number; icon: string | null; location_detail: Detail; shares_accounts: boolean; /** It can say who signed in, in one of the two ways that follow. */ signs_in: boolean; sign_in_key: boolean; login: LoginKind | null; /** What the team calls what people do, by the name for developers. */ event_names: Record<string, string>; people: number | null; connected: Platform[]; tone: number };
 /** `role` counts for all apps, also later ones. `apps` holds roles for single apps. */
 export type Access = { role: Role | null; apps: Record<string, Role> };
 export type Member = Access & { id: number; name: string; email: string; must_change_password: boolean };
-export type Me = { member: Member; has_password: boolean; providers: number[] };
+export type TeamMember = Member & { second_factor: boolean };
+export type Me = { member: Member; has_password: boolean; providers: number[]; second_factor: boolean; /** How many are left. */ recovery_codes: number };
+/** `path` draws the dark dots, one unit each, on a square of `size`. */
+export type FactorSetup = { secret: string; link: string; qr: { size: number; path: string } };
 export type System = 'windows' | 'macos' | 'linux' | 'android' | 'ios' | 'chromeos';
 /** Something the app says when it asks, for example plan is "pro". One of the values is enough. */
 export type AppDetail = { name: string; how: 'is' | 'contains' | 'from' | 'below'; values: string[] };
@@ -229,6 +234,7 @@ export function returnError(search: string): string {
   return ({
     'not-connected': 'This account is not connected to anyone in the team. Open your invite link, or sign in with your password.',
     'already-connected': 'This account already belongs to someone else in the team.',
+    'second-factor': 'You use two-step sign-in, so this link needs a password. Open it again and choose one. You can connect the login service afterwards in your account.',
     'try-again': 'The sign-in took too long. Try again.',
   } as Record<string, string>)[code] ?? 'The login service did not confirm who you are. Try again.';
 }

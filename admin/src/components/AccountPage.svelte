@@ -6,6 +6,7 @@
   import { note } from '../lib/toast.svelte';
   import type { Context } from './Shell.svelte';
   import Password from './Password.svelte';
+  import SecondFactor from './SecondFactor.svelte';
   let { me, reload }: Context = $props();
   let old = $state(''), fresh = $state(''), problem = $state(''), error = $state(''), busy = $state(false), services = $state<Provider[]>([]);
 
@@ -39,6 +40,7 @@
     <p id="account-pw-error" class="bad" role="alert" hidden={!problem}>{problem}</p>
     <div><button class="button main" disabled={busy}>Save password</button></div>
   </form></section>
+{#if me.has_password}<SecondFactor {me} {reload} />{/if}
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
 {#if services.length}<section class="card"><header><h2>Login services</h2><p class="soft">Connect one to sign in with it instead of your password.</p></header>
   <ul class="rows">{#each services as p (p.id)}<li class="line"><strong>{p.name}</strong>{#if me.providers.includes(p.id)}<button type="button" class="button" onclick={() => disconnect(p)}>Disconnect</button>{:else}<button type="button" class="button" onclick={() => connect(p)}>Connect</button>{/if}</li>{/each}</ul></section>{/if}

@@ -1,7 +1,7 @@
 //! The people of the company, their roles and invites. Dwell sends no email: an owner passes the link on.
-use super::{Admin, access::{Member, Permission, Role}, audit, error::Error, session, sign_in};
+use super::{Admin, access::{Member, Permission, Role}, audit, error::Error, factor, session, sign_in};
 use crate::secret;
-use axum::{Json, extract::{Path, State}, http::{StatusCode, header}, response::{AppendHeaders, IntoResponse}};
+use axum::{Json, extract::{Path, State}, http::{StatusCode, header}, response::{AppendHeaders, IntoResponse, Response}};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool, types::Json as Column};
@@ -33,16 +33,20 @@ async fn save_apps(db: &mut PgConnection, member: i32, apps: &Apps) -> sqlx::Res
 }
 
 pub async fn me(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Value>, Error> {
-    let (password,): (bool,) = sqlx::query_as("SELECT password_hash IS NOT NULL FROM team_member WHERE id = $1").bind(member.id).fetch_one(&admin.pg).await?;
+    let (password, second_factor, codes): (bool, bool, i64) = sqlx::query_as("SELECT password_hash IS NOT NULL, EXISTS (SELECT FROM second_factor WHERE member_id = $1 AND on_since IS NOT NULL), (SELECT count(*) FROM recovery_code WHERE member_id = $1) FROM team_member WHERE id = $1").bind(member.id).fetch_one(&admin.pg).await?;
     let providers: Vec<i32> = sqlx::query_scalar("SELECT provider_id FROM identity WHERE member_id = $1 ORDER BY 1").bind(member.id).fetch_all(&admin.pg).await?;
-    Ok(Json(json!({ "member": member, "has_password": password, "providers": providers })))
+    Ok(Json(json!({ "member": member, "has_password": password, "providers": providers, "second_factor": second_factor, "recovery_codes": codes })))
 }
 
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Value>, Error> {
     member.require(Permission::ManageTeam)?;
-    let members: Vec<(i32, String, String, Option<Role>, Column<Apps>, bool)> = sqlx::query_as(
-        "SELECT m.id, m.name, m.email, m.role, coalesce((SELECT jsonb_object_agg(app_id, role) FROM app_role WHERE member_id = m.id), '{}'), m.must_change_password FROM team_member m ORDER BY m.id").fetch_all(&admin.pg).await?;
-    let members: Vec<_> = members.into_iter().map(|(id, name, email, role, Column(apps), must_change_password)| Member { id, name, email, role, apps, must_change_password }).collect();
+    let members: Vec<(i32, String, String, Option<Role>, Column<Apps>, bool, bool)> = sqlx::query_as(
+        "SELECT m.id, m.name, m.email, m.role, coalesce((SELECT jsonb_object_agg(app_id, role) FROM app_role WHERE member_id = m.id), '{}'), m.must_change_password, EXISTS (SELECT FROM second_factor WHERE member_id = m.id AND on_since IS NOT NULL) FROM team_member m ORDER BY m.id").fetch_all(&admin.pg).await?;
+    let members: Vec<_> = members.into_iter().map(|(id, name, email, role, Column(apps), must_change_password, second_factor)| {
+        let mut m = json!(Member { id, name, email, role, apps, must_change_password });
+        m["second_factor"] = second_factor.into();
+        m
+    }).collect();
     let invites: Vec<(i32, String, Option<Role>, Column<Apps>, chrono::DateTime<chrono::Utc>)> = sqlx::query_as("SELECT id, email, role, apps, expires_at FROM invite WHERE expires_at > now() AND member_id IS NULL ORDER BY id").fetch_all(&admin.pg).await?;
     let invites: Vec<_> = invites.into_iter().map(|(id, email, role, Column(apps), expires)| json!({ "id": id, "email": email, "role": role, "apps": apps, "expires_at": expires.to_rfc3339() })).collect();
     Ok(Json(json!({ "members": members, "invites": invites })))
@@ -127,7 +131,7 @@ pub async fn create_owner(pg: &PgPool, email: &str, password: &str) -> anyhow::R
     insert(&mut *pg.acquire().await?, email.trim(), "", Some(Role::Owner), Some(&hash), false).await.map(drop).map_err(|e| anyhow::anyhow!("{e:?}"))
 }
 
-async fn member_with(db: &mut PgConnection, email: &str) -> sqlx::Result<Option<i32>> {
+pub async fn member_with(db: &mut PgConnection, email: &str) -> sqlx::Result<Option<i32>> {
     sqlx::query_scalar("SELECT id FROM team_member WHERE lower(email) = lower($1)").bind(email).fetch_optional(db).await
 }
 
@@ -172,16 +176,17 @@ pub async fn invite_owner(pg: &PgPool, public_url: &str, email: &str) -> anyhow:
 #[derive(Deserialize)]
 pub struct Accept { token: String, #[serde(default)] name: String, password: String }
 
-pub async fn accept_with_password(State(admin): State<Arc<Admin>>, Json(form): Json<Accept>) -> Result<impl IntoResponse, Error> {
+pub async fn accept_with_password(State(admin): State<Arc<Admin>>, Json(form): Json<Accept>) -> Result<Response, Error> {
     // Before the costly hash, so that only people with a link cause it.
     let invite = find_invite(&admin.pg, &form.token).await?;
     let password = sign_in::hash(&admin, form.password).await?;
     let mut tx = admin.pg.begin().await?;
     let member = accept(&mut tx, invite, &form.name).await?;
     sqlx::query("UPDATE team_member SET password_hash = $2, must_change_password = false WHERE id = $1").bind(member).bind(password).execute(&mut *tx).await?;
-    let cookie = session::start(&mut tx, member).await?;
+    // A link replaces a lost password, never the second factor.
+    let answer = factor::enter(&mut tx, member).await?;
     tx.commit().await?;
-    Ok((StatusCode::NO_CONTENT, AppendHeaders([(header::SET_COOKIE, cookie)])))
+    Ok(answer)
 }
 
 pub async fn find_invite(pg: &PgPool, token: &str) -> Result<i32, Error> {
@@ -194,7 +199,7 @@ pub async fn accept(db: &mut PgConnection, invite: i32, name: &str) -> Result<i3
         .bind(invite).fetch_optional(&mut *db).await?.ok_or(Error::Bad("This invite is used or too old. Ask for a new one"))?;
     if let Some(id) = member {
         // Whoever had access before must sign in again.
-        sqlx::query("DELETE FROM session WHERE member_id = $1").bind(id).execute(&mut *db).await?;
+        session::end_all(db, id).await?;
         audit(&mut *db, id, None, "member.return", json!({})).await?;
         return Ok(id)
     }

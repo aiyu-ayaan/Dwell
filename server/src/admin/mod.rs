@@ -5,8 +5,10 @@ mod apps;
 mod controls;
 mod error;
 mod events;
+mod factor;
 mod feedback;
 mod fields;
+mod logins;
 mod pages;
 mod people;
 mod providers;
@@ -30,6 +32,7 @@ pub struct Admin {
     valkey: ConnectionManager,
     key: secret::Key,
     http: reqwest::Client,
+    logins: logins::Reader,
     /// Scheme, host and port that people type, without a slash at the end.
     public_url: String,
     /// Each password check needs 19 MB, so only a few run at once.
@@ -38,12 +41,17 @@ pub struct Admin {
 
 impl Admin {
     pub fn new(pg: PgPool, key: secret::Key, public_url: &str) -> anyhow::Result<Self> {
-        Ok(Self { pg, ch: ClickHouse::from_env(), valkey: queue::manager()?, key, http: providers::client()?, public_url: public_url.trim_end_matches('/').into(), checking: Semaphore::new(4) })
+        Ok(Self { pg, ch: ClickHouse::from_env(), valkey: queue::manager()?, key, http: providers::client()?, logins: Reader::new(vec![])?, public_url: public_url.trim_end_matches('/').into(), checking: Semaphore::new(4) })
     }
+
+    /// Lets it read the keys of login services in networks of the company too.
+    pub fn reaching(mut self, networks: Vec<ipnet::IpNet>) -> anyhow::Result<Self> { self.logins = Reader::new(networks)?; Ok(self) }
 }
 
 pub async fn run(pg: PgPool) -> anyhow::Result<()> {
-    let admin = Admin::new(pg, secret::Key::from_env()?, &public_url())?;
+    let networks = settings::env("LOGIN_NETWORKS", "").split(',').map(str::trim).filter(|n| !n.is_empty()).map(|n| n.parse()).collect::<Result<_, _>>()?;
+    let admin = Admin::new(pg.clone(), secret::Key::from_env()?, &public_url())?.reaching(networks)?;
+    tokio::spawn(admin.logins.clone().keep_reading(pg));
     let listener = tokio::net::TcpListener::bind(settings::env("LISTEN", "127.0.0.1:18081")).await?;
     eprintln!("admin: listening on {}", listener.local_addr()?);
     axum::serve(listener, router(admin, settings::env("ADMIN_FILES", "admin/dist"))).await?;
@@ -51,6 +59,8 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
 }
 
 pub fn public_url() -> String { settings::env("DWELL_PUBLIC_URL", "https://localhost:8443") }
+pub use factor::reset_second_factor;
+pub use logins::Reader;
 pub use team::{create_owner, invite_owner};
 
 /// `files` is the folder with the built admin app.
@@ -59,6 +69,7 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/sign-in", get(providers::list).post(sign_in::with_password))
+        .route("/api/sign-in/code", post(factor::with_code))
         .route("/api/sign-in/{id}/start", post(providers::start))
         .route("/api/sign-in/{id}/callback", get(providers::callback))
         .route("/api/sign-up", post(team::sign_up))
@@ -66,6 +77,8 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/invites/accept", post(team::accept_with_password))
         .route("/api/me", get(team::me))
         .route("/api/me/password", put(sign_in::change_password))
+        .route("/api/me/second-factor", post(factor::begin).put(factor::turn_on).delete(factor::turn_off))
+        .route("/api/me/second-factor/recovery-codes", post(factor::renew_recovery_codes))
         .route("/api/me/providers/{id}", post(providers::connect).delete(providers::disconnect))
         .route("/api/providers", post(providers::add))
         .route("/api/providers/{id}", put(providers::change_secret).delete(providers::remove))
@@ -75,6 +88,8 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/apps/{id}/keys", get(apps::keys).post(apps::add_key))
         .route("/api/apps/{id}/keys/{key}", delete(apps::revoke_key))
         .route("/api/apps/{id}/sign-in-key", post(apps::new_sign_in_key).delete(apps::remove_sign_in_key))
+        .route("/api/apps/{id}/login", get(logins::show).put(logins::change).delete(logins::remove))
+        .route("/api/apps/{id}/login/test", post(logins::test))
         .route("/api/controls", get(controls::list))
         .route("/api/apps/{id}/controls", post(controls::create))
         .route("/api/apps/{id}/controls/{key}", put(controls::change).delete(controls::remove))
@@ -103,6 +118,7 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/team/invites/{id}", delete(team::cancel_invite))
         .route("/api/team/{id}", put(team::change).delete(team::remove))
         .route("/api/team/{id}/new-link", post(team::new_link))
+        .route("/api/team/{id}/second-factor", delete(factor::reset_by_owner))
         .route("/api/audit", get(team::audit_log))
         .route("/api/{*unknown}", any(|| async { Error::NotFound }))
         .layer(from_fn_with_state(admin.clone(), protect))

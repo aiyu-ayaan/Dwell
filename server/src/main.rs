@@ -6,6 +6,7 @@ const HELP: &str = "usage: dwell-server <command>
   create-app <name> <web,desktop,android> [zone]  add an app and print its key
   sign-in-key <app id>                           make and print a new key for the tokens that say who signed in
   invite-owner <email>                           print a link for the first owner, or for one who cannot sign in
+  reset-second-factor <email>                    take away the second factor of somebody who lost the phone
   create-owner <email>                           add an owner, the password is read from the input
   admin                                          service: the API of the admin app
   intake                                         service: take events from apps
@@ -27,6 +28,7 @@ async fn main() -> anyhow::Result<()> {
             println!("{}", made.ok_or_else(|| anyhow::anyhow!("there is no app {app}"))?);
         }
         ["invite-owner", email] => println!("{}", admin::invite_owner(&postgres().await?, &admin::public_url(), email).await?),
+        ["reset-second-factor", email] => admin::reset_second_factor(&postgres().await?, email).await?,
         ["create-owner", email] => {
             let mut password = String::new();
             std::io::stdin().read_line(&mut password)?;

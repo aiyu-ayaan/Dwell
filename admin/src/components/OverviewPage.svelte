@@ -238,6 +238,7 @@
               </span>
             </div>
             <p><b>{number(now!.now)}</b> <span class="soft">{now!.now === 1 ? 'person' : 'people'} in the last 5 minutes</span></p>
+            {#if sent}<p class="soft small">Everyone, not only the people chosen above.</p>{/if}
           </div>
           <ul>{#each now!.recent.slice(0, 3) as r, i (i)}<li><Icon name={r.platform} /><span class="sr">{PLATFORM[r.platform]}: </span><span><strong>{sayEvent(r.name, find(r.app))}</strong>{#if !app}<span class="soft">{` in ${find(r.app)?.name}`}</span>{/if}</span><time class="soft small" datetime={new Date(r.at).toISOString()}>{new Date(r.at).toLocaleTimeString('en-GB')}</time></li>{:else}<li class="soft">Nothing in the last 24 hours</li>{/each}</ul>
           <button type="button" class="button" aria-pressed={!!held} onclick={() => (held = held ? undefined : data)}>{held ? 'Continue' : 'Pause'}</button>

@@ -45,7 +45,7 @@ Dwell is the internal admin app of a product company. One place holds all its pr
 - A few long sessions distort an average, so the median always stands beside it.
 - A person counts once across platforms only after signing in. Otherwise each install counts. Reports show the signed-in share.
 - Retention is shown for any platform and for the same platform. See [05-cross-platform.md](05-cross-platform.md).
-- **Filter by a custom field (proposed default):** every report of one app can count only people who sent a chosen value at least once, on any day and any platform. It then counts everything they did, not only the events with that value. So every definition above stays the same for a smaller group, and the group does not change with the days or the platform. Text, numbers and yes or no can be chosen, lists and objects cannot. The filter is part of the address. Feedback on the Overview is not filtered.
+- **Filter by a custom field (proposed default):** every report of one app can count only people who sent a chosen value at least once, on any day and any platform. It then counts everything they did, not only the events with that value. So every definition above stays the same for a smaller group, and the group does not change with the days or the platform. Text, numbers and yes or no can be chosen, lists and objects cannot. The filter is part of the address. “Right now” and feedback on the Overview are not filtered, and say so.
 - Uninstalls cannot be seen reliably. Dwell shows inactivity instead.
 - Each number links to its definition.
 

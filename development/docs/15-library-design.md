@@ -33,7 +33,7 @@ Names follow the habit of each language (`set_consent`, `setConsent`). Nothing t
   - Without consent it does nothing. The app calls it again after consent.
   - The link is remembered as done only after the server's answer.
 - **409:** if the visitor in the link is still the current one, a new visitor starts and the link is sent again with it. If not, the link is dropped. A second 409 for the same link drops it.
-- **403:** the link is dropped and `status` says that a new token is needed.
+- **403:** the link is dropped and `status` says that a new token is needed. Since 2026-12-25 the answer also says why (`expired`, `refused`, `off`, see the [contract](../../contract/README.md#say-who-signed-in)). The libraries do not use the word yet (#25).
 
 ## Events the library sends itself
 

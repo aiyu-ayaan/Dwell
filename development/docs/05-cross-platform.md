@@ -1,6 +1,6 @@
 # One product on every platform
 
-Status: on 2026-12-21 the server part is built: `POST /v1/identify` ([contract](../../contract/README.md)), a key for each app, and reports that count a signed-in person once. On 2026-12-22 the libraries send it, with `reset` at sign-out. Moving a link and sending consent to the server are not built. Sources were read on 2026-12-21. Points without a link are design choices to test.
+Status: on 2026-12-21 the server part is built: `POST /v1/identify` ([contract](../../contract/README.md)), a key for each app, and reports that count a signed-in person once. On 2026-12-22 the libraries send it, with `reset` at sign-out. On 2026-12-25 the server also takes ID tokens of an app's login service. Moving a link and sending consent to the server are not built. Sources were read on 2026-12-21. Points without a link are design choices to test.
 
 ## The problem
 
@@ -29,11 +29,22 @@ Every event keeps the IDs it had when it happened. Events are never rewritten.
 ## Signing in and out
 
 1. Before sign-in, events carry the install ID and visitor ID.
-2. At sign-in the app calls `identify` with the user ID and a token signed by the company's backend. Dwell stores the link from visitor to user.
+2. At sign-in the app calls `identify` with a token signed by the company's backend, or with the ID token of its login service. The token holds the user ID. Dwell stores the link from visitor to user.
 3. Reports look up the link when they run. Earlier events of that visitor then belong to the user without changing stored data.
 4. At sign-out the app calls `reset`, which makes a new visitor ID. Without this, two people on one computer become one. PostHog and Mixpanel both advise it ([PostHog](https://posthog.com/docs/product-analytics/identify), [Mixpanel](https://docs.mixpanel.com/docs/tracking-methods/id-management/identifying-users-simplified)).
 
-**Planned (#25):** the library follows the app's own login, so the app calls neither `identify` nor `reset`. The server then also accepts tokens of a login service, checked with its public keys. The rule above stays: only a sign-in links people.
+**Planned (#25):** the library follows the app's own login, so the app calls neither `identify` nor `reset`. The server part is built: it accepts tokens of a login service, see below. The rule above stays: only a sign-in links people.
+
+### Tokens of a login service
+
+The settings of an app name one login service: Firebase, Auth0, Keycloak or another with OpenID Connect. Its ID tokens are then accepted, so the company's backend needs no change. The answers for apps are in the [contract](../../contract/README.md#say-who-signed-in).
+
+- **Two ways, two checks.** RS256 and ES256 are checked only with the public keys of the login service, HS256 only with the key of the company's backend. A token cannot choose another key, bring its own, or name an address for one.
+- **One ID.** `sub` counts as it is, whichever way it came. An app that uses both ways has to use the same ID in both. Dwell never guesses that two IDs are one person. After a change to another login service with other IDs, people count again as new ones.
+- **The admin service reads the keys** and saves them in PostgreSQL. The intake has no way out of its network and finds them there, as it does with app keys. So a request from an app never makes Dwell call another server.
+- **When keys are read:** at saving, each hour, and when a token names a key that is not known. Then the intake answers 503 and leaves a note, and the admin service reads again. It asks at most once a minute for each app, however many forged tokens arrive.
+- **New key or forged token?** If the saved keys were read more than a minute after the token was made (`iat`), its key would be among them. Then the answer is 403, else 503.
+- **While the service cannot be reached,** the last keys stay for as long as it takes. The settings show it after two hours. Keys that the service no longer lists stop working within about an hour.
 
 | Situation | Result |
 | --- | --- |
