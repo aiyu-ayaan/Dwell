@@ -4,6 +4,7 @@
   import { csv, download } from '../lib/csv';
   import { decimal, keyFor, nameField, number, sayField } from '../lib/words';
   import Bars from './Bars.svelte';
+  import Counted from './Counted.svelte';
   import Load from './Load.svelte';
   let { field, event, query, edit }: { field: Field; /** Only what was sent with it. */ event?: string; query: string; /** Missing for people who may only look. */ edit?: () => void } = $props();
   const FEW = 5;
@@ -18,4 +19,4 @@
       {#if n.numbers}<dl class="defs tight">{#each [['Typical', n.numbers.typical, 'half are lower'], ['Average', n.numbers.average, ''], ['Lowest', n.numbers.low, ''], ['Highest', n.numbers.high, ''], ['Together', n.numbers.total, 'all added up']] as const as [title, value, text] (title)}<div><dt>{title}</dt><dd>{decimal(value)}{field.unit ? ` ${field.unit}` : ''}{#if text}<small>{text}</small>{/if}</dd></div>{/each}</dl>{/if}
       <Bars total={n.people} rows={n.values.slice(0, all ? undefined : FEW).map(v => ({ name: sayField(v.value, field.unit), note: `${number(v.times)} ${v.times === 1 ? 'time' : 'times'}`, people: v.people }))} />
       <div class="actions">{#if n.values.length > FEW}<button type="button" class="link" aria-expanded={all} onclick={() => (all = !all)}>{all ? `Show only ${FEW}` : `Show ${n.different > n.values.length ? `the first ${n.values.length} of ${number(n.different)}` : `all ${n.values.length}`}`}</button>{/if}<button type="button" class="link" onclick={() => sheet(n)}>Download<span class="sr"> {nameField(field)} as a spreadsheet</span></button></div>
-    {:else}<p class="soft">Nobody sent this in these days.</p>{/if}{/snippet}</Load></section>
+    {:else}<p class="soft">Nobody sent this in these days.</p>{/if}{/snippet}</Load><Counted of={['field']} /></section>

@@ -10,6 +10,7 @@
   import { change, duration, number, PLATFORM, sayEvent, when } from '../lib/words';
   import type { Context } from './Shell.svelte';
   import AppTag from './AppTag.svelte';
+  import Counted from './Counted.svelte';
   import Blank from './Blank.svelte';
   import Chart, { type Line } from './Chart.svelte';
   import Delta from './Delta.svelte';
@@ -242,6 +243,7 @@
           </div>
           <ul>{#each now!.recent.slice(0, 3) as r, i (i)}<li><Icon name={r.platform} /><span class="sr">{PLATFORM[r.platform]}: </span><span><strong>{sayEvent(r.name, find(r.app))}</strong>{#if !app}<span class="soft">{` in ${find(r.app)?.name}`}</span>{/if}</span><time class="soft small" datetime={new Date(r.at).toISOString()}>{new Date(r.at).toLocaleTimeString('en-GB')}</time></li>{:else}<li class="soft">Nothing in the last 24 hours</li>{/each}</ul>
           <button type="button" class="button" aria-pressed={!!held} onclick={() => (held = held ? undefined : data)}>{held ? 'Continue' : 'Pause'}</button>
+          <div class="now-counted"><Counted of={['now']} /></div>
         </section>
         <section class="card flush" aria-label="Key numbers">
           <div class="kpis" role="tablist" aria-label="Number shown in the chart" bind:this={tabs}>
@@ -251,7 +253,7 @@
             <Chart {lines} days={data.days} label={shown.name} help={shown.help} show={metric === 'time' ? m => duration(m * 60) : number} least={metric === 'time' ? 2 : 4}>
               {#snippet side()}{#if several && !platform}<div class="pick" role="group" aria-label="Lines in the chart"><button type="button" aria-pressed={by === 'app'} onclick={() => (by = 'app')}>By app</button><button type="button" aria-pressed={by === 'platform'} onclick={() => (by = 'platform')}>By device</button></div>{/if}{/snippet}
             </Chart></div>
-          <footer>{metric === 'time' ? 'Time is counted between things people do, so it is rather too low. Breaks of more than 5 minutes are left out. ' : ''}{several ? 'Someone who uses two apps counts once in “Everyone”, but only when both apps know it is the same person. ' : ''}The dashed end is today.</footer>
+          <footer>{several ? 'Someone who uses two apps counts once in “Everyone”, but only when both apps know it is the same person. ' : ''}The dashed end is today.<Counted of={['people', 'fresh', 'visits', 'time', 'change']} /></footer>
         </section>
       {/if}
       {#if !app}
@@ -261,7 +263,7 @@
               <tr><td><a href={to('/', a.id)}><AppTag app={a} /></a></td><td><Icons on={a.platforms} /></td>
                 {#if !a.connected.length && a.people !== null}<td colspan="6" class="soft">Not connected yet{#if owner}. <a href="/add/?connect={a.id}">Connect it</a>{/if}</td>
                 {:else if platform && !a.platforms.includes(platform)}<td colspan="6" class="soft">Not on {PLATFORM[platform]}</td>
-                {:else if s}<td class="r"><strong>{number(s.people)}</strong></td><td class="r"><Delta value={change(s.people, s.before.people)} /></td><td class="r">{number(s.fresh)}</td><td class="r">{number(s.visits)}</td><td class="r">{s.back[2] === null ? 'Not yet' : `${s.back[2]}%`}</td><td class="r">{duration(s.time)}</td>{/if}</tr>{/each}</tbody></table></div></section>
+                {:else if s}<td class="r"><strong>{number(s.people)}</strong></td><td class="r"><Delta value={change(s.people, s.before.people)} /></td><td class="r">{number(s.fresh)}</td><td class="r">{number(s.visits)}</td><td class="r">{s.back[2] === null ? 'Not yet' : `${s.back[2]}%`}</td><td class="r">{duration(s.time)}</td>{/if}</tr>{/each}</tbody></table></div><Counted of={['people', 'change', 'fresh', 'visits', 'back', 'time']} /></section>
       {/if}
       {#if !nobody}
         <div class="row32">
@@ -273,13 +275,13 @@
             {:else}
               <div class="skeleton-inline" role="status" aria-label="Loading"><span class="sr">Loading</span><span class="skel-bar skel-w-lg" aria-hidden="true"></span><span class="skel-bar skel-w-md" aria-hidden="true"></span></div>
             {/if}
-            <footer>Dwell knows it is the same person only when the app says so. Otherwise somebody with two devices is two people here.</footer></section>
+            <footer>Dwell knows it is the same person only when the app says so. Otherwise somebody with two devices is two people here.</footer><Counted of={['people', 'mix']} /></section>
           <section class="card"><header><h2>Do new people come back?</h2><p class="soft small">Out of 100 new people, how many were there again on that day</p></header>
             <Heat cols={['After 1 day', '7 days', '30 days']} rows={back}>{#snippet name(r)}{#if r.part?.app}<AppTag app={find(r.part.app)} />{:else if r.part?.platform}<Plat on={r.part.platform} />{:else}{r.name}{/if}{/snippet}</Heat>
-            <footer>{!several && back.length > 1 ? '“Anywhere” is people who came back on any device. The other rows are people who started there and came back there. ' : ''}“Not yet”: nobody could have come back after so many days.</footer></section>
+            <footer>{!several && back.length > 1 ? '“Anywhere” is people who came back on any device. The other rows are people who started there and came back there. ' : ''}“Not yet”: nobody could have come back after so many days.</footer><Counted of={!several && back.length > 1 ? ['fresh', 'back', 'same'] : ['fresh', 'back']} /></section>
         </div>
         <div class="two">
-          <section class="card"><header><h2>How long do people stay?</h2><p class="soft small">Typical time on a day they use it</p></header><Stay parts={data.platforms} /></section>
+          <section class="card"><header><h2>How long do people stay?</h2><p class="soft small">Typical time on a day they use it</p></header><Stay parts={data.platforms} /><Counted of={['time', 'most', 'average']} /></section>
           <section class="card"><header class="line"><h2>Latest feedback</h2><a class="link" href={to('/feedback/')}>View all</a></header>
             {#if sent}<p class="soft small">From everyone, not only from the people chosen above.</p>{/if}
             {#if feedback}
@@ -326,6 +328,7 @@
 {/if}
 
 <style>
+  .now-counted { grid-column: 1 / -1; }
   .now-head { display: grid; gap: var(--s1); }
   .now-title { display: flex; align-items: center; gap: var(--s2); }
   .now-state {

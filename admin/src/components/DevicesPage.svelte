@@ -4,6 +4,7 @@
   import { number, percent, PLATFORM, sayEvent } from '../lib/words';
   import type { Context } from './Shell.svelte';
   import AppTag from './AppTag.svelte';
+  import Counted from './Counted.svelte';
   import Blank from './Blank.svelte';
   import Heat from './Heat.svelte';
   import Icon from './Icon.svelte';
@@ -70,6 +71,7 @@
       {/each}
     </ul>
     {#if several}<footer>Together this can be more than 100%, because one person can use several.</footer>{/if}
+    <Counted of={['people', 'devices']} />
   </section>
 
   {#if several}
@@ -78,11 +80,13 @@
         <header><h2>Do people use more than one?</h2><p class="soft small">Each person is in one row only</p></header>
         <Overlap paths={data.platforms} kinds={on} />
         <footer>Dwell knows it is the same person only when the app says so. It never guesses.</footer>
+        <Counted of={['mix']} />
       </section>
       <section class="card">
         <header><h2>Where do people start?</h2><p class="soft small">What they used first, and what they added later</p></header>
         {@render table(platformMoves, 'platform', platformMovesSum)}
         <footer>Someone who uses all three is in two rows.</footer>
+        <Counted of={['order']} />
       </section>
     </div>
   {:else if app && app.platforms.length === 1}
@@ -114,10 +118,12 @@
             </tbody>
           </table>
         </div>
+        <Counted of={['people', 'devices']} />
       </section>
       <section class="card">
         <header><h2>Which app do people start with?</h2><p class="soft small">What they used first, and what they added later</p></header>
         {@render table(appMoves, 'app', appMovesSum)}
+        <Counted of={['order']} />
       </section>
     </div>
   {/if}
@@ -131,5 +137,6 @@
       {/snippet}
     </Heat>
     <footer>{app ? several ? 'A big difference can mean that something is hard to find there, or not needed there.' : '' : 'The two most common things in each app. Choose one app to see more.'}</footer>
+    <Counted of={['did']} />
   </section>
 {/if}

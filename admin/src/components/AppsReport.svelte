@@ -11,6 +11,7 @@
   import { change, number, sayEvent } from '../lib/words';
   import type { Context } from './Shell.svelte';
   import AppTag from './AppTag.svelte';
+  import Counted from './Counted.svelte';
   import Bars from './Bars.svelte';
   import Blank from './Blank.svelte';
   import Delta from './Delta.svelte';
@@ -154,6 +155,7 @@
           </li>
         {/each}
       </ul>
+      <Counted of={['people', 'change', 'did']} />
     {:else if !quiet.length}
       <Blank icon="apps" title="Add your first app" text={owner ? 'Then a developer connects it, and you see reports here once people use it.' : 'An owner has to add an app, or give you access to one.'}>
         {#if owner}<a class="button main" href="/add/">Add app</a>{/if}
