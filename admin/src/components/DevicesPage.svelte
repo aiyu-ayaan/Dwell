@@ -126,8 +126,8 @@
     <header><h2>What do people do where?</h2><p class="soft small">Out of 100 people on each, how many did this</p></header>
     <Heat cols={on.map(p => PLATFORM[p])} rows={grid} none="Not there">
       {#snippet name(r)}
-        <span class="tag">{#if !app}<Mark app={r.app} tiny /><span class="sr">{r.app.name}: </span>{/if}{sayEvent(r.event)}</span>
-        {#if sayEvent(r.event) !== r.event}<small class="dev mono">{r.event}</small>{/if}
+        <span class="tag">{#if !app}<Mark app={r.app} tiny /><span class="sr">{r.app.name}: </span>{/if}{sayEvent(r.event, r.app)}</span>
+        {#if sayEvent(r.event, r.app) !== r.event}<small class="dev mono">{r.event}</small>{/if}
       {/snippet}
     </Heat>
     <footer>{app ? several ? 'A big difference can mean that something is hard to find there, or not needed there.' : '' : 'The two most common things in each app. Choose one app to see more.'}</footer>

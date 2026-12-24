@@ -11,5 +11,5 @@
 <div class="spans">{#each parts as p (p.platform)}<div style:--c="var(--{p.platform})">
   <div class="line"><Plat on={p.platform as Platform} /><b class="num">{duration(p.sum.time)}</b></div>
   <div class="track" aria-hidden="true"><i style:width="{pct(p.sum.most_time)}%"></i><b style:left="{pct(p.sum.time)}%"></b></div>
-  <span class="soft small">9 of 10 people stay below {duration(p.sum.most_time)}</span></div>{/each}</div>
+  <span class="soft small">9 of 10 people stay below {duration(p.sum.most_time)}. The average is {duration(p.sum.average_time)}</span></div>{/each}</div>
 

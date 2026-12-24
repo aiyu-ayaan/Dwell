@@ -146,7 +146,7 @@
               <p class="answer"><strong>{number(s.sum.people)}</strong> {s.sum.people === 1 ? 'person' : 'people'} {#if s.sum.before.people >= 5}<Delta value={change(s.sum.people, s.sum.before.people)} />{/if}</p>
               <Trend values={s.days.people} />
             </div>
-            <Bars total={s.sum.people} rows={did.slice(0, FEW).map(x => ({ name: sayEvent(x.name), people: x.people }))} />
+            <Bars total={s.sum.people} rows={did.slice(0, FEW).map(x => ({ name: sayEvent(x.name, a), people: x.people }))} />
             <footer class="line">
               <span>{did.length > FEW ? `and ${did.length - FEW} more` : ''}</span>
               <span class="with">Open dashboard<Icon name="next" /></span>

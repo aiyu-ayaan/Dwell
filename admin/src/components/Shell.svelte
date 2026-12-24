@@ -3,7 +3,7 @@
   export type Context = {
     me: Me; apps: App[]; app: App | undefined; owner: boolean; reload: () => Promise<void>;
     /** What is chosen at the top. `query` is the same for a request, for example "days=30&app=4". */
-    days: number; platform: Platform | undefined; platforms: Platform[]; query: string;
+    days: number; platform: Platform | undefined; platforms: Platform[]; /** Only people who ever sent this value of a custom field. */ sent: Sent | undefined; query: string;
     /** An address in this app that keeps the choices. */
     to: (path: string, app?: number) => string;
   };
@@ -19,10 +19,11 @@
   import { toast } from '../lib/toast.svelte';
   import { number, PLATFORM, PLATFORMS } from '../lib/words';
   import Blank from './Blank.svelte';
+  import FieldFilter, { type Sent } from './FieldFilter.svelte';
   import Icon, { type IconName } from './Icon.svelte';
   import Mark from './Mark.svelte';
-  /** `filters`: this page is about days and devices. `crumbs` stand before the title. */
-  let { page, title, lead = '', filters = false, crumbs = [], children, actions }: { page: string; title: string; lead?: string; filters?: boolean; crumbs?: { name: string; href: string }[]; children: Snippet<[Context]>; actions?: Snippet<[Context]> } = $props();
+  /** `filters`: this page is about days and devices. `group`: also about many people, so a custom field can choose them. `crumbs` stand before the title. */
+  let { page, title, lead = '', filters = false, group = filters, crumbs = [], children, actions }: { page: string; title: string | ((app: App | undefined) => string); lead?: string; filters?: boolean; group?: boolean; crumbs?: { name: string; href: string }[]; children: Snippet<[Context]>; actions?: Snippet<[Context]> } = $props();
 
   type PopoverId = 'range' | 'theme';
   const GROUPS: { name: string; links: { id: IconName; name: string; href: string; /** What developers and other products call it. */ dev?: string }[] }[] = [
@@ -42,7 +43,7 @@
     { value: 'light', icon: 'sun', label: 'Light' },
     { value: 'dark', icon: 'moon', label: 'Dark' },
   ];
-  let me = $state(kept?.me), apps = $state<App[]>(kept?.apps ?? []), error = $state(''), menu = $state(false), chosen = $state<number>(), days = $state(30), device = $state<Platform>();
+  let me = $state(kept?.me), apps = $state<App[]>(kept?.apps ?? []), error = $state(''), menu = $state(false), chosen = $state<number>(), days = $state(30), device = $state<Platform>(), only = $state.raw<Sent>();
   let openMenu = $state<PopoverId | null>(null);
   let sideEl = $state<HTMLElement>(), switcher = $state<HTMLDetailsElement>(), account = $state<HTMLDetailsElement>(), opener = $state<HTMLButtonElement>(), closer = $state<HTMLButtonElement>();
   let rangeWrap = $state<HTMLDivElement>(), rangeBtn = $state<HTMLButtonElement>(), rangeMenu = $state<HTMLDivElement>();
@@ -52,13 +53,18 @@
   const news = $derived((app ? [app] : apps).reduce((n, a) => n + a.open_feedback, 0));
   const platforms = $derived(PLATFORMS.filter(p => (app ? [app] : apps).some(a => a.platforms.includes(p))));
   const platform = $derived(device && platforms.includes(device) ? device : undefined);
-  const query = $derived(`days=${days}${app ? `&app=${app.id}` : ''}${platform ? `&platform=${platform}` : ''}`);
+  /** The same in an address and in a request. */
+  const asked = (s: Sent) => ({ sent: s.key, is: JSON.stringify(s.value) });
+  // A custom field belongs to one app.
+  const sent = $derived(app ? only : undefined);
+  const query = $derived(`days=${days}${app ? `&app=${app.id}` : ''}${platform ? `&platform=${platform}` : ''}${sent ? `&${new URLSearchParams(asked(sent))}` : ''}`);
+  const heading = $derived(typeof title === 'string' ? title : title(app));
   const here = $derived(SCOPED.includes(page) ? GROUPS.flatMap(g => g.links).find(l => l.id === page)!.href : '/');
   const activeRange = $derived(RANGES.find(r => r.days === days) ?? RANGES[1]);
   const activeTheme = $derived(THEMES.find(t => t.value === theme.choice) ?? THEMES[0]);
   const systemLabel = $derived(theme.system === 'dark' ? 'Dark' : 'Light');
   const activeThemeHint = $derived(theme.choice === 'system' ? `Theme: Auto (${systemLabel})` : `Theme: ${activeTheme.label}`);
-  const context = $derived<Context | undefined>(me ? { me, apps, app, owner, reload, days, platform, platforms, query, to } : undefined);
+  const context = $derived<Context | undefined>(me ? { me, apps, app, owner, reload, days, platform, platforms, sent, query, to } : undefined);
 
   function stepGroup(e: KeyboardEvent) {
     const k = e.key;
@@ -129,12 +135,13 @@
   function to(path: string, id = chosen): string {
     const q = new URLSearchParams();
     if (id) q.set('app', String(id)); if (days !== 30) q.set('days', String(days)); if (platform) q.set('platform', platform);
+    if (only && id === chosen) for (const [k, v] of Object.entries(asked(only))) q.set(k, v);
     return q.size ? `${path}${path.includes('?') ? '&' : '?'}${q}` : path;
   }
   /** What else stands in the address stays, for example which person this page is about. */
   function choose(d: number, p: Platform | undefined) {
     days = d; device = p;
-    const q = new URLSearchParams(location.search); for (const own of ['app', 'days', 'platform']) q.delete(own);
+    const q = new URLSearchParams(location.search); for (const own of ['app', 'days', 'platform', 'sent', 'is']) q.delete(own);
     history.replaceState(null, '', to(q.size ? `${location.pathname}?${q}` : location.pathname) + location.hash);
   }
   const said = (a: App) => a.people === null ? a.platforms.map(p => PLATFORM[p]).join(', ') : a.connected.length ? `${number(a.people)} ${a.people === 1 ? 'person' : 'people'}` : 'Not connected yet';
@@ -181,6 +188,8 @@
     chosen = q.get('app') ? Number(q.get('app')) : undefined;
     days = [7, 90].includes(d) ? d : 30;
     device = PLATFORMS.includes(p) ? p : undefined;
+    const key = q.get('sent');
+    try { only = chosen && key ? { key, value: JSON.parse(q.get('is') ?? '') } : undefined; } catch { only = undefined; }
   }
   if (kept) read(); // before the page asks for its numbers
   $effect(() => {
@@ -264,7 +273,7 @@
             <ol>
               {#if SCOPED.includes(page)}<li><span>{app?.name ?? 'All apps'}</span><Icon name="next" /></li>{/if}
               {#each crumbs as c, i (i)}<li><a href={c.href === here ? to(c.href) : c.href}>{c.name}</a><Icon name="next" /></li>{/each}
-              <li class="crumb-current"><strong aria-current="page">{title}</strong></li>
+              <li class="crumb-current"><strong aria-current="page">{heading}</strong></li>
             </ol>
           {/if}
         </nav>
@@ -366,7 +375,7 @@
       {#if error}<div class="notice bad" role="alert"><Icon name="warn" /><p>{error}</p><button type="button" class="button" onclick={reload}>Try again</button></div>{/if}
       {#if context}
         {#if chosen && !app}<div class="notice"><Icon name="warn" /><p>This app is gone, or you may not see it. These are all your apps.</p></div>{/if}
-        <div class="head"><div><h1>{title}</h1>{#if lead}<p class="soft">{lead}</p>{/if}</div>{@render actions?.(context)}</div>
+        <div class="head"><div><h1>{heading}</h1>{#if lead}<p class="soft">{lead}</p>{/if}</div>{@render actions?.(context)}{#if group && app}<FieldFilter {app} {sent} choose={s => { only = s; choose(days, device); }} />{/if}</div>
         <svelte:boundary onerror={e => console.error(e)}>{@render children(context)}{#snippet failed()}<Blank icon="warn" title="This page has a fault" text="Your data is safe. Load the page again, and tell whoever looks after Dwell if it stays like this."><button type="button" class="button main" onclick={() => location.reload()}>Load again</button></Blank>{/snippet}</svelte:boundary>
       {:else if !error}
         <div class="skeleton" role="status" aria-label="Loading">
