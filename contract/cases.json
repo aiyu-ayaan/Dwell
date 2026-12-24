@@ -26,6 +26,10 @@
     { "case": "no network", "status": 0, "body": "", "do": "back_off" }
   ],
   "identify_answers": [
+    { "case": "the token has expired", "status": 403, "body": "{\"error\":\"expired\"}", "do": "fresh" },
+    { "case": "the token is refused", "status": 403, "body": "{\"error\":\"refused\"}", "do": "drop" },
+    { "case": "the app takes no sign-ins", "status": 403, "body": "{\"error\":\"off\"}", "do": "drop" },
+    { "case": "a word this library does not know", "status": 403, "body": "{\"error\":\"something_new\"}", "do": "drop" },
     { "case": "linked, and the person said no elsewhere", "status": 200, "body": "{\"visitor\":\"$visitor\",\"refused_purposes\":[\"analytics\"]}", "do": "delete" },
     { "case": "the person was deleted after this sign-in", "status": 403, "body": "{\"error\":\"deleted\"}", "do": "drop" },
     { "case": "linked", "status": 200, "body": "{\"visitor\":\"$visitor\"}", "do": "delete" },
@@ -37,6 +41,18 @@
     { "case": "a wrong key", "status": 401, "body": "", "do": "wait", "seconds": 86400 },
     { "case": "busy", "status": 503, "headers": { "retry-after": "5" }, "body": "", "do": "wait", "seconds": 5 },
     { "case": "a broken server", "status": 500, "body": "", "do": "back_off" }
+  ],
+  "logins": [
+    { "case": "nobody was signed in, and nobody is", "before": null, "says": "nobody", "do": "nothing" },
+    { "case": "somebody signs in", "before": null, "says": "anna", "do": "link" },
+    { "case": "still the same person", "before": "anna", "says": "anna", "do": "nothing" },
+    { "case": "another person", "before": "anna", "says": "ben", "do": "new_visitor_and_link" },
+    { "case": "signed out", "before": "anna", "says": "nobody", "do": "new_visitor" },
+    { "case": "the app does not know yet", "before": "anna", "says": "unknown", "do": "nothing" },
+    { "case": "the app does not know yet, and nobody was signed in", "before": null, "says": "unknown", "do": "nothing" },
+    { "case": "something that is no token", "before": "anna", "says": "not a token", "do": "nothing" },
+    { "case": "the server refused this person", "before": null, "refused": "anna", "says": "anna", "do": "nothing" },
+    { "case": "the server refused somebody else", "before": null, "refused": "anna", "says": "ben", "do": "link" }
   ],
   "consent_answers": [
     { "case": "saved", "status": 200, "body": "{\"install\":\"$install\",\"refused_purposes\":[]}", "do": "delete", "refused": [] },

@@ -35,6 +35,33 @@ Names follow the habit of each language (`set_consent`, `setConsent`). Nothing t
 - **409:** if the visitor in the link is still the current one, a new visitor starts and the link is sent again with it. If not, the link is dropped. A second 409 for the same link drops it.
 - **403:** the link is dropped and `status` says that a new token is needed. Since 2026-12-25 the answer also says why (`expired`, `refused`, `off`, `deleted`, see the [contract](../../contract/README.md#say-who-signed-in)). The libraries do not use the word yet (#25).
 
+### Following the app's own login (#25)
+
+Written on 2026-12-25, for all three libraries. The app says once, at `start`, how to find out who is signed in. After that it calls neither `identify` nor `reset`.
+
+`login` has two parts:
+
+- **`token(fresh)`** answers without blocking the interface. `fresh` asks for a new token instead of a saved one. There are three answers: a token, **nobody**, or **unknown** (not ready yet, offline, an error, or no answer within 10 seconds). Each language tells nobody and unknown apart in its own way, and unknown never signs anybody out.
+- **`on_change`** (optional) gets a function to call when the login changed. Without it a change is noticed later, and until then events belong to the person before.
+
+When the library asks: at the start, when the app comes to the front, after `set_consent(true)`, when `on_change` says so, and every 5 minutes while in use. One question at a time. Without consent it never asks.
+
+What follows is in the cases under `logins`. `before` is the `sub` the present visitor has or waits to get. The token is read without checking the signature, as in `identify`.
+
+| `do` | Meaning |
+| --- | --- |
+| `nothing` | No request, no change |
+| `link` | As `identify` |
+| `new_visitor` | As `reset` |
+| `new_visitor_and_link` | As `reset`, then `identify` |
+
+- **`fresh`** in `identify_answers`: with `login`, ask once with `fresh` and send that token for the same visitor, if it is for the same `sub`. If that is refused as expired too, or without `login`, it is a `drop`.
+- **After a `drop`** the library does not send this `sub` again until the app said nobody or somebody else, or the app starts again. After the word `deleted` a new start is not enough: that is remembered with the state. Otherwise a deleted person would come back only because a device was still signed in.
+- With `login`, calls to `identify` and `reset` do nothing and `status` says so. Without it they work as before.
+- Tokens are never logged and never in `status`.
+- **One owner.** In Electron and Tauri the process that owns the IDs follows the login. The login itself often lives in the page, so the page can hand its `login` to the owner over the bridge that exists. If several windows do that, the last answer that is not unknown counts.
+- **Firebase** says nobody for a moment at each start, before it has read its own storage. That must be unknown. So its adapter waits until it is ready.
+
 ### Consent and deletion, for the next version
 
 The server part is built since 2026-12-25 ([contract](../../contract/README.md#say-what-somebody-allows)), the libraries do not use it yet. What they have to do:
