@@ -1,7 +1,7 @@
 # The whole product, built from this folder, as it will run in production. For trying a change before a release.
 #   docker compose -f docker-compose.local.yml up -d --build --wait     then https://localhost:8443
 # Once before: cp .env.example .env and fill it in, then ./deploy/make-cert.sh
-# It is docker-compose.yml with one change: deploy/build.yml builds the image. Settings come from .env, see .env.example.
+# It is docker-compose.yml with one change: deploy/build.yml builds the image. Backups go to a volume. Settings come from .env, see .env.example.
 name: dwell-local
 include:
   - path: [docker-compose.yml, deploy/build.yml]
@@ -11,6 +11,7 @@ services:
   intake: { restart: "no" }
   admin: { restart: "no" }
   writer: { restart: "no" }
-  postgres: { restart: "no" }
-  clickhouse: { restart: "no" }
+  postgres: { restart: "no", volumes: ["backups:/backups"] } # not a folder: a Windows disk cannot give it to ClickHouse
+  clickhouse: { restart: "no", volumes: ["backups:/backups"] }
   valkey: { restart: "no" }
+volumes: { backups: {} }

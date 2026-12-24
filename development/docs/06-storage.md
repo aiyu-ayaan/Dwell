@@ -109,8 +109,10 @@ Raw events also expire after a period the company chooses. Dropping a whole mont
 ## Backups
 
 - **PostgreSQL:** the important one. Losing it loses config, people and links.
-- **ClickHouse:** daily, only what is new.
+- **ClickHouse:** daily, only what is new. Each week starts with everything, and a week is deleted as a whole, so no backup loses what it is based on.
 - **Valkey:** none. It holds seconds of data.
+
+The owner of the server turns it on with one line for cron. A list of deletions is saved next to the backups, and a restore runs them again. How to use it: [deploy/README.md](../../deploy/README.md#backups).
 
 ## What it costs
 

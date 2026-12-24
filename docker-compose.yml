@@ -77,7 +77,7 @@ services:
   postgres:
     image: postgres:18-alpine
     environment: { POSTGRES_USER: dwell, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: dwell }
-    volumes: ["postgres:/var/lib/postgresql"]
+    volumes: ["postgres:/var/lib/postgresql", "${DWELL_BACKUPS:-./backups}:/backups"]
     networks: [inside]
     restart: unless-stopped
     healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dwell"], interval: 2s, retries: 30 }
@@ -85,7 +85,7 @@ services:
   clickhouse:
     image: clickhouse/clickhouse-server:26.12.2-alpine
     environment: { CLICKHOUSE_USER: dwell, CLICKHOUSE_PASSWORD: "${CLICKHOUSE_PASSWORD}", CLICKHOUSE_DB: dwell }
-    volumes: ["clickhouse:/var/lib/clickhouse", "./deploy/clickhouse.xml:/etc/clickhouse-server/config.d/dwell.xml:ro"]
+    volumes: ["clickhouse:/var/lib/clickhouse", "./deploy/clickhouse.xml:/etc/clickhouse-server/config.d/dwell.xml:ro", "${DWELL_BACKUPS:-./backups}:/backups"]
     ulimits: { nofile: 262144 }
     mem_limit: ${CLICKHOUSE_MEMORY:-4g}
     networks: [inside]
