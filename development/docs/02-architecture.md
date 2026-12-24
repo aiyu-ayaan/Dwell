@@ -134,13 +134,13 @@ How one person is followed across platforms is in [05-cross-platform.md](05-cros
 
 - App keys are public. They cannot read analytics or user data.
 - Client events can be forged. Never use them for billing.
-- `identify` needs a token signed by the company's backend. Otherwise anyone could write to another user's record.
+- `identify` needs a token signed by the company's backend or by the app's login service. Otherwise anyone could write to another user's record. How the second is checked is in [05-cross-platform.md](05-cross-platform.md#tokens-of-a-login-service).
 - Service credentials are encrypted. The encryption key is given to the server at start and is never stored with the data. If the key is lost, services must be connected again.
 - Imports use read-only access wherever the service offers it.
 - Opening a user page or exporting data writes an audit entry.
 - The visitor's address is used to find a place and is then thrown away. It is never stored or logged. See [11-location.md](11-location.md).
 - Limits on request rate, body size and property count. Every event is checked against a schema.
-- Webhooks and connections must not reach private network addresses.
+- Webhooks and connections must not reach private network addresses. For the login services of apps this is checked at each connection, after the name was looked up, and no redirect or proxy is followed. Whoever runs Dwell can allow networks with `LOGIN_NETWORKS`.
 
 ## All apps together
 

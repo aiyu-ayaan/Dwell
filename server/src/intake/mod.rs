@@ -10,7 +10,7 @@ use ipnet::IpNet;
 use redis::{AsyncCommands, aio::ConnectionManager};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use std::{collections::HashMap, net::SocketAddr, sync::{Arc, RwLock}, time::Duration};
+use std::{collections::{HashMap, HashSet}, net::SocketAddr, sync::{Arc, Mutex, RwLock}, time::Duration};
 use tokio::sync::Semaphore;
 use tower_http::cors::{Any, CorsLayer};
 
@@ -28,6 +28,8 @@ struct Intake {
     active: Semaphore,
     /// Opens the keys that sign tokens. Without it everything else works.
     key: Option<Key>,
+    /// Apps with a token whose key is not known yet. See admin/logins.rs.
+    new_keys: Mutex<HashSet<i32>>,
 }
 
 pub async fn run(pg: PgPool) -> anyhow::Result<()> {
@@ -36,7 +38,7 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
     let places = Places::open(&file).inspect_err(|e| eprintln!("intake: no places, {file}: {e}")).ok();
     let active = Semaphore::new(settings::env("MAX_ACTIVE", "1000").parse()?);
     let key = Key::from_env().inspect_err(|e| eprintln!("intake: apps cannot say who signed in: {e}")).ok();
-    let intake = Arc::new(Intake { valkey: queue::manager()?, pg, keys: RwLock::new(None), controls: RwLock::default(), places, our_proxies, active, key });
+    let intake = Arc::new(Intake { valkey: queue::manager()?, pg, keys: RwLock::new(None), controls: RwLock::default(), places, our_proxies, active, key, new_keys: Mutex::default() });
     tokio::spawn(refresh(intake.clone()));
 
     // Any website may send, because the key decides which app it is. Nothing here can be read.
@@ -63,6 +65,9 @@ async fn refresh(intake: Arc<Intake>) {
             Ok((controls, keys)) => { *intake.controls.write().unwrap() = controls; *intake.keys.write().unwrap() = Some(keys) }
             Err(e) => eprintln!("intake: keys and controls not loaded: {e}"),
         }
+        // One write in 10 seconds at most, however many forged tokens arrive.
+        let wanted: Vec<i32> = std::mem::take(&mut *intake.new_keys.lock().unwrap()).into_iter().collect();
+        if !wanted.is_empty() && let Err(e) = sqlx::query("UPDATE app_login SET wanted_at = now() WHERE app_id = ANY($1)").bind(wanted).execute(&intake.pg).await { eprintln!("intake: new keys of login services not asked for: {e}") }
         tokio::time::sleep(Duration::from_secs(10)).await;
     }
 }

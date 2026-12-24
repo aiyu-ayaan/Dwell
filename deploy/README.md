@@ -66,7 +66,7 @@ Without step 4 Dwell listens on this computer only. Another proxy in front must 
 
 `dwell-server reset-second-factor <email>` takes away the second factor of somebody who lost the phone and the recovery codes, and ends their sessions. It is for the last owner. For others, an owner does it on the team page.
 
-`dwell-server sign-in-key <app id>` makes a new key with which the company's backend says who signed in, as the settings of the app do. The key before stops working.
+`dwell-server sign-in-key <app id>` makes a new key with which the company's backend says who signed in, as the settings of the app do. The key before stops working. An app that uses Firebase, Auth0, Keycloak or a similar service needs no such key: choose the service in the settings of the app. The `admin` service then reads its public keys, so it needs a way out to the internet; the `intake` needs none.
 
 Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing database.
 
@@ -81,6 +81,7 @@ Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing d
 | `DWELL_SECRET_KEY` | none, needed | `admin`, `intake`, `sign-in-key`: encrypts stored credentials, the secrets of second factors and the keys for sign-ins. The same everywhere |
 | `DWELL_PUBLIC_URL` | `https://localhost:8443` | `admin`, `invite-owner`: links, callbacks, and the only page that may send changes |
 | `TRUSTED_PROXIES` | `127.0.0.0/8` | `intake`: networks whose `X-Forwarded-For` is believed |
+| `LOGIN_NETWORKS` | none | `admin`: networks besides the public internet in which login services of apps may be, for example `10.1.2.0/24`. It never reads from others. Their HTTPS certificate must be one that computers trust |
 | `ADMIN_FILES` | `admin/dist` | `admin`: folder of the built admin app |
 | `LOCATION_FILE` | `server/data/city.mmdb` | `intake` |
 | `MAX_ACTIVE` | `1000` | `intake`: requests handled at once, for each copy |

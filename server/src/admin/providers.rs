@@ -32,8 +32,10 @@ impl Provider {
 fn belongs_to(issuer: &str, client_id: &str) -> String { format!("{issuer} {client_id}") }
 
 /// Client for other services. It does not follow redirects, so a secret goes only where it was meant to go.
-pub fn client() -> reqwest::Result<reqwest::Client> {
-    reqwest::Client::builder().user_agent("dwell").timeout(Duration::from_secs(10)).redirect(reqwest::redirect::Policy::none()).build()
+pub fn client() -> reqwest::Result<reqwest::Client> { plain().build() }
+
+pub fn plain() -> reqwest::ClientBuilder {
+    reqwest::Client::builder().user_agent("dwell").timeout(Duration::from_secs(10)).redirect(reqwest::redirect::Policy::none())
 }
 
 // ---- Settings, for owners
@@ -212,7 +214,7 @@ struct Person { subject: String, name: String }
 struct Discovery { issuer: String, authorization_endpoint: String, token_endpoint: String }
 
 /// Only HTTPS. On this computer HTTP is allowed too, for tests.
-fn encrypted(url: &str) -> anyhow::Result<()> {
+pub fn encrypted(url: &str) -> anyhow::Result<()> {
     let parsed = Url::parse(url)?;
     ensure!(parsed.scheme() == "https" || (parsed.scheme() == "http" && parsed.host_str() == Some("127.0.0.1")), "not encrypted: {url}");
     Ok(())

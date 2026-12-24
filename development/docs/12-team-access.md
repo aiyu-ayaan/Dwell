@@ -65,7 +65,7 @@ An owner adds a service with a client ID and secret from its settings page, and 
 
 Removing a service disconnects everybody from it. Whoever has no password then needs a new link.
 
-An owner may enter an address in the company's own network, for example its Keycloak. This is the exception to the rule that Dwell does not reach private addresses.
+An owner may enter an address in the company's own network, for example its Keycloak. This is the exception to the rule that Dwell does not reach private addresses. It counts only for the sign-in of the team. The login service of an app can be entered by an editor, so it is limited to the public internet and `LOGIN_NETWORKS`.
 
 ## Protection
 
