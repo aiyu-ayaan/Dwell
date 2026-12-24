@@ -48,6 +48,8 @@ Countly is the product to study most closely. Its Lite page lists surveys, cohor
 | Install ID | Random resettable ID, no account | Yes, per install |
 | Identified | App's user ID | Yes, across devices |
 
+Built on 2026-12-25 (which mode is the start is proposed): each app has the choice "forget devices after each visit" in its settings, which is the anonymous mode. Without it the mode is install ID, and it becomes identified for people who sign in, once a way to sign in is switched on. In every mode the libraries save nothing before a yes.
+
 Recommendation: ask the developer to choose a mode explicitly, and build consent state into every SDK from the first version.
 
 - **EU:** the EDPB adopted final guidelines on ePrivacy Article 5(3) in October 2024. They broaden which device-access techniques are considered.

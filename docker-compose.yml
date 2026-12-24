@@ -60,7 +60,9 @@ services:
       <<: *settings
       LISTEN: 0.0.0.0:8081 # not the port of another service, see nginx.conf
       DWELL_SECRET_KEY: ${DWELL_SECRET_KEY:?set it in .env}
-    networks: [inside, outside] # it asks Google, GitHub and others who somebody is
+      # Login services of apps in your own network, for example 10.1.2.0/24. Empty: only those on the public internet.
+      LOGIN_NETWORKS: ${LOGIN_NETWORKS:-}
+    networks: [inside, outside] # it asks Google, GitHub and others who somebody is, and reads the keys of the apps' login services
     deploy: { replicas: "${ADMIN_COPIES:-1}" }
     depends_on:
       migrate: { condition: service_completed_successfully }

@@ -33,8 +33,12 @@ test('numbers and days', () => {
 });
 test('times, names and shares', () => {
   assert.deepEqual([0, 59, 90, 3600, 4800].map(duration), ['0 sec', '59 sec', '2 min', '1 h', '1 h 20 min']);
-  assert.deepEqual(['document_exported', 'openFile', '日本', '__'].map(sayEvent), ['Document exported', 'Open file', '日本', '__']);
+  assert.deepEqual(['document_exported', 'openFile', '日本', '__'].map(n => sayEvent(n)), ['Document exported', 'Open file', '日本', '__']);
   assert.equal(newest(['2.9.1', '2.10.0', '2.9']), '2.10.0'); assert.equal(percent(1, 500), 'under 1%'); assert.equal(percent(0, 0), '0%'); assert.equal(say(50, 'MB'), '50 MB');
+});
+test('what the team calls it comes first', () => {
+  const app = { event_names: { document_exported: 'Saved as a file' } };
+  assert.deepEqual(['document_exported', 'open_file', 'constructor'].map(n => sayEvent(n, app)), ['Saved as a file', 'Open file', 'Constructor']);
 });
 test('values of custom fields', () => {
   assert.deepEqual([true, 1234.567, '', 'pdf', ['a']].map(v => sayField(v, 'MB')), ['Yes', '1,234.57 MB', 'No text', 'pdf', '["a"]']);

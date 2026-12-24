@@ -1,7 +1,7 @@
 //! Sign-in with another service: OAuth 2 with PKCE, and OpenID Connect where the service has it.
 //! Nobody is found by email address, because not every service checks it. A service is connected
 //! to a person only by an invite link or while signed in.
-use super::{Admin, access::{Member, Permission}, audit, error::Error, session, team};
+use super::{Admin, access::{Member, Permission}, audit, error::Error, factor, session, team};
 use crate::secret;
 use anyhow::{Context, bail, ensure};
 use axum::{Json, extract::{Path, Query, State}, http::{HeaderMap, StatusCode, header}, response::{AppendHeaders, IntoResponse, Redirect, Response}};
@@ -32,8 +32,10 @@ impl Provider {
 fn belongs_to(issuer: &str, client_id: &str) -> String { format!("{issuer} {client_id}") }
 
 /// Client for other services. It does not follow redirects, so a secret goes only where it was meant to go.
-pub fn client() -> reqwest::Result<reqwest::Client> {
-    reqwest::Client::builder().user_agent("dwell").timeout(Duration::from_secs(10)).redirect(reqwest::redirect::Policy::none()).build()
+pub fn client() -> reqwest::Result<reqwest::Client> { plain().build() }
+
+pub fn plain() -> reqwest::ClientBuilder {
+    reqwest::Client::builder().user_agent("dwell").timeout(Duration::from_secs(10)).redirect(reqwest::redirect::Policy::none())
 }
 
 // ---- Settings, for owners
@@ -155,6 +157,7 @@ pub async fn callback(State(admin): State<Arc<Admin>>, Path(id): Path<i32>, head
                 Error::NotFound => "/sign-in?error=not-connected",
                 Error::Conflict(_) => "/sign-in?error=already-connected",
                 Error::Bad(_) => "/sign-in?error=try-again",
+                Error::Forbidden => "/sign-in?error=second-factor",
                 e => { eprintln!("admin: sign-in with provider {id}: {e:?}"); "/sign-in?error=failed" }
             };
             (to, None)
@@ -182,7 +185,16 @@ async fn finish(admin: &Admin, id: i32, headers: &HeaderMap, query: Callback) ->
         (Some(known), None, Some(member)) if known == member => known,
         (Some(_), _, _) => return Err(Error::Conflict("This account belongs to somebody in the team")),
         (None, invite, member) => {
-            let member = match (invite, member) { (Some(invite), _) => team::accept(&mut tx, invite, &person.name).await?, (None, Some(member)) => member, (None, None) => unreachable!("handled above") };
+            let member = match (invite, member) {
+                (Some(invite), _) => {
+                    let member = team::accept(&mut tx, invite, &person.name).await?;
+                    // Otherwise a link and any account at the service would replace the code. Nothing is saved, so the link still works with a password.
+                    if factor::is_on(&mut tx, member).await? { return Err(Error::Forbidden) }
+                    member
+                }
+                (None, Some(member)) => member,
+                (None, None) => unreachable!("handled above"),
+            };
             // Another account at the same service takes the place of the old one.
             sqlx::query("INSERT INTO identity (provider_id, subject, member_id) VALUES ($1, $2, $3) ON CONFLICT (member_id, provider_id) DO UPDATE SET subject = excluded.subject").bind(id).bind(&person.subject).bind(member).execute(&mut *tx).await?;
             audit(&mut *tx, member, None, "identity.connect", json!({ "provider": id })).await?;
@@ -202,7 +214,7 @@ struct Person { subject: String, name: String }
 struct Discovery { issuer: String, authorization_endpoint: String, token_endpoint: String }
 
 /// Only HTTPS. On this computer HTTP is allowed too, for tests.
-fn encrypted(url: &str) -> anyhow::Result<()> {
+pub fn encrypted(url: &str) -> anyhow::Result<()> {
     let parsed = Url::parse(url)?;
     ensure!(parsed.scheme() == "https" || (parsed.scheme() == "http" && parsed.host_str() == Some("127.0.0.1")), "not encrypted: {url}");
     Ok(())

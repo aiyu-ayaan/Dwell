@@ -42,6 +42,49 @@ pub struct Receipt {
     /// These will never be valid. The device deletes and counts them.
     #[serde(default)]
     pub refused: Vec<uuid::Uuid>,
+    /// Visitors of this batch who were deleted. A device that still uses one starts a new visitor. Missing when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_visitors: Vec<uuid::Uuid>,
+    /// Visitors of this batch whose person said no to analytics on another device. Missing when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused_visitors: Vec<uuid::Uuid>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Purpose { Analytics, Promotions }
+
+impl Purpose {
+    pub fn name(self) -> &'static str { match self { Self::Analytics => "analytics", Self::Promotions => "promotions" } }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
+pub struct Choice {
+    pub purpose: Purpose,
+    pub agreed: bool,
+    /// When the person chose, in milliseconds since 1970 on the device clock. Never changes on a retry.
+    pub at: i64,
+}
+
+/// What the person allows on this device.
+#[derive(Serialize, Deserialize, Debug)]
+pub struct Consent {
+    pub install: uuid::Uuid,
+    /// Only while somebody is signed in and linked. Then a no counts on all their devices.
+    #[serde(default)]
+    pub visitor: Option<uuid::Uuid>,
+    pub platform: Platform,
+    /// The device clock when sending.
+    pub sent_at: i64,
+    pub choices: Vec<Choice>,
+}
+
+/// Names the install, like the receipt of a batch.
+#[derive(Serialize, Deserialize, Debug)]
+pub struct ConsentAnswer {
+    pub install: uuid::Uuid,
+    /// What is refused here, also when the person said so on another device.
+    pub refused_purposes: Vec<Purpose>,
 }
 
 /// Asks which values the controls have for this install.
@@ -74,7 +117,7 @@ pub struct Identify {
     pub install: uuid::Uuid,
     pub visitor: uuid::Uuid,
     pub platform: Platform,
-    /// A JWT that the company's backend signed with HS256. `sub` is its own ID of the person.
+    /// A JWT: the ID token of the app's login service (RS256, ES256), or one that the company's backend signed (HS256). `sub` is the ID of the person.
     pub token: String,
 }
 

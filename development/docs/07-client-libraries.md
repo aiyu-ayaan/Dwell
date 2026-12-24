@@ -142,7 +142,8 @@ The server accepts events up to 90 days old. That matches what devices keep.
 - Without consent, nothing is saved for sending. Events are not collected "for later".
 - When consent is withdrawn, the waiting events are deleted from the device and the refusal is sent.
 - After `reset`, waiting events keep the user they belonged to.
-- When a user is deleted, the server refuses that user's late events from devices that were offline. For this it keeps a one-way hash of the ID for 90 days and nothing else.
+- When a user is deleted, the server refuses that user's late events from devices that were offline. For this it keeps one-way hashes of the user ID and the visitor IDs for 90 days, with the app and the time of the deletion.
+- When a person says no on another device, the server refuses their events from here too, and the receipt says so.
 - The queue is in the app's own storage and is not encrypted by Dwell. Never put passwords or payment data in events.
 
 ## Tests

@@ -20,7 +20,7 @@
   import Plat from './Plat.svelte';
   import Stay from './Stay.svelte';
 
-  let { apps, app, owner, days, platform, platforms, query, to }: Context = $props();
+  let { apps, app, owner, days, platform, platforms, sent, query, to }: Context = $props();
 
   const METRICS: { id: Metric; name: string; help: string }[] = [
     { id: 'people', name: 'People', help: 'Who used it at least once that day.' },
@@ -190,7 +190,7 @@
   });
   const more = $derived(data ? change(data.all.sum.people, data.all.sum.before.people) : null);
   const back = $derived(data ? [{ name: several ? 'Any app' : app?.platforms.length === 1 || platform ? 'Everyone' : 'Anywhere', values: data.all.sum.back, part: undefined as Part | undefined },
-    ...(several ? data.apps.filter(p => p.sum.people).slice(0, 6).map(p => ({ name: find(p.app)!.name, values: p.sum.back, part: p })) : data.platforms.length > 1 ? data.platforms.map(p => ({ name: PLATFORM[p.platform as Platform], values: p.sum.back, part: p })) : [])] : []);
+    ...(several ? data.apps.filter(p => p.sum.people).slice(0, 6).map(p => ({ name: find(p.app)!.name, values: p.sum.back, part: p })) : data.platforms.length > 1 ? data.platforms.map(p => ({ name: PLATFORM[p.platform as Platform], values: p.sum.back_same, part: p })) : [])] : []);
   const nobody = $derived(!data || !data.all.sum.people && !data.all.sum.before.people);
   const appRows = $derived(
     apps
@@ -238,8 +238,9 @@
               </span>
             </div>
             <p><b>{number(now!.now)}</b> <span class="soft">{now!.now === 1 ? 'person' : 'people'} in the last 5 minutes</span></p>
+            {#if sent}<p class="soft small">Everyone, not only the people chosen above.</p>{/if}
           </div>
-          <ul>{#each now!.recent.slice(0, 3) as r, i (i)}<li><Icon name={r.platform} /><span class="sr">{PLATFORM[r.platform]}: </span><span><strong>{sayEvent(r.name)}</strong>{#if !app}<span class="soft">{` in ${find(r.app)?.name}`}</span>{/if}</span><time class="soft small" datetime={new Date(r.at).toISOString()}>{new Date(r.at).toLocaleTimeString('en-GB')}</time></li>{:else}<li class="soft">Nothing in the last 24 hours</li>{/each}</ul>
+          <ul>{#each now!.recent.slice(0, 3) as r, i (i)}<li><Icon name={r.platform} /><span class="sr">{PLATFORM[r.platform]}: </span><span><strong>{sayEvent(r.name, find(r.app))}</strong>{#if !app}<span class="soft">{` in ${find(r.app)?.name}`}</span>{/if}</span><time class="soft small" datetime={new Date(r.at).toISOString()}>{new Date(r.at).toLocaleTimeString('en-GB')}</time></li>{:else}<li class="soft">Nothing in the last 24 hours</li>{/each}</ul>
           <button type="button" class="button" aria-pressed={!!held} onclick={() => (held = held ? undefined : data)}>{held ? 'Continue' : 'Pause'}</button>
         </section>
         <section class="card flush" aria-label="Key numbers">
@@ -275,11 +276,12 @@
             <footer>Dwell knows it is the same person only when the app says so. Otherwise somebody with two devices is two people here.</footer></section>
           <section class="card"><header><h2>Do new people come back?</h2><p class="soft small">Out of 100 new people, how many were there again on that day</p></header>
             <Heat cols={['After 1 day', '7 days', '30 days']} rows={back}>{#snippet name(r)}{#if r.part?.app}<AppTag app={find(r.part.app)} />{:else if r.part?.platform}<Plat on={r.part.platform} />{:else}{r.name}{/if}{/snippet}</Heat>
-            <footer>“Not yet”: nobody could have come back after so many days.</footer></section>
+            <footer>{!several && back.length > 1 ? '“Anywhere” is people who came back on any device. The other rows are people who started there and came back there. ' : ''}“Not yet”: nobody could have come back after so many days.</footer></section>
         </div>
         <div class="two">
           <section class="card"><header><h2>How long do people stay?</h2><p class="soft small">Typical time on a day they use it</p></header><Stay parts={data.platforms} /></section>
           <section class="card"><header class="line"><h2>Latest feedback</h2><a class="link" href={to('/feedback/')}>View all</a></header>
+            {#if sent}<p class="soft small">From everyone, not only from the people chosen above.</p>{/if}
             {#if feedback}
               {#if recentFeedback.length}<ul class="rows">{#each recentFeedback as f (f.app + f.id)}<li><p>{f.message || `Rated ${f.score} of 5`}</p><div class="meta">{#if !app}<AppTag app={find(f.app)} />{/if}<Plat on={f.platform} text="{PLATFORM[f.platform]} {f.version}" /><span>{when(f.at)}</span></div></li>{/each}</ul>{:else}<p class="soft">Nothing new.</p>{/if}
             {:else if feedbackError}

@@ -1,6 +1,6 @@
 //! Apps and their public keys.
 use super::{Admin, access::{Member, Permission}, audit, error::Error};
-use crate::{apps, identity, controls::{self, Control}};
+use crate::{apps, deletion, identity, controls::{self, Control}};
 use axum::{Json, extract::{Path, State}, http::StatusCode, response::IntoResponse};
 use dwell_contract::Platform;
 use serde::Deserialize;
@@ -11,15 +11,16 @@ use std::{collections::BTreeSet, sync::Arc};
 #[derive(Deserialize)] struct Used { app: i32, platform: String, people: u64 }
 
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Value>, Error> {
-    let rows: Vec<(i32, String, String, Vec<String>, i64, Option<String>, String, bool, bool)> = sqlx::query_as("SELECT id, name, time_zone, ARRAY(SELECT platform FROM app_platform WHERE app_id = app.id ORDER BY array_position(ARRAY['web', 'desktop', 'android'], platform)),
-        (SELECT count(*) FROM feedback WHERE app_id = app.id AND done_at IS NULL), icon, location_detail, shares_accounts, sign_in_key IS NOT NULL FROM app ORDER BY id").fetch_all(&admin.pg).await?;
+    let rows: Vec<(i32, String, String, Vec<String>, i64, Option<String>, String, bool, bool, Option<String>, Column<Value>)> = sqlx::query_as("SELECT id, name, time_zone, ARRAY(SELECT platform FROM app_platform WHERE app_id = app.id ORDER BY array_position(ARRAY['web', 'desktop', 'android'], platform)),
+        (SELECT count(*) FROM feedback WHERE app_id = app.id AND done_at IS NULL), icon, location_detail, shares_accounts, sign_in_key IS NOT NULL, (SELECT kind FROM app_login WHERE app_id = app.id),
+        (SELECT coalesce(jsonb_object_agg(name, title), '{}') FROM event WHERE app_id = app.id AND title <> '') FROM app ORDER BY id").fetch_all(&admin.pg).await?;
     // The menu is on every page and has to work without ClickHouse. Then `people` is missing.
     let used = admin.ch.rows::<Used>("SELECT app, platform, uniqExactIf(visitor, day > today() - 30) AS people FROM person_activity GROUP BY GROUPING SETS ((app), (app, platform))").await.inspect_err(|e| eprintln!("admin: {e}")).ok();
-    Ok(Json(rows.into_iter().filter_map(|(id, name, zone, platforms, open, icon, location, shares, signs_in)| {
+    Ok(Json(rows.into_iter().filter_map(|(id, name, zone, platforms, open, icon, location, shares, key, login, Column(events))| {
         let role = member.role_in(id)?;
         let people = used.as_ref().map(|u| u.iter().find(|u| u.app == id && u.platform.is_empty()).map_or(0, |u| u.people));
         let connected: Vec<_> = used.iter().flatten().filter(|u| u.app == id && !u.platform.is_empty()).map(|u| &u.platform).collect();
-        Some(json!({ "id": id, "name": name, "time_zone": zone, "platforms": platforms, "role": role, "open_feedback": open, "icon": icon, "location_detail": location, "shares_accounts": shares, "signs_in": signs_in, "people": people, "connected": connected }))
+        Some(json!({ "id": id, "name": name, "time_zone": zone, "platforms": platforms, "role": role, "open_feedback": open, "icon": icon, "location_detail": location, "shares_accounts": shares, "signs_in": key || login.is_some(), "sign_in_key": key, "login": login, "event_names": events, "people": people, "connected": connected }))
     }).collect()))
 }
 
@@ -120,30 +121,13 @@ pub async fn remove(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
     member.require(Permission::CreateApp)?;
     let name: String = sqlx::query_scalar("SELECT name FROM app WHERE id = $1").bind(app).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
     if form.confirm != name { return Err(Error::Bad("The name you typed is not the name of this app")) }
-    // The events first: if ClickHouse is down, the app stays and somebody can try again.
-    forget(&admin, format!("app = {app}")).await?;
     let mut tx = admin.pg.begin().await?;
     audit(&mut *tx, member.id, None, "app.remove", json!({ "app": app })).await?;
-    sqlx::query("DELETE FROM app WHERE id = $1").bind(app).execute(&mut *tx).await?;
+    if !deletion::erase_app(&mut tx, app).await? { return Err(Error::NotFound) }
+    let id = deletion::record_app(&mut tx, app).await?;
     tx.commit().await?;
+    deletion::hide_now(&admin.pg, &admin.ch, id).await;
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// Deletes events now, and once more when those that were still on their way have arrived. `which` holds only numbers and IDs.
-/// shortcut: the second time is lost if this service stops within the minute, use the deletion table when consent is built
-pub async fn forget(admin: &Admin, which: String) -> anyhow::Result<()> {
-    async fn delete(ch: &crate::clickhouse::ClickHouse, which: &str) -> anyhow::Result<()> {
-        for table in ["events", "activity", "visits", "links"] { ch.query(&format!("DELETE FROM {table} WHERE {which}")).await?; }
-        ch.forget_answers().await?; // it may still show who was deleted
-        Ok(())
-    }
-    delete(&admin.ch, &which).await?;
-    let ch = admin.ch.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-        if let Err(e) = delete(&ch, &which).await { eprintln!("admin: late events were not deleted: {e}") }
-    });
-    Ok(())
 }
 
 pub async fn keys(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>) -> Result<Json<Value>, Error> {

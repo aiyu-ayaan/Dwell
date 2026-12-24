@@ -1,17 +1,19 @@
 //! Moves batches from the queue to ClickHouse. Several writers can run at once.
-use crate::{clickhouse::ClickHouse, queue::{self, LINKS, ROWS, STREAM}, settings};
+use crate::{clickhouse::ClickHouse, deletion, queue::{self, LINKS, ROWS, STREAM}, settings};
 use redis::{AsyncCommands, RedisResult, aio::ConnectionManager, streams::{StreamAutoClaimOptions, StreamAutoClaimReply, StreamId, StreamReadOptions, StreamReadReply}};
+use sqlx::PgPool;
 use std::time::{Duration, Instant};
 
 const GROUP: &str = "writer";
 const MOST: usize = 200; // batches in one insert
 const ABANDONED_MS: u64 = 60_000; // longer than an insert may take
 
-pub async fn run(ch: ClickHouse) -> anyhow::Result<()> {
+pub async fn run(pg: PgPool, ch: ClickHouse) -> anyhow::Result<()> {
     // Docker gives every copy its own HOSTNAME, and the same one after a restart.
     let name = settings::env("HOSTNAME", "local");
     let mut valkey = queue::manager()?;
     eprintln!("writer: started as {name}");
+    tokio::spawn(deletion::watch(pg, ch.clone()));
     loop {
         if let Err(e) = work(&mut valkey, &ch, &name).await { eprintln!("writer: {e:#}") }
         tokio::time::sleep(Duration::from_secs(1)).await;

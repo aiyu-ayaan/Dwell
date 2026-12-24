@@ -1,4 +1,4 @@
-import type { AppDetail, Field, Kind, Platform, Role, Rule, System } from './api.ts';
+import type { App, AppDetail, Field, Kind, Platform, Role, Rule, System } from './api.ts';
 
 export const PLATFORM: Record<Platform, string> = { web: 'Web', desktop: 'Desktop', android: 'Android' };
 export const ROLE: Record<Role, string> = { viewer: 'Can look', editor: 'Can change', owner: 'Owner' };
@@ -27,8 +27,8 @@ export function duration(seconds: number): string {
   const m = Math.round(seconds / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
 }
-/** What developers call it, made readable: document_exported becomes Document exported. */
-export const sayEvent = (name: string) => { const words = name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_\-.\s]+/g, ' ').trim().toLowerCase(); return words ? words[0].toUpperCase() + words.slice(1) : name; };
+/** What the team calls it in this app. Otherwise what developers call it, made readable: document_exported becomes Document exported. */
+export const sayEvent = (name: string, app?: Pick<App, 'event_names'>) => { if (app && Object.hasOwn(app.event_names, name)) return app.event_names[name]; const words = name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_\-.\s]+/g, ' ').trim().toLowerCase(); return words ? words[0].toUpperCase() + words.slice(1) : name; };
 /** The newest of several versions, by numbers: 2.10 is newer than 2.9. */
 export const newest = (versions: string[]) => versions.reduce((a, b) => VERSION_COLLATOR.compare(b, a) > 0 ? b : a, '');
 export const when = (at: string) => WHEN_FORMAT.format(new Date(at));
@@ -99,10 +99,13 @@ export const rulesFor = (rules: Rule[], platforms: Platform[]): Rule[] => rules.
 export const keyFor = (name: string) => name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^[_0-9]+|_+$/g, '').slice(0, 60);
 
 const CHANGES: Record<string, string> = {
-  'app.create': 'Added an app', 'app.change': 'Changed the settings of an app', 'app.remove': 'Deleted an app', 'person.view': 'Looked at a person', 'person.export': 'Downloaded the data of a person', 'person.remove': 'Deleted a person', 'key.create': 'Made a new key', 'key.revoke': 'Switched off a key', 'sign-in-key.create': 'Made a key to recognise people who sign in', 'sign-in-key.remove': 'Stopped recognising people who sign in',
+  'app.create': 'Added an app', 'app.change': 'Changed the settings of an app', 'app.remove': 'Deleted an app', 'person.view': 'Looked at a person', 'person.export': 'Downloaded the data of a person', 'person.remove': 'Deleted a person', 'key.create': 'Made a new key', 'key.revoke': 'Switched off a key', 'sign-in-key.create': 'Made a key to recognise people who sign in', 'sign-in-key.remove': 'Switched off the key to recognise people who sign in', 'login.change': 'Chose the login service of an app', 'login.remove': 'Switched off the login service of an app',
+  'server-key.create': 'Made a secret key for your server', 'server-key.remove': 'Switched off the secret key for your server', 'privacy.anonymous': 'Made an app forget devices after each visit', 'privacy.devices': 'Made an app remember devices',
   'control.create': 'Made a control', 'control.change': 'Changed a control', 'control.remove': 'Deleted a control', 'control.restore': 'Brought back a control', 'feedback.remove': 'Deleted feedback', 'field.change': 'Described a custom field', 'field.remove': 'Removed the description of a custom field',
+  'event.list': 'Added names to the list of what people do', 'event.change': 'Described something people do', 'event.remove': 'Took a name off the list of what people do', 'event.stop': 'Stopped comparing with the list of what people do',
   'member.join': 'Joined the team', 'member.create': 'Added a person', 'member.change': 'Changed what a person may do', 'member.remove': 'Removed a person', 'member.new-link': 'Made a new sign-in link', 'member.return': 'Came back with a new link',
   'invite.create': 'Invited a person', 'invite.cancel': 'Cancelled an invite', 'password.change': 'Changed their password',
+  'second-factor.on': 'Switched on two-step sign-in', 'second-factor.off': 'Switched off two-step sign-in', 'second-factor.recovery': 'Used a recovery code', 'second-factor.new-codes': 'Made new recovery codes', 'second-factor.reset': 'Reset two-step sign-in', 'second-factor.command-line': 'Two-step sign-in was reset on the server',
   'provider.add': 'Added a login service', 'provider.secret': 'Replaced the secret of a login service', 'provider.remove': 'Removed a login service', 'identity.connect': 'Connected a login service', 'identity.disconnect': 'Disconnected a login service',
 };
 export const sayChange = (action: string) => CHANGES[action] ?? action;

@@ -100,6 +100,35 @@ async fn connect_while_signed_in() {
     s.stop().await;
 }
 
+/// A link is only as good as a password. Together with any account at a service it must not replace the code.
+#[tokio::test]
+async fn a_link_and_a_service_do_not_go_around_the_second_factor() {
+    let (s, service) = (Server::start().await, Service::start().await);
+    let mut owner = s.owner().await;
+    let id = add(&mut owner, &service, "oidc").await;
+    let mut member = s.member(&mut owner, json!({ "role": "viewer" })).await;
+    let member_id = member.id().await;
+    crate::factor::turn_on(&s, &mut member).await;
+
+    let link = owner.json(Method::POST, &format!("/api/team/{member_id}/new-link"), Value::Null).await;
+    let link = link["link"].as_str().unwrap();
+    let mut b = s.browser();
+    assert_eq!(sign_in(&mut b, &service, &id, json!({ "invite": token(link) }), "eve").await, "/sign-in?error=second-factor");
+    assert_eq!(b.status(Method::GET, "/api/me", Value::Null).await, 401);
+    assert_eq!(sign_in(&mut s.browser(), &service, &id, json!({}), "eve").await, "/sign-in?error=not-connected", "the account was not connected");
+    assert_eq!(member.status(Method::GET, "/api/me", Value::Null).await, 200, "nothing has changed");
+    assert_eq!(b.json(Method::POST, "/api/invites/accept", json!({ "token": token(link), "password": PASSWORD })).await["second_factor"], true, "the link still works with a password, and then asks for the code");
+
+    // A service that was connected while signed in asks for its own second factor.
+    let go = owner.json(Method::POST, &format!("/api/me/providers/{id}"), Value::Null).await;
+    assert_eq!(back(&mut owner, &service.agree(&go, "ada")).await, "/");
+    crate::factor::turn_on(&s, &mut owner).await;
+    let mut b = s.browser();
+    assert_eq!(sign_in(&mut b, &service, &id, json!({}), "ada").await, "/");
+    assert_eq!(b.id().await, owner.id().await);
+    s.stop().await;
+}
+
 #[tokio::test]
 async fn a_way_back_works_once_and_only_in_the_same_browser() {
     let (s, service) = (Server::start().await, Service::start().await);

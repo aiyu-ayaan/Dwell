@@ -17,38 +17,9 @@ clean() {
   cd "$folder"
   box 'rm -rf ./*' || true # they belong to ClickHouse, so they go from inside
   dc down -v --remove-orphans --timeout 1 || true
-  [ ! "${stub:-}" ] || docker rmi "$stub" >/dev/null || true
   cd /; rm -rf "$folder"
 }
 trap clean EXIT
-
-# shortcut: until the server has "deletions", a stand-in keeps the lines and deletes the person in PostgreSQL, nothing in ClickHouse. Remove it then.
-if ! grep -q 'deletions list' <<<"$(docker run --rm "$image" help 2>&1)"; then
-  echo "note: $image has no command \"deletions\", a stand-in is used"
-  stub=dwell-backup-test:$$; mkdir "$folder/stand-in"
-  cat > "$folder/stand-in/run" <<'SH'
-#!/bin/sh
-set -eu
-sql() { exec psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qAt -c "SET client_min_messages = error" -c "CREATE TABLE IF NOT EXISTS stand_in (line jsonb PRIMARY KEY)" "$@"; }
-case "$*" in
-  "deletions list") sql -c "SELECT line FROM stand_in ORDER BY 1" ;;
-  "deletions apply") sql -c "CREATE TEMP TABLE list (line jsonb)" -c "\\copy list FROM STDIN (FORMAT csv, DELIMITER E'\\x01', QUOTE E'\\x02')" \
-    -c "INSERT INTO stand_in SELECT line FROM list ON CONFLICT DO NOTHING" \
-    -c "DELETE FROM person p USING visitor v, stand_in WHERE v.person_id = p.id AND line->'visitor_hashes' ? encode(sha256(convert_to(v.app_id || ':' || v.id, 'UTF8')), 'hex')" ;;
-  *) exec dwell-server "$@" ;;
-esac
-SH
-  cat > "$folder/stand-in/Dockerfile" <<STUB
-FROM $image
-USER root
-RUN apt-get update -qq && apt-get install -qqy --no-install-recommends postgresql-client >/dev/null
-COPY --chmod=755 run /run-stand-in
-USER nobody
-ENTRYPOINT ["/run-stand-in"]
-STUB
-  docker build -q -t "$stub" "$folder/stand-in" >/dev/null
-  image=$stub
-fi
 
 cp -R --parents docker-compose.yml deploy "$folder"; cd "$folder"
 mkdir -p server/data; rm -rf deploy/certs; ./deploy/make-cert.sh >/dev/null
@@ -92,11 +63,15 @@ more() {
 }
 # forget <user>: deletes the person with a line as "deletions list" prints them
 forget() {
-  pg -c "SELECT json_build_object('app', v.app_id, 'whole_app', false, 'user_hash', NULL, 'visitor_hashes', json_build_array(encode(sha256(convert_to(v.app_id || ':' || v.id, 'UTF8')), 'hex')), 'requested_at', now()) FROM visitor v JOIN person p ON p.id = v.person_id WHERE user_id = '$1'" |
+  pg -c "SELECT json_build_object('app', v.app_id, 'whole_app', false, 'user_hash', repeat('ab', 32), 'visitor_hashes', json_build_array(encode(sha256(convert_to(v.app_id || ':' || v.id, 'UTF8')), 'hex')), 'requested_at', now()) FROM visitor v JOIN person p ON p.id = v.person_id WHERE user_id = '$1'" |
     dc run --rm -T migrate deletions apply
 }
 # without <pattern of names> <file>: some change with every deletion, and when the nightly work ran
-without() { grep -vE "^postgres\|(deletion|nightly|stand_in$1)\||deletion_id_seq" "$2"; }
+without() { grep -vE "^postgres\|(deletion|nightly$1)\||deletion_id_seq" "$2"; }
+# traces <user number>: rows of this visitor of the first app in each table of ClickHouse
+traces() {
+  local table; for table in events activity visits links; do ch "SELECT count() FROM $table WHERE app = 1 AND visitor = toUUID('00000000-0000-4000-8000-' || leftPad('$1', 12, '0'))"; done | xargs
+}
 sets() { ./deploy/restore.sh | tail -n +2 | tr -d ' '; }
 refused() { local text; ! text=$("${@:2}" 2>&1) || fail "${*:2} was not refused"; grep -q "$1" <<<"$text" || fail "not refused with \"$1\" but: $text"; echo "ok: refused, $1"; }
 
@@ -128,18 +103,33 @@ box "cp -p /tmp/kept '$file'"
 contents > after; same before after "a refused restore changed nothing"
 
 # Somebody is deleted after the last backup, and only the list of that is saved. Then everything is lost but the backups.
+found=$(traces 7); [[ " $found " != *" 0 "* ]] || fail "the test needs rows in every table: $found"
 forget user-1-7; contents > deleted; more 4; sleep 1; ./deploy/backup.sh
 box "rm -r $first/$(sets | tail -1)"
 dc down -v --timeout 1
 start=$SECONDS; ./deploy/restore.sh latest; echo "restored in $((SECONDS - start)) s"
 contents > after; same <(without '' deleted) <(without '' after) "everything is back, and the deleted person is not"
+[ "$(traces 7) $(pg -c "SELECT count(*) FROM person WHERE user_id = 'user-1-7'")" = "0 0 0 0 0" ] || fail "a deleted person came back: $(traces 7)"; echo "ok: before the backup was restored the person had $found rows in events, activity, visits, links, now none"
 [ "$(curl -s -o /dev/null -w '%{http_code}' --cacert deploy/certs/cert.pem "https://127.0.0.1:$port/health")" = 200 ] || fail "the services do not run"; echo "ok: the services run"
+
+# A backup while ClickHouse puts its files together and removes hidden rows, and while the writer does its nightly work.
+dc stop writer
+ch "INSERT INTO events SELECT 999, 'x', now64(3), now64(3), today(), generateUUIDv4(1), generateUUIDv4(2), generateUUIDv4(3), generateUUIDv4(4), 'web', '1', '', '', '', '{}' FROM numbers(20000)"
+for table in events activity visits; do ch "DELETE FROM $table WHERE app = 999"; done
+contents > before; pg -c "UPDATE nightly SET ran_at = '2000-01-01'"
+( while [ ! -e stop ]; do for table in events activity visits links; do ch "OPTIMIZE TABLE $table FINAL"; done; done ) & busy=$!
+( dc start writer ) & sleep 1; ./deploy/backup.sh; touch stop; wait $busy
+for _ in $(seq 60); do [ "$(pg -c "SELECT ran_at > now() - interval '5 minutes' FROM nightly")" = t ] && break; sleep 1; done
+[ "$(pg -c "SELECT ran_at > now() - interval '5 minutes' FROM nightly")" = t ] || fail "the nightly work did not run"
+./deploy/restore.sh latest --overwrite; contents > after
+same <(without '' before) <(without '' after) "a backup during the nightly work is good"
 
 # Somebody is deleted and no backup ran since. The database still answers, so the restore asks it.
 forget user-1-8
 ./deploy/restore.sh "$first" --overwrite
 [ "$(pg -c "SELECT count(*), count(*) FILTER (WHERE user_id IN ('user-1-7', 'user-1-8')) FROM person")" = "498|0" ] || fail "a deleted person came back"
 # In ClickHouse the server hides their events too, so only the numbers of PostgreSQL say that the rest is there.
+[ "$(traces 7) $(traces 8)" = "0 0 0 0 0 0 0 0" ] || fail "ClickHouse still has them: $(traces 7) $(traces 8)"
 contents > after; same <(without '|person|visitor|install' one | grep -E '^(postgres|table)') <(without '|person|visitor|install' after | grep -E '^(postgres|table)') "the first backup is back, without the two deleted people"
 
 box 'touch restore-pending.jsonl'; refused "a restore did not finish" ./deploy/backup.sh; box 'rm restore-pending.jsonl'
