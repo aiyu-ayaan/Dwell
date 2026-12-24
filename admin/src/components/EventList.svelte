@@ -1,5 +1,6 @@
 <!-- The names an app may send, one list for all devices. Dwell takes in every name, and only says which ones are not on the list. -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { api, message, type App, type EventName, type EventNames } from '../lib/api';
   import { note } from '../lib/toast.svelte';
   import { dayName, FIELD_KIND, PLATFORM, sayEvent } from '../lib/words';
@@ -8,21 +9,23 @@
   import Icons from './Icons.svelte';
   let { app, list, changed }: { app: App; list: EventNames; changed: () => Promise<unknown> } = $props();
   const FEW = 10, path = $derived(`/apps/${app.id}/events`), mayChange = $derived(app.role !== 'viewer');
-  let dialog = $state<HTMLDialogElement>(), confirm: Confirm, edited = $state.raw<EventName>(), title = $state(''), about = $state(''), problem = $state(''), busy = $state(false), all = $state(false);
+  let dialog = $state<HTMLDialogElement>(), heading = $state<HTMLElement>(), confirm: Confirm, edited = $state.raw<EventName>(), title = $state(''), about = $state(''), problem = $state(''), busy = $state(false), all = $state(false);
   const missing = $derived(list.events.filter(e => e.missing)), calm = $derived(list.events.filter(e => !e.missing)), arrived = $derived(list.events.filter(e => e.last));
   const kinds = (of: EventNames['differ'][number]['sent'][number]) => `${PLATFORM[of.platform]} sends ${of.kinds.map(k => FIELD_KIND[k].toLowerCase()).join(' and ')}`;
 
+  /** A row that is done goes away with its button. The keyboard then continues at the heading. */
+  async function settle() { await tick(); if (document.activeElement === document.body) heading?.focus(); }
   async function add(names: string[], text: string) {
     busy = true; problem = '';
     try { await api('POST', path, { names }); await changed(); note(text); } catch (e) { problem = message(e); }
-    busy = false;
+    busy = false; settle();
   }
   function write(e: EventName) { edited = e; title = e.title; about = e.about; problem = ''; dialog?.showModal(); }
   async function save(e: SubmitEvent) {
     e.preventDefault(); if (!edited) return;
     busy = true; problem = '';
     try { await api('PUT', `${path}/${encodeURIComponent(edited.name)}`, { title, about }); dialog?.close(); await changed(); note('Saved'); } catch (e) { problem = message(e); }
-    busy = false;
+    busy = false; settle();
   }
   const forget = (e: EventName) => { dialog?.close(); confirm.show({ title: `Take “${sayEvent(e.name, app)}” off the list?`, yes: 'Take off the list', undo: true, text: `The numbers stay, but its name and description are removed.${list.started ? ' If it arrives again, Dwell tells you.' : ''}`, act: async () => { await api('DELETE', `${path}/${encodeURIComponent(e.name)}`); await changed(); note('Taken off the list'); } }); };
   const stop = () => confirm.show({ title: 'Stop comparing with the list?', yes: 'Stop comparing', undo: true, text: 'Dwell no longer tells you about new names and different types. The list stays, and you can start again.', act: async () => { await api('DELETE', path); await changed(); note('Stopped'); } });
@@ -38,7 +41,7 @@
 
 <Confirm bind:this={confirm!} />
 <section class="card" aria-labelledby="names-title">
-  <header><h2 id="names-title">The list of names</h2><p class="soft small">One list for web, desktop and Android. A name that is not on it is still counted, and Dwell tells you.</p></header>
+  <header><h2 id="names-title" tabindex="-1" bind:this={heading}>The list of names</h2><p class="soft small">One list for web, desktop and Android. A name that is not on it is still counted, and Dwell tells you.</p></header>
   {#if !list.started}
     <div class="stack tight">
       <p>Dwell does not compare yet. {arrived.length ? `Start with the ${arrived.length === 1 ? 'one name that has' : `${arrived.length} names that have`} arrived so far. After that you hear about new names, for example when somebody makes a typing mistake.` : 'Nothing has arrived so far, so you hear about every name from the start.'}</p>
