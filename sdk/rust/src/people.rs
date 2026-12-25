@@ -166,6 +166,12 @@ impl Core {
                 self.dirty = true;
                 self.login.wanted = true;
             }
+            // Too old, and no login to ask yet: a page behind the bridge may still bring a fresh one.
+            Do::Fresh if !self.login.on => {
+                let retry = self.login.retry;
+                self.drop_link(i, a, "the sign-in token was refused, a new one is needed");
+                self.login.retry = retry;
+            }
             Do::Drop | Do::Fresh => self.drop_link(i, a, if a.status == 403 { "the sign-in token was refused, a new one is needed" } else { "the sign-in was refused and will not be sent again" }),
             Do::NewVisitor if current && !self.state.links[i].again => {
                 // Out of the list, because it goes on with the new visitor.
