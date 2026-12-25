@@ -33,18 +33,51 @@ Names follow the habit of each language (`set_consent`, `setConsent`). Nothing t
   - Without consent it does nothing. The app calls it again after consent.
   - The link is remembered as done only after the server's answer.
 - **409:** if the visitor in the link is still the current one, a new visitor starts and the link is sent again with it. If not, the link is dropped. A second 409 for the same link drops it.
-- **403:** the link is dropped and `status` says that a new token is needed. Since 2026-12-25 the answer also says why (`expired`, `refused`, `off`, `deleted`, see the [contract](../../contract/README.md#say-who-signed-in)). The libraries do not use the word yet (#25).
+- **403:** the link is dropped and `status` says that a new token is needed. Since 2026-12-25 the answer also says why (`expired`, `refused`, `off`, `deleted`, see the [contract](../../contract/README.md#say-who-signed-in)). `expired` is `fresh` below, and after `deleted` the library does not try this person again (#25).
 
-### Consent and deletion, for the next version
+### Following the app's own login (#25)
 
-The server part is built since 2026-12-25 ([contract](../../contract/README.md#say-what-somebody-allows)), the libraries do not use it yet. What they have to do:
+Written on 2026-12-25, for all three libraries. The app says once, at `start`, how to find out who is signed in. After that it calls neither `identify` nor `reset`.
+
+`login` has two parts:
+
+- **`token(fresh)`** answers without blocking the interface. `fresh` asks for a new token instead of a saved one. There are three answers: a token, **nobody**, or **unknown** (not ready yet, offline, an error, or no answer within 10 seconds). Each language tells nobody and unknown apart in its own way, and unknown never signs anybody out.
+- **`on_change`** (optional) gets a function to call when the login changed. Without it a change is noticed later, and until then events belong to the person before.
+
+When the library asks: at the start, when the app comes to the front, after `set_consent(true)`, when `on_change` says so, and every 5 minutes while in use. One question at a time. Without consent it never asks.
+
+What follows is in the cases under `logins`. `before` is the `sub` the present visitor has or waits to get. The token is read without checking the signature, as in `identify`.
+
+| `do` | Meaning |
+| --- | --- |
+| `nothing` | No request, no change |
+| `link` | As `identify` |
+| `new_visitor` | As `reset` |
+| `new_visitor_and_link` | As `reset`, then `identify` |
+
+Somebody the server refused has used the visitor too. So the next person gets a new one, although nobody was linked.
+
+- **`fresh`** in `identify_answers`: with `login`, ask once with `fresh` and send that token for the same visitor, if it is for the same `sub`. If that is refused as expired too, or without `login`, it is a `drop`.
+- **After a `drop`** the library does not send this `sub` again until the app said nobody or somebody else, or the app starts again. After the word `deleted` a new start is not enough: that is remembered with the state. Otherwise a deleted person would come back only because a device was still signed in.
+- With `login`, calls to `identify` and `reset` do nothing and `status` says so. Without it they work as before.
+- Tokens are never logged and never in `status`.
+- **One owner.** In Electron and Tauri the process that owns the IDs follows the login. The login itself often lives in the page, so the page can hand its `login` to the owner over the bridge that exists. If several windows do that, the last answer that is not unknown counts.
+- **Firebase** says nobody for a moment at each start, before it has read its own storage. That must be unknown. So its adapter waits until it is ready.
+
+### Consent and deletion, in all three libraries
+
+The server part is described in the [contract](../../contract/README.md#say-what-somebody-allows). What the libraries do:
 
 - `set_consent` also puts the choice into the list of links and feedback, with the time of the choice. Only the last choice for a purpose has to wait there. It is sent before links and events, also after a no, when nothing else may be sent. `do` in the cases (`consent_answers`) says what follows.
+- The same answer again is not sent twice. An app may call `set_consent` at each start, and that must not undo a no from another device.
 - `visitor` is sent only if the server has confirmed the link of the present visitor. A no while a link still waits is therefore sent without it, and the link is deleted with the no. The no then belongs to the device.
 - A no from elsewhere (`refused_purposes`, `refused_visitors`) acts like `set_consent(false)` on the device, but is not sent. `status` says that it came from another device, so the app can ask again.
+- The login is still asked after a no from elsewhere, as long as the device itself has a yes. Otherwise nobody would notice that another person signs in. Nothing about it is sent.
 - A no from elsewhere stays until the next `set_consent(true)` here, or until another person signs in: before `reset`, the choice was that of the person who left. What the device itself had said counts again after `reset`.
 - `deleted_visitors` with the present visitor: a new visitor and session start, as in `reset`. No sign-in is sent again by itself.
 - A library must not start recording because a list is empty or missing. Only a yes on this device does that.
+- A token from a question for a saved one never replaces an expired one. Only a fresh one does.
+- A server without `/v1/consent` holds back everything behind the choice, so the server is updated before the app.
 
 ## Events the library sends itself
 
@@ -213,4 +246,4 @@ Until somebody agrees, nothing is recorded, and Overview and Reports stay empty 
 
 ## Not in the first version
 
-Surveys with questions made in the admin app, the inbox and push, and the live connection: the server has no request for them yet. Sending consent to the server: the server is ready, see [above](#consent-and-deletion-for-the-next-version). Page views are not recorded by themselves, because addresses of pages can hold secrets; the app calls `track`.
+Surveys with questions made in the admin app, the inbox and push, and the live connection: the server has no request for them yet. Page views are not recorded by themselves, because addresses of pages can hold secrets; the app calls `track`.

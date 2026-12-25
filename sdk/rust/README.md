@@ -6,6 +6,8 @@ MIT. For desktop programs, and for the Rust side of Tauri apps. It sends events,
 
 The library does not fail, does not block and does not need the network. When Dwell is down, events wait on the device.
 
+**Update the Dwell server before the app.** A server without `/v1/consent` answers this library's choice about consent with an error. The choice goes first, so everything else waits until the server is updated.
+
 ## Install
 
 Not on crates.io yet. It needs Rust 1.89 or newer and, to build the TLS library, a C compiler.
@@ -34,6 +36,7 @@ Start it once and keep it. A clone is the same one and can go to any thread. The
 | `.system("linux")` | `windows`, `macos`, `linux`, `android`, `ios` or `chromeos` | The system it was built for |
 | `.system_version("10.0.22631")` | For lines of controls. The library does not look it up | Empty |
 | `.controls(…)` | See [Controls](#controls) | |
+| `.login(…)` | Who is signed in, see [Sign-in](#sign-in) | Nobody |
 
 ## Consent
 
@@ -46,6 +49,8 @@ dwell.set_consent(false);  // or not, or changed their mind
 - **A no is a file of its own, `refused`.** It says no when `set_consent(false)` returns, however slow the disk is, so it also holds if the program is killed right after. Against a power cut the call waits for the disk too, but at most a second. If the file cannot be written, `status().problem` says so, and the no may then count only until the program ends.
 - The answer counts for every process that uses the folder. Each one looks at the file before it sends anything, and after each call. So the first event in another process right after a yes can be missing. The file remembers the last no even after a yes, so every process still deletes what waited before that no.
 - **A request that is already on its way cannot be called back.** What it carries may still arrive after a no.
+- **The server gets the choice too**, as soon as it can be reached. A no of somebody who is signed in counts on all their devices. The yes counts only here.
+- `status().refused_elsewhere` says that the person said no on another device. Nothing is recorded here then either. You may ask again: `set_consent(true)` counts from that moment.
 - What happens before a yes is not kept for later.
 - A no deletes events and sign-in links that still wait on the device. It does not delete what the server already has.
 
@@ -67,12 +72,36 @@ dwell.set_in_use(false);  // it is not, or there was no input for 5 minutes
 
 ## Sign-in
 
+Give the library a way to ask your login, once. It then notices every sign-in and sign-out by itself.
+
+```rust
+use dwell::Login;
+
+let config = config.login(move |fresh| match account.id_token(fresh) {
+    Ok(Some(token)) => Login::Token(token),
+    Ok(None) => Login::Nobody,
+    Err(_) => Login::Unknown,  // offline or not ready. Never say Nobody here, or somebody is signed out
+});
+dwell.login_changed();  // best after each sign-in and sign-out, so that it looks at once
+```
+
+- The token is the **ID token** of your login service (OpenID Connect: Firebase Authentication, Auth0, Keycloak and others), not the access token. Choose the service in Dwell under the settings of the app. Or it is a JWT that your backend signs, see the [contract](../../contract/README.md#say-who-signed-in).
+- `fresh` is `true` when the server found the token too old. Get a new one then, not the saved one.
+- The function runs on a thread of its own, so it may use the network. After 10 seconds its answer counts as `Unknown`.
+- It is asked at the start, when the app comes to the front (`set_in_use`), after a yes, every 5 minutes in use, and after `login_changed`. Never without consent.
+- Until the library notices a sign-out, what happens belongs to the person before. `login_changed` makes that gap as short as it can be.
+- If the server refuses somebody, `status().problem` says so, and that person is tried again at the next start or sign-in. Tokens are in no log and not in `status`.
+
+If the library cannot ask your login, tell it instead: `dwell.login_says(Login::Token(token))` at the start and after each change, `Login::Nobody` after a sign-out, and a new token when `status().needs_token` is true.
+
+### Without a login to ask
+
 ```rust
 dwell.identify(token);  // after a sign-in, at each start while signed in, and after a later consent
 dwell.reset();          // at sign-out
 ```
 
-`token` is a JWT from your backend, signed with the key for sign-ins of this app. The [contract](../../contract/README.md#say-who-signed-in) says how to make it. That key never goes into an app. Without the network the link waits. If the server refuses the token, `status().problem` says that a new one is needed.
+With a login these two do nothing, and `status().problem` says so.
 
 ## Controls
 

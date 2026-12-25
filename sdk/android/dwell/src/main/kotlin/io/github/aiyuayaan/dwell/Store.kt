@@ -182,21 +182,24 @@ internal class Store(private val file: File, private val maxBytes: Long) {
     fun addFirst(ask: Ask, id: String, person: String, text: String, tries: Int = 0) =
         db.execSQL("INSERT INTO first (ask, id, person, text, tries) VALUES (?, ?, ?, ?, ?)", arrayOf<Any>(ask.name, id, person, text, tries))
 
-    fun first(): First? = change {
-        var row = oldest()
+    /** `skip`: the visitor whose link waits for a fresh token. */
+    fun first(skip: String = ""): First? = change {
+        var row = oldest(skip)
         while (row != null && !(isId(row.id) && (row.ask == Ask.LINK || parse(row.text)?.opt("id") == row.id))) {
             delete(row)
             count(INVALID, 1)
-            row = oldest()
+            row = oldest(skip)
         }
         row
     }
 
-    private fun oldest() = firsts("ORDER BY seq LIMIT 1").firstOrNull()
+    private fun oldest(skip: String) = firsts("WHERE NOT (ask = 'LINK' AND id = '$skip') ORDER BY seq LIMIT 1").firstOrNull()
 
     fun link(visitor: String): First? = firsts("WHERE ask = 'LINK' AND id = '$visitor'").firstOrNull()
 
     fun has(row: First): Boolean = firsts("WHERE seq = ${row.seq}").isNotEmpty()
+
+    fun messages(): Int = DatabaseUtils.queryNumEntries(db, "first").toInt()
 
     fun delete(row: First) = db.execSQL("DELETE FROM first WHERE seq = ${row.seq}")
 

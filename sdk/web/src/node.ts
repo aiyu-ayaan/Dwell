@@ -13,6 +13,7 @@ import { type Change, type Row, MemoryStore, nothingLost } from './store.ts';
 
 export type * from './core.ts';
 export type * from './controls.ts';
+export type { Login, SignedIn } from './login.ts';
 export type { Kind, Props, Values } from './rules.ts';
 
 const MAX = 50_000_000, GARBAGE = 1_000_000, BEAT = 30_000, STALE = 120_000;
@@ -160,12 +161,17 @@ class NodeCore extends Core implements NodeDwell {
       case 'track': return typeof a === 'string' && group(b) ? done(this.track(a, (b ?? undefined) as Props | undefined)) : wrong('track needs a name and may have properties.');
       case 'identify': return typeof a === 'string' ? done(this.identify(a)) : wrong('identify needs a token.');
       case 'reset': return done(this.reset());
+      case 'login': {
+        const { says, token } = isGroup(a) ? a : {};
+        if (says === 'token' ? typeof token !== 'string' : says !== 'nobody' && says !== 'unknown') return wrong('login needs what the login says.');
+        return done(await this.loginSays(says === 'token' ? token as string : says === 'nobody' ? null : undefined));
+      }
       case 'feedback': return this.feedback(a as Kind, (b ?? null) as number | null, (c ?? '') as string);
       case 'setDetails': return isGroup(a) ? done(this.setDetails(a as Details)) : wrong('setDetails needs an object.');
       case 'setInUse': return typeof a === 'boolean' ? done(this.setInUse(a)) : wrong('setInUse needs true or false.');
       case 'status': return this.status();
       case 'flush': return done(await this.flush());
-      case 'config.snapshot': return this.config.snapshot();
+      case 'config.snapshot': return { ...this.config.snapshot(), needsToken: await this.needsToken() }; // the page looks here once a minute anyway
       case 'config.refresh': return this.config.refresh();
       case 'config.apply': return this.config.apply();
       default: return wrong(`Unknown method ${String(method).slice(0, 100)}.`);

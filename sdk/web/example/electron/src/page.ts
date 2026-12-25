@@ -6,15 +6,18 @@ import { openFeedback } from '/sdk/feedback.js';
 declare global { interface Window { example: { call(method: string, args: unknown[]): Promise<unknown>; token(): Promise<string> } } }
 
 const $ = (id: string) => document.getElementById(id)!, on = (id: string, run: () => unknown) => $(id).addEventListener('click', async () => { await run(); await show(); });
-const dwell = await connectDwell(window.example.call);
+// `login` says who is signed in, so the page calls neither identify nor reset.
+const signedIn = () => localStorage.getItem('user') === '7';
+let loginChanged = () => {};
+const dwell = await connectDwell(window.example.call, {
+  token: () => signedIn() ? window.example.token() : null,
+  onChange: changed => { loginChanged = changed; },
+});
 
 // 2. Consent. Before a yes nothing is recorded, so Overview and Reports stay empty for this person.
-const signedIn = () => localStorage.getItem('user') === '7';
-const identify = async () => { if (signedIn()) dwell.identify(await window.example.token()); };
 function answer(yes: boolean) {
   localStorage.setItem('answer', yes ? 'yes' : 'no');
   dwell.setConsent(yes);
-  if (yes) return identify(); // before the consent it did nothing
 }
 on('yes', () => answer(true)); on('no', () => answer(false));
 
@@ -23,8 +26,8 @@ on('open', () => dwell.track('document_opened'));
 on('export', () => dwell.track('document_exported', { format: 'pdf' }));
 
 // 4. and 5. Sign-in and sign-out
-on('sign-in', () => { localStorage.setItem('user', '7'); return identify(); });
-on('sign-out', () => { localStorage.removeItem('user'); dwell.reset(); });
+on('sign-in', () => { localStorage.setItem('user', '7'); loginChanged(); });
+on('sign-out', () => { localStorage.removeItem('user'); loginChanged(); });
 
 // 6. Controls
 dwell.config.onChange(show);
@@ -40,4 +43,4 @@ async function show() {
   $('question').hidden = localStorage.getItem('answer') !== null;
   $('status').textContent = JSON.stringify({ ...await dwell.status(), controls: dwell.config.info() }, null, 2);
 }
-void identify(); void show(); setInterval(show, 2000);
+void show(); setInterval(show, 2000);

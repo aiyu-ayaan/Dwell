@@ -16,8 +16,8 @@ export interface Platform {
   clock: Clock;
   fetch: typeof fetch;
   random(): number;
-  /** Runs only while no other tab does the same. */
-  alone(run: () => Promise<void>): Promise<void>;
+  /** Runs only while no other tab does the same: sending, or looking who is signed in. */
+  alone(run: () => Promise<void>, what?: string): Promise<void>;
   about(): { language?: string; system?: string; system_version?: string };
   /** A website starts again with each page. That neither ends a waiting time nor opens the app again. */
   pages: boolean;

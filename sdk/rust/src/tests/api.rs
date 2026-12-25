@@ -91,7 +91,7 @@ fn a_page_calls_with_the_names_of_the_typescript_library() {
     let status = dwell.call("status", json!([])).unwrap();
     let mut keys: Vec<_> = status.as_object().unwrap().keys().map(String::as_str).collect();
     keys.sort();
-    assert_eq!(keys, ["consent", "dropped", "lastSent", "messages", "problem", "saved", "waiting"]);
+    assert_eq!(keys, ["consent", "dropped", "lastSent", "messages", "needsToken", "problem", "refusedElsewhere", "saved", "waiting"]);
     assert_eq!((&status["waiting"], &status["messages"], &status["dropped"]), (&json!(0), &json!(0), &json!({ "full": 0, "refused": 0, "invalid": 0 })));
 }
 

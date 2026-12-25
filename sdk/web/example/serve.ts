@@ -44,6 +44,7 @@ await listen(4401, async (request, response) => {
     for (const event of body.events) events.set(event.event_id, event);
     return say({ batch: body.batch, accepted: body.events.length, refused: [] });
   }
+  if (request.url === '/v1/consent') return say({ install: body.install, refused_purposes: [] });
   if (request.url === '/v1/identify') { links.push({ visitor: body.visitor }); return say({ visitor: body.visitor }); }
   if (request.url === '/v1/feedback') { feedback.set(body.id, body); return say({ id: body.id }); }
   if (request.headers['if-none-match'] === '"1"') return void response.writeHead(304).end();

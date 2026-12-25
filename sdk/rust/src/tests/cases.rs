@@ -1,5 +1,5 @@
 //! Every library runs the cases in contract/cases.json. Answers come over a real connection.
-use super::fake::{App, START};
+use super::fake::{App, START, token};
 use super::folder;
 use super::server::{Asked, Server, answer};
 use crate::core::Next;
@@ -27,7 +27,7 @@ fn nested(levels: u64) -> Props { crate::props! { "p" => (1..levels).fold(json!(
 fn says(case: &Value, a: &Asked) -> String {
     if case["status"] == 0 { return String::new() }
     let mut body = case["body"].as_str().unwrap().to_string();
-    for (name, value) in [("$batch", &a.body["batch"]), ("$event", &a.body["events"][1]["event_id"]), ("$visitor", &a.body["visitor"]), ("$id", &a.body["id"])] {
+    for (name, value) in [("$batch", &a.body["batch"]), ("$event", &a.body["events"][1]["event_id"]), ("$visitor", &a.body["visitor"]), ("$id", &a.body["id"]), ("$install", &a.body["install"])] {
         body = body.replace(name, value.as_str().unwrap_or(""));
     }
     let headers: String = case["headers"].as_object().into_iter().flatten().map(|(k, v)| format!("{k}: {}\r\n", v.as_str().unwrap())).collect();
@@ -100,7 +100,8 @@ fn answers_to_a_sign_in() {
         one(&mut app);
         match case["do"].as_str().unwrap() {
             "delete" => assert_eq!((app.core.state.person.as_deref(), app.core.state.links.len()), (Some("7"), 0), "{case}"),
-            "drop" => assert!(app.core.state.links.is_empty() && app.core.state.person.is_none() && app.status().problem.is_some() && app.asks().is_none(), "{case}"),
+            // Without a login to ask, too old is refused.
+            "fresh" | "drop" => assert!(app.core.state.links.is_empty() && app.core.state.person.is_none() && app.status().problem.is_some() && app.asks().is_none(), "{case}"),
             "new_visitor" => {
                 assert_ne!(app.core.state.visitor, visitor);
                 assert_eq!(app.core.state.links[0].visitor, app.core.state.visitor);
@@ -108,6 +109,70 @@ fn answers_to_a_sign_in() {
                 assert!(app.core.state.links.is_empty() && app.asks().is_none(), "a second 409 ends it");
             }
             _ => { check_wait(&mut app, &case, one); assert_eq!(app.core.state.links.len(), 1, "{case}") }
+        }
+    }
+}
+
+#[test]
+fn a_login_is_asked_once_for_a_fresh_token() {
+    for case in cases("identify_answers").into_iter().filter(|c| ["fresh", "drop"].contains(&c["do"].as_str().unwrap())) {
+        let (mut app, _server) = app(&case);
+        app.core.login_says(crate::Login::Token(token("7")));
+        one(&mut app);
+        assert_eq!(app.status().needs_token, case["do"] == "fresh", "{case}");
+        assert_eq!(app.asks(), None, "{case}");
+        app.core.login_says(crate::Login::Token(token("7")));
+        if case["do"] == "fresh" { one(&mut app) }
+        assert!(app.asks().is_none() && !app.status().needs_token && app.status().problem.is_some(), "{case}");
+        app.core.login_says(crate::Login::Token(token("7")));
+        assert_eq!(app.asks(), None, "not the same person again: {case}");
+        // The next start may try once more, but not for somebody who was deleted.
+        let mut app = app.again(START + 1000);
+        app.core.login_says(crate::Login::Token(token("7")));
+        assert_eq!(app.asks().is_some(), !case["body"].as_str().unwrap().contains("deleted"), "{case}");
+    }
+}
+
+#[test]
+fn what_a_login_says() {
+    for case in cases("logins") {
+        let mut app = App::new("logins");
+        app.consent(true);
+        for (person, answer) in [("before", super::fake::says(200, "")), ("refused", super::fake::says(403, "{}"))] {
+            let Some(sub) = case[person].as_str() else { continue };
+            app.core.login_says(crate::Login::Token(token(sub)));
+            let (_, body) = app.asks().unwrap();
+            app.gets(if person == "before" { super::fake::says(200, json!({ "visitor": body["visitor"] })) } else { answer });
+        }
+        let visitor = app.core.state.visitor;
+        let says = match case["says"].as_str().unwrap() {
+            "nobody" => crate::Login::Nobody,
+            "unknown" => crate::Login::Unknown,
+            "not a token" => crate::Login::Token("not a token".into()),
+            sub => crate::Login::Token(token(sub)),
+        };
+        app.core.login_says(says);
+        let did = (app.core.state.visitor != visitor, app.asks().map(|(path, body)| (path, body["visitor"].clone())));
+        let link = Some(("/v1/identify".to_string(), json!(app.core.state.visitor)));
+        assert_eq!(did, match case["do"].as_str().unwrap() { "nothing" => (false, None), "link" => (false, link), "new_visitor" => (true, None), _ => (true, link) }, "{case}");
+    }
+}
+
+#[test]
+fn answers_to_a_choice() {
+    for case in cases("consent_answers") {
+        let (mut app, _server) = app(&case);
+        app.core.choose(app.at(), true);
+        app.track("a");
+        one(&mut app);
+        let left = app.core.state.choice.is_some();
+        match case["do"].as_str().unwrap() {
+            "delete" => {
+                let no = case["refused"].as_array().unwrap().contains(&json!("analytics"));
+                assert_eq!((left, app.status().problem.clone(), app.status().consent, app.status().refused_elsewhere, app.names().is_empty()), (false, None, !no, no, no), "{case}");
+            }
+            "drop" => assert!(!left && app.status().problem.is_some() && app.status().consent, "{case}"),
+            _ => { check_wait(&mut app, &case, one); assert!(left && app.status().consent, "{case}") }
         }
     }
 }

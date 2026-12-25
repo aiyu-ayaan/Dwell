@@ -90,6 +90,7 @@ export class FakeServer {
       }
       return receipt(body);
     }
+    if (path === '/v1/consent') return { status: 200, body: JSON.stringify({ install: body.install, refused_purposes: [] }) };
     if (path === '/v1/identify') { this.links.push(body.visitor); return { status: 200, body: JSON.stringify({ visitor: body.visitor }) }; }
     if (path === '/v1/feedback') { this.feedback.set(body.id, body); return { status: 200, body: JSON.stringify({ id: body.id }) }; }
     const etag = JSON.stringify(JSON.stringify(this.values).length + JSON.stringify(this.values).replace(/"/g, ''));

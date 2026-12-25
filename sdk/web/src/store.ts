@@ -4,8 +4,8 @@ import { type Kind } from './rules.ts';
 /** `text` is the event as it is sent. `forward` and `run` stay on the device and find its age when the clock changed. */
 export interface Row { id: string; name: string; ts: number; forward: number; run: string; text: string; size: number }
 export interface Lost { full: number; refused: number; invalid: number }
-/** What is sent before events and never removed to make room. A link has the ID of its visitor. */
-export type Item = { id: string; link: { sub: string; token: string; again: boolean } } | { id: string; feedback: { version: string; kind: Kind; score: number | null; message: string } };
+/** What is sent before events and never removed to make room. A link has the ID of its visitor. `tried`: a fresh token was asked for once. `stale`: it still waits for that. */
+export type Item = { id: string; link: { sub: string; token: string; again: boolean; tried?: boolean; stale?: boolean } } | { id: string; feedback: { version: string; kind: Kind; score: number | null; message: string } };
 
 export interface Store {
   /** False when everything is lost at the end of the page or process. */

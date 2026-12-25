@@ -60,7 +60,8 @@ internal fun valid(kind: FeedbackKind, score: Int?, message: String): Boolean =
 /** The person in a sign-in token. The signature is for the server to check. */
 internal fun person(token: String): String? = try {
     val middle = Base64.decode(token.split('.')[1], Base64.URL_SAFE or Base64.NO_PADDING)
-    JSONObject(String(middle)).getString("sub").takeIf { it.isNotEmpty() }
+    // Text only, as the server wants it.
+    (JSONObject(String(middle)).opt("sub") as? String)?.takeIf { it.isNotBlank() }
 } catch (_: JSONException) {
     null
 } catch (_: RuntimeException) {

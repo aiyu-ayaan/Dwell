@@ -95,7 +95,7 @@ class ContractTest {
             assertEquals(token("7"), sent.getString("token"))
             when (case.getString("do")) {
                 "delete" -> { client.identify(token("7")); assertEquals("$what: linked already", 1, asked().size) }
-                "drop" -> { phone.pass(3 * MINUTE); assertEquals(what, 1, asked().size); assertNotNull(what, client.status.problem) }
+                "drop", "fresh" -> { phone.pass(3 * MINUTE); assertEquals(what, 1, asked().size); assertNotNull(what, client.status.problem) }
                 "new_visitor" -> {
                     assertEquals(what, 2, asked().size)
                     assertNotEquals(what, sent.getString("visitor"), asked()[1].json.getString("visitor"))
@@ -208,7 +208,7 @@ class ContractTest {
     @Test fun waits_of_a_server_that_stays_broken() = TinyServer({ Reply(500) }).use { server ->
         val phone = Phone(folder.newFolder(), server)
         val client = phone.client()
-        client.setConsent(true)
+        client.agree(server)
         client.track("x", emptyMap())
         client.flush()
         for (seconds in listOf(10L, 20, 40, 80, 160, 320, 640, 1280, 2560, 3600, 3600)) {

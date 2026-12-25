@@ -14,6 +14,7 @@ mod bridge;
 mod check;
 mod controls;
 mod core;
+mod login;
 mod people;
 mod queue;
 mod run;
@@ -22,6 +23,7 @@ mod world;
 
 pub use controls::{Apply, ConfigInfo, ControlSettings, Controls, Refreshed, Source};
 pub use dwell_contract::{FeedbackKind, Platform};
+pub use login::Login;
 pub use serde_json::Value;
 pub use state::Dropped;
 use core::{Core, Shared};
@@ -63,12 +65,13 @@ pub struct Config {
     system_version: String,
     controls: ControlSettings,
     max_bytes: u64,
+    login: Option<login::Ask>,
 }
 
 impl Config {
     /// `folder` is where the app keeps its own data. Dwell makes a folder `dwell` in it.
     pub fn new(url: impl Into<String>, app_key: impl Into<String>, version: impl Into<String>, folder: impl Into<PathBuf>) -> Self {
-        Self { url: url.into(), app_key: app_key.into(), version: version.into(), folder: folder.into(), platform: Platform::Desktop, language: String::new(), system: std::env::consts::OS.into(), system_version: String::new(), controls: ControlSettings::default(), max_bytes: 50 << 20 }
+        Self { url: url.into(), app_key: app_key.into(), version: version.into(), folder: folder.into(), platform: Platform::Desktop, language: String::new(), system: std::env::consts::OS.into(), system_version: String::new(), controls: ControlSettings::default(), max_bytes: 50 << 20, login: None }
     }
     /// Desktop, unless said otherwise.
     pub fn platform(self, platform: Platform) -> Self { Self { platform, ..self } }
@@ -79,6 +82,11 @@ impl Config {
     /// Numbers and dots, for example "10.0.22631".
     pub fn system_version(self, version: impl Into<String>) -> Self { Self { system_version: version.into(), ..self } }
     pub fn controls(self, controls: ControlSettings) -> Self { Self { controls, ..self } }
+    /// How to find out who is signed in. The library then follows the login by itself, and the app calls neither `identify` nor `reset`.
+    ///
+    /// `token` is called on a thread of its own, so it may wait for the network, at most 10 seconds. `true` asks for a new token instead of a saved one.
+    /// It is asked at the start, when the app comes to the front, after a yes, every 5 minutes in use, and after [`Dwell::login_changed`]. Never without consent.
+    pub fn login(self, token: impl Fn(bool) -> Login + Send + Sync + 'static) -> Self { Self { login: Some(login::Ask(Arc::new(token))), ..self } }
 }
 
 /// How long a call may wait for the disk.
@@ -112,7 +120,7 @@ impl Dwell {
         Self(Arc::new(Inner { shared: core.shared.clone(), world, install: core.state.install, platform: core.config.platform, version: core.config.version.clone(), refusal: state::refusal(&core.config.folder), thread: OnceLock::new() }))
     }
 
-    /// Remembered: it is on the disk when this returns, which takes a moment and at most a second. Before the first `true` no event is kept or sent. `false` deletes what waits, and counts for every process that uses the folder.
+    /// Remembered: it is on the disk when this returns, which takes a moment and at most a second. Before the first `true` no event is kept or sent. `false` deletes what waits, and counts for every process that uses the folder. The server gets the choice too: a no of somebody who is signed in counts on all their devices.
     pub fn set_consent(&self, analytics: bool) {
         let (at, (tell, told)) = (self.0.world.at(), channel());
         self.0.shared.answers.fetch_add(1, SeqCst);
@@ -128,14 +136,20 @@ impl Dwell {
         self.0.tell(move |core| core.track(at, id, &name, props));
     }
 
-    /// After a sign-in, with the token from your backend. An app can call it at each start. Does nothing before consent.
+    /// Somebody signed in or out, so ask the [`login`](Config::login) now. Without this the library notices it within 5 minutes of use, and what happens until then belongs to the person before.
+    pub fn login_changed(&self) { self.0.tell(Core::login_changed) }
+
+    /// For a login that the library cannot ask, for example one in a page: call it at the start, after each sign-in and sign-out, and when [`Status::needs_token`] is true.
+    pub fn login_says(&self, login: Login) { self.0.tell(move |core| core.login_says(login)) }
+
+    /// Only without a [`login`](Config::login). After a sign-in, with the token from your backend. An app can call it at each start. Does nothing before consent.
     pub fn identify(&self, token: impl Into<String>) {
         let token = token.into();
         self.0.tell(move |core| core.identify(token));
     }
 
-    /// At sign-out: the next person is somebody else.
-    pub fn reset(&self) { self.0.tell(Core::new_visitor) }
+    /// Only without a [`login`](Config::login). At sign-out: the next person is somebody else.
+    pub fn reset(&self) { self.0.tell(Core::reset) }
 
     /// Saves it for sending, also without consent, and says at once whether it is valid. A rating needs a score from 1 to 5, the others a message of at most 5,000 characters.
     pub fn feedback(&self, kind: FeedbackKind, score: Option<i16>, message: impl Into<String>) -> bool {
@@ -199,9 +213,13 @@ impl Drop for Inner { fn drop(&mut self) { self.close(Duration::ZERO) } }
 pub struct Status {
     /// Whether the person agreed. Before that nothing is recorded.
     pub consent: bool,
+    /// The person said no on another device, so nothing is recorded here either. The app may ask again.
+    pub refused_elsewhere: bool,
+    /// The token of the login was too old. Only for [`Dwell::login_says`]: call it with a new one.
+    pub needs_token: bool,
     /// Events that are not sent yet.
     pub waiting: usize,
-    /// Sign-in links and feedback that are not sent yet.
+    /// Choices about consent, sign-in links and feedback that are not sent yet.
     pub messages: usize,
     /// Lost events since the last report about them.
     pub dropped: Dropped,

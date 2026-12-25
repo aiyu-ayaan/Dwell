@@ -1,6 +1,8 @@
 //! Everything the library decides, without threads: what is kept, what is sent next, and what an answer changes.
 use crate::answer::{self, Do, Pace};
 use crate::controls::{Asking, Controls, good_details};
+use crate::login::Following;
+use crate::people::Chosen;
 use crate::queue::Queue;
 use crate::state::{self, Disk, Dropped, Said, State};
 use crate::world::{self, Answer, At, Request, World};
@@ -60,6 +62,7 @@ pub struct Core {
     pub busy: Option<Busy>,
     pub pace: Pace,
     pub asking: Asking,
+    pub login: Following,
     pub problem: Option<String>,
     /// Stays until there is a new token, also when sending events works.
     pub sign_in_problem: Option<String>,
@@ -80,7 +83,7 @@ pub struct Shared {
 pub type Job = Box<dyn FnOnce(&mut Core) + Send>;
 
 /// The one request that is on its way.
-pub enum Busy { Controls, Link(Uuid, String), Feedback(Uuid), Batch(Sent) }
+pub enum Busy { Controls, Consent(Chosen), Link(Uuid, String), Feedback(Uuid), Batch(Sent) }
 
 pub struct Sent {
     batch: Uuid,
@@ -103,7 +106,7 @@ impl Core {
         let shared = Arc::new(Shared { status: Mutex::default(), controls: Controls::new(&config.controls, &state.controls, jobs.clone()), jobs, answers: AtomicUsize::new(0) });
         let core = Self {
             url: world::address(&config.url), queue: Queue::in_memory(config.max_bytes), dirty: true,
-            in_use: false, leaving: None, left: None, away: false, opened: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), asking: Asking::new(), problem: None, sign_in_problem: None, closing: None,
+            in_use: false, leaving: None, left: None, away: false, opened: false, last: None, go: false, limit: BATCH_EVENTS, busy: None, pace: Pace::default(), asking: Asking::new(), login: Following::new(config.login.clone()), problem: None, sign_in_problem: None, closing: None,
             config, world, shared, state, disk,
         };
         core.show();
@@ -122,6 +125,10 @@ impl Core {
             self.save();
             self.queue.repair();
         }
+        // A no that this file does not know: the app was killed in between, or another process heard it.
+        if self.state.said == Some(true) && !self.state.analytics && self.disk.events().is_some() { self.choose(self.world.at(), false) }
+        // The app was killed before a no from elsewhere had deleted everything.
+        if self.state.elsewhere { self.queue.clear() }
         // The state is not saved with each event, so the last event knows better.
         if let Some(w) = self.queue.iter().next_back().filter(|w| w.event.visitor == self.state.visitor) {
             self.state.session = Some(w.event.session);
@@ -139,6 +146,11 @@ impl Core {
             Err(_) => if !yes || state::answer(&self.disk.refusal).is_none_or(|said| said.yes) { self.answer_consent(at, yes) }
         }
         self.disk.answer_problem = saved.err().map(|e| format!("the answer about consent could not be saved: {e}"));
+        // A no on the disk was stronger.
+        if self.state.analytics != yes { return }
+        let elsewhere = yes && std::mem::take(&mut self.state.elsewhere);
+        if elsewhere || self.state.said != Some(yes) { self.choose(at, yes) }
+        if yes { self.login.wanted = true; self.resume(at) }
     }
 
     /// What waited before a no goes, also when there was a yes since.
@@ -155,19 +167,25 @@ impl Core {
         if yes == self.state.analytics && (yes || self.queue.len() + self.state.links.len() == 0) { return }
         self.state.analytics = yes;
         self.dirty = true;
-        if !yes { self.state.links.clear(); self.state.session = None; self.save() }
-        if yes {
-            if self.in_use && !self.opened { self.record(at, Uuid::now_v7(), OPENED, Props::new()) }
-        } else {
-            self.opened = false;
-            self.queue.clear();
-            if let Some(Busy::Batch(sent)) = &mut self.busy { sent.ids.clear() }
-        }
+        if yes { self.login.wanted = true; self.resume(at) } else { self.state.elsewhere = false; self.forget() }
     }
+
+    /// Everything that waits goes, except feedback and the choice itself.
+    pub fn forget(&mut self) {
+        self.state.links.clear();
+        self.state.session = None;
+        self.save();
+        self.opened = false;
+        self.queue.clear();
+        if let Some(Busy::Batch(sent)) = &mut self.busy { sent.ids.clear() }
+    }
+
+    /// Recording begins again while the app is in use.
+    pub fn resume(&mut self, at: At) { if self.in_use && !self.opened { self.record(at, Uuid::now_v7(), OPENED, Props::new()) } }
 
     /// Without `props` the event was not valid.
     pub fn track(&mut self, at: At, id: Uuid, name: &str, props: Option<Props>) {
-        if !self.state.analytics { return }
+        if !self.allowed() { return }
         // The timer may be late, for example after the laptop slept.
         self.leave_when_due(at.forward);
         match props {
@@ -187,6 +205,7 @@ impl Core {
             if !self.opened { self.record(at, Uuid::now_v7(), OPENED, Props::new()) }
             self.pace.hurry();
             self.asking.pace.hurry();
+            self.login.wanted = true;
         } else if self.in_use && self.leaving.is_none() { self.leaving = Some(at) }
     }
 
@@ -228,7 +247,7 @@ impl Core {
     }
 
     fn record(&mut self, at: At, id: Uuid, name: &str, props: Props) {
-        if !self.state.analytics { return }
+        if !self.allowed() { return }
         if !self.session_runs(at) {
             // The end of a session that is long over is not a new visit.
             if name == CLOSED { return }
@@ -268,16 +287,21 @@ impl Core {
         if let Some(said) = state::answer(&self.disk.refusal) {
             // A yes of this app has its place between the events, and its job comes there.
             let turn_on = said.yes && self.shared.answers.load(SeqCst) == 0;
+            let before = self.state.analytics;
             self.follow(at, said, turn_on);
+            // Somebody answered in another process, which may end before it can send that.
+            let after = self.state.analytics;
+            if after != before && self.shared.answers.load(SeqCst) == 0 && self.state.said != Some(after) && self.disk.events().is_some() { self.choose(at, after) }
         }
         let now = at.forward;
         self.leave_when_due(now);
         let mut wake: Option<i64> = self.leaving.map(|l| l.forward + SWITCH);
-        if self.in_use && self.state.analytics && let Some(last) = self.last {
+        if self.in_use && self.allowed() && let Some(last) = self.last {
             if now >= last.forward + ACTIVE_EVERY { self.record(at, Uuid::now_v7(), ACTIVE, Props::new()) }
             let active = self.last.map_or(now, |l| l.forward) + ACTIVE_EVERY;
             wake = Some(wake.map_or(active, |w| w.min(active)));
         }
+        if let Some(due) = self.ask_login(now) { wake = Some(wake.map_or(due, |w| w.min(due))) }
         if self.busy.is_some() || self.url.is_err() { return Next::Wait(wake) }
         if let Some(due) = self.ask_at(now) {
             if due <= now { return self.ask() }
@@ -285,7 +309,9 @@ impl Core {
         }
         let wake_at = |t: i64| Next::Wait(Some(wake.map_or(t, |w| w.min(t))));
         if let Some(until) = self.pace.until(now) { return wake_at(until) }
-        if let Some(l) = self.state.links.first() {
+        // First, and also after a no, when only this and feedback may be sent.
+        if let Some(c) = self.state.choice.clone() { return self.send_choice(at, c) }
+        if let Some(l) = self.state.links.iter().find(|l| !l.stale) {
             let next = self.request("/v1/identify", &Identify { install: self.state.install, visitor: l.visitor, platform: self.config.platform, token: l.token.clone() });
             self.busy = Some(Busy::Link(l.visitor, l.token.clone()));
             return next;
@@ -295,7 +321,7 @@ impl Core {
             self.busy = Some(Busy::Feedback(f.id));
             return next;
         }
-        let Some(first) = self.queue.iter().next().filter(|_| self.state.analytics) else { self.go = false; return Next::Wait(wake) };
+        let Some(first) = self.queue.iter().next().filter(|_| self.allowed()) else { self.go = false; return Next::Wait(wake) };
         let due = first.forward.map_or(now, |f| f + SEND_AFTER);
         if !self.go && self.queue.len() < SEND_COUNT && now < due { return wake_at(due) }
         self.go = true;
@@ -328,6 +354,7 @@ impl Core {
         match self.busy.take() {
             None => {}
             Some(Busy::Controls) => self.controls_answered(at, a),
+            Some(Busy::Consent(sent)) => self.choice_answered(at, &a, &sent),
             Some(Busy::Link(visitor, token)) => self.link_answered(at, &a, visitor, &token),
             Some(Busy::Feedback(id)) => match answer::feedback(&a, id) {
                 Do::Done(()) => { self.state.feedback.retain(|f| f.id != id); self.arrived(at) }
@@ -340,6 +367,8 @@ impl Core {
             },
             Some(Busy::Batch(Sent { batch, ids, overtaken })) => match answer::batch(&a, batch) {
                 Do::Done(receipt) => {
+                    let me = self.state.visitor;
+                    let (deleted, no) = (receipt.deleted_visitors.contains(&me), receipt.refused_visitors.contains(&me));
                     let refused: HashSet<Uuid> = receipt.refused.into_iter().filter(|id| ids.contains(id)).collect();
                     let (mut here, mut here_refused, mut reports) = (0, 0, 0);
                     for w in self.queue.iter().take_while(|w| ids.contains(&w.event.event_id)) {
@@ -355,6 +384,8 @@ impl Core {
                     self.save();
                     self.queue.confirm(&ids);
                     self.limit = (self.limit * 2).min(BATCH_EVENTS);
+                    // A choice that still waits is newer than this, and its own answer decides.
+                    if deleted { self.visitor_deleted() } else if no && self.state.choice.is_none() { self.refuse_elsewhere() }
                     self.report_dropped(at);
                 }
                 Do::Split if ids.len() > 1 => self.limit = ids.len() / 2,
@@ -396,8 +427,8 @@ impl Core {
 
     fn show(&self) {
         let long = (!crate::check::version(&self.config.version)).then(|| "every event is refused: the version is longer than 50 characters".into());
-        let problem = self.disk.answer_problem.clone().or(self.disk.problem.clone()).or(self.queue.problem.clone()).or(self.url.clone().err()).or(long).or(self.problem.clone()).or(self.sign_in_problem.clone());
-        let status = Status { consent: self.state.analytics, waiting: self.queue.len(), messages: self.state.links.len() + self.state.feedback.len(), dropped: self.state.dropped, last_sent: self.state.last_sent, problem, saved: self.queue.problem.is_none() && self.disk.problem.is_none() && self.disk.answer_problem.is_none() };
+        let problem = self.disk.answer_problem.clone().or(self.disk.problem.clone()).or(self.queue.problem.clone()).or(self.url.clone().err()).or(long).or(self.problem.clone()).or(self.sign_in_problem.clone()).or(self.login.ignored.then(|| "identify and reset do nothing, because the library follows the login of the app".into()));
+        let status = Status { consent: self.allowed(), refused_elsewhere: self.state.elsewhere, needs_token: self.needs_token(), waiting: self.queue.len(), messages: usize::from(self.state.choice.is_some()) + self.state.links.len() + self.state.feedback.len(), dropped: self.state.dropped, last_sent: self.state.last_sent, problem, saved: self.queue.problem.is_none() && self.disk.problem.is_none() && self.disk.answer_problem.is_none() };
         *crate::lock(&self.shared.status) = status;
     }
 }

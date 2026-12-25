@@ -11,7 +11,8 @@
     ".": "./dist/index.js",
     "./node": "./dist/node.js",
     "./bridge": "./dist/bridge.js",
-    "./feedback": "./dist/feedback.js"
+    "./feedback": "./dist/feedback.js",
+    "./firebase": "./dist/firebase.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

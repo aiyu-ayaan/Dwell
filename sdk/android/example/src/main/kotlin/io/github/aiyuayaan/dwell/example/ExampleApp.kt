@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import io.github.aiyuayaan.dwell.ControlSettings
 import io.github.aiyuayaan.dwell.Dwell
 import io.github.aiyuayaan.dwell.DwellConfig
+import io.github.aiyuayaan.dwell.DwellWho
 
 /** Step 1: start. Nothing is recorded yet, that needs the person's agreement in [MainActivity]. */
 class ExampleApp : Application() {
@@ -50,10 +51,10 @@ class ExampleApp : Application() {
                     refreshSeconds = 10,
                     debug = true,
                 ),
+                // Dwell asks who is signed in, so this app calls neither `identify` nor `reset`.
+                login = { _, answer -> answer(if (token.isEmpty()) DwellWho.Nobody else DwellWho.Token(token)) },
             ),
         )
-        // Dwell knows when this person is linked already, and then sends nothing.
-        if (token.isNotEmpty()) Dwell.identify(token)
     }
 
     /** `adb shell am start -n …/.MainActivity --es url http://10.0.2.2:18080 --es key app_…` */

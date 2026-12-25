@@ -126,10 +126,10 @@ function system(): string | undefined {
 }
 
 /** One tab at a time. Without locks each tab may send, and repeats count once. Chrome has them and refuses when site data is blocked. */
-async function alone(run: () => Promise<void>) {
+async function alone(run: () => Promise<void>, what = 'send') {
   let began = false;
   const once = () => { began = true; return run(); };
-  try { await navigator.locks.request('dwell-send', once); } catch (error) { if (began) throw error; await run(); }
+  try { await navigator.locks.request(`dwell-${what}`, once); } catch (error) { if (began) throw error; await run(); }
 }
 
 export const browser = (): Platform => ({

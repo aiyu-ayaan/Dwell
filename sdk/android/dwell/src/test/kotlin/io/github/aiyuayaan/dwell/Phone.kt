@@ -48,10 +48,10 @@ class Phone(val folder: File, val server: TinyServer = TinyServer()) {
         }
     }
 
-    internal fun client(settings: ControlSettings = ControlSettings(), key: String = "app_1", url: String = server.url): Client = worker().also {
+    internal fun client(settings: ControlSettings = ControlSettings(), key: String = "app_1", url: String = server.url, login: DwellLogin? = null): Client = worker().also {
         controls.ask = it::refresh
         controls.begin(settings)
-        it.begin(DwellConfig(url, key, settings))
+        it.begin(DwellConfig(url, key, settings, login))
     }
 
     /** A process that the system started only to send. */
@@ -83,4 +83,13 @@ fun nested(levels: Int): Map<String, Any?> = (1 until levels).fold(mapOf("p" to 
 fun token(sub: String, extra: String = ""): String {
     fun part(text: String) = Base64.encodeToString(text.toByteArray(), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
     return "${part("""{"alg":"HS256"}""")}.${part("""{"sub":"$sub","exp":4102444800}""")}.sign$extra"
+}
+
+/** Says yes while Dwell is well, so that the choice has left before the test begins. */
+internal fun Client.agree(server: TinyServer) {
+    val answer = server.answer
+    server.answer = ::receipt
+    setConsent(true)
+    server.answer = answer
+    server.requests.removeAll { it.path == "/v1/consent" }
 }

@@ -14,8 +14,15 @@ const page = new Map<string, string>(), kept = {
 };
 
 // 1. Start. This never waits for the network.
+// `login` says who is signed in, so the app calls neither identify nor reset. The backend makes the token, see serve.ts.
+const user = () => kept.get('user');
+let loginChanged = () => {};
 const dwell = createDwell({
   url: asked.get('url') ?? 'http://localhost:4401', appKey: asked.get('key') ?? 'app_example', version: '1.0.0',
+  login: {
+    token: async () => user() ? (await fetch(`/token?sub=${user()}`)).text() : null,
+    onChange: changed => { loginChanged = changed; },
+  },
   controls: {
     defaults: { greeting: 'Field notes', note_limit: 5, export_button: true },
     refreshSeconds: 60, apply: asked.has('at_once') ? 'at_once' : 'next_start', details: { signed_in: false },
@@ -27,7 +34,6 @@ const consent = () => kept.get('answer');
 function answer(yes: boolean) {
   kept.set('answer', yes ? 'yes' : 'no');
   dwell.setConsent(yes); // a no after a yes also deletes what still waits on this device
-  if (yes) void signedIn(); // before the consent, identify did nothing
   show();
 }
 on('yes', () => answer(true)); on('no', () => answer(false));
@@ -50,14 +56,9 @@ on('export', () => {
   dwell.track('notes_exported', { format: 'text', notes: notes.length });
 });
 
-// 4. Sign-in. The backend makes the token, see serve.ts. Calling this at each start is fine: a known person is not sent again.
-const user = () => kept.get('user');
-async function signedIn() {
-  if (user()) dwell.identify(await (await fetch(`/token?sub=${user()}`)).text());
-}
-on('sign-in', () => { kept.set('user', '7'); void signedIn(); dwell.setDetails({ signed_in: true }); show(); });
-// 5. Sign-out. The next person on this device is somebody else.
-on('sign-out', () => { kept.remove('user'); dwell.reset(); dwell.setDetails({ signed_in: false }); show(); });
+// 4. and 5. Sign-in and sign-out. Only tell the library that something changed. It asks `login` above.
+on('sign-in', () => { kept.set('user', '7'); loginChanged(); dwell.setDetails({ signed_in: true }); show(); });
+on('sign-out', () => { kept.remove('user'); loginChanged(); dwell.setDetails({ signed_in: false }); show(); });
 
 // 6. Controls. Reading is instant and always gives a value.
 dwell.config.onChange(show);
@@ -87,5 +88,4 @@ async function show() {
   $('status').replaceChildren(...Object.entries(lines).flatMap(([name, value]) => [Object.assign(document.createElement('dt'), { textContent: name }), Object.assign(document.createElement('dd'), { textContent: String(value) })]));
 }
 if (user()) dwell.setDetails({ signed_in: true });
-if (consent() === 'yes') void signedIn();
 void show(); setInterval(show, 2000);
