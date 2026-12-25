@@ -5,21 +5,33 @@
 //! ```
 //!
 //! Commands: no, yes, export, signin, signout, controls, feedback, status. Without commands it asks for them in a
-//! terminal, and otherwise does the tour below. `signin` needs a token of your backend in DWELL_TOKEN.
+//! terminal, and otherwise does the tour below. `signin` signs in a made-up person, or the one of a token in DWELL_TOKEN.
 //!
 //! Nothing is recorded before somebody says yes. Until then Overview and Reports stay empty for this person.
-use dwell::{Apply, Config, ControlSettings, Dwell, FeedbackKind, props};
+use dwell::{Apply, Config, ControlSettings, Dwell, FeedbackKind, Login, props};
 use std::io::{IsTerminal, Write};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// The order in which an app usually meets these.
 const TOUR: &str = "export no export signin yes export export signout export controls feedback status";
 
-struct App {
-    dwell: Dwell,
-    /// The token of the person who is signed in. A real app gets it from its own backend after the sign-in.
-    signed_in: Option<String>,
+/// The login this app has anyway. It knows nothing of Dwell.
+#[derive(Clone, Default)]
+struct Account(Arc<Mutex<Option<String>>>);
+
+impl Account {
+    /// The ID token of who is signed in. A real login gets a new one from its service when `fresh`, or when the old one ends soon.
+    fn id_token(&self, _fresh: bool) -> Option<String> { self.0.lock().unwrap().clone() }
+    fn sign_in(&self) {
+        // {"alg":"none"} and {"sub":"example-person"}. Dwell refuses it, because no login service signed it.
+        let made_up = "eyJhbGciOiJub25lIn0.eyJzdWIiOiJleGFtcGxlLXBlcnNvbiJ9.";
+        *self.0.lock().unwrap() = Some(std::env::var("DWELL_TOKEN").unwrap_or_else(|_| made_up.into()));
+    }
+    fn sign_out(&self) { *self.0.lock().unwrap() = None }
 }
+
+struct App { dwell: Dwell, account: Account }
 
 fn main() {
     let env = |name| std::env::var(name).unwrap_or_else(|_| panic!("{name} is needed, see the top of this file"));
@@ -42,13 +54,17 @@ fn main() {
     };
     let language = std::env::var("LANG").unwrap_or_default();
     let config = Config::new(env("DWELL_URL"), env("DWELL_KEY"), env!("CARGO_PKG_VERSION"), folder).language(language.split('.').next().unwrap_or("")).controls(controls);
+    // 4. The library asks the login by itself, so nothing else in this app says who signed in or out. One person on several devices counts once.
+    let account = Account::default();
+    let login = account.clone();
+    let config = config.login(move |fresh| login.id_token(fresh).map_or(Login::Nobody, Login::Token));
     let dwell = Dwell::start(config);
     // Call `stop()` when the part of the app that listens is closed.
     let stop = dwell.config().on_change(|keys| println!("  new values count for {}", keys.join(", ")));
     // The window is in front. An app with windows says this when it gets or loses the focus, and after 5 minutes without input.
     dwell.set_in_use(true);
 
-    let mut app = App { dwell, signed_in: None };
+    let mut app = App { dwell, account };
     if !given.is_empty() {
         for command in &given { app.run(command) }
     } else if !std::io::stdin().is_terminal() {
@@ -78,24 +94,16 @@ impl App {
         let dwell = &self.dwell;
         match command {
             // 2. Consent. The answer is remembered, so an app asks once and has a switch in its settings.
-            "yes" => {
-                dwell.set_consent(true);
-                // Signing in before the yes did nothing, so it is said again.
-                if let Some(token) = &self.signed_in { dwell.identify(token) }
-            }
+            "yes" => dwell.set_consent(true),
             // Also when somebody changes their mind: events and links that still wait are deleted.
             "no" => dwell.set_consent(false),
 
             // 3. Something a person did. Without a yes this does nothing.
             "export" => dwell.track("document_exported", props! { "format" => "pdf", "pages" => 12 }),
 
-            // 4. After a sign-in, and at each start while somebody is signed in. One person on several devices counts once.
-            "signin" => match std::env::var("DWELL_TOKEN") {
-                Ok(token) => { dwell.identify(&token); self.signed_in = Some(token) }
-                Err(_) => println!("  no DWELL_TOKEN, so nobody signs in"),
-            },
-            // 5. The next person at this computer is somebody else.
-            "signout" => { dwell.reset(); self.signed_in = None }
+            // 5. The app signs people in and out as always. One line makes Dwell look at once instead of within 5 minutes.
+            "signin" => { self.account.sign_in(); dwell.login_changed() }
+            "signout" => { self.account.sign_out(); dwell.login_changed() }
 
             // 6. Controls. Reading never waits. They work without consent.
             "controls" => {

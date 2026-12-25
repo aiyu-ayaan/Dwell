@@ -47,7 +47,8 @@ Dwell is the internal admin app of a product company. One place holds all its pr
 - Retention is shown for any platform and for the same platform. See [05-cross-platform.md](05-cross-platform.md).
 - **Filter by a custom field (proposed default):** every report of one app can count only people who sent a chosen value at least once, on any day and any platform. It then counts everything they did, not only the events with that value. So every definition above stays the same for a smaller group, and the group does not change with the days or the platform. Text, numbers and yes or no can be chosen, lists and objects cannot. The filter is part of the address. “Right now” and feedback on the Overview are not filtered, and say so.
 - Uninstalls cannot be seen reliably. Dwell shows inactivity instead.
-- Each number links to its definition.
+- Each number links to its definition: “How is this counted?” in the same card opens it. The texts are in `admin/src/lib/definitions.ts` and say what the server really counts. Change them together with this table.
+- **Open question for the owner:** the table says that an active user has a session in the foreground. Today any event counts, also one that an app sends by itself, and Dwell does not check that the app was in front. The screen says so.
 
 ## Users
 

@@ -13,6 +13,7 @@
   import type { Context } from './Shell.svelte';
   import Actions from './Actions.svelte';
   import Bars from './Bars.svelte';
+  import Counted from './Counted.svelte';
   import Blank from './Blank.svelte';
   import Chart, { type Line } from './Chart.svelte';
   import Delta from './Delta.svelte';
@@ -218,6 +219,7 @@
           <header class="line"><h2>People</h2><p class="soft small">{number(data.normal_day)} on a normal day{days === 30 ? `, ${outOf(data.normal_day, data.people)} people` : ''}</p></header>
           <p class="answer"><strong>{number(data.people)}</strong> {data.people === 1 ? 'person' : 'people'} in {days} days {#if sum && sum.before.people >= 5}<Delta value={change(sum.people, sum.before.people)} />{/if}</p>
           {#if all}<Chart {lines} days={all.days} label="People" />{/if}
+          <Counted of={['people', 'day', 'change']} />
         </section>
 
         <section class="card">
@@ -225,6 +227,7 @@
           <Bars total={data.people} rows={data.actions.slice(0, 8).map(a => ({ name: sayEvent(a.name, app), people: a.people, href: event(a.name) }))} />
           {#if toCheck}<p class="with small"><Icon name="warn" /><a href="#view-events" onclick={e => go(e, 'events')}>{toCheck} {toCheck === 1 ? 'thing' : 'things'} to check in the list of names</a></p>{/if}
           {#if data.lost}<p class="soft small">{number(data.lost)} {data.lost === 1 ? 'record' : 'records'} could not be kept on people’s devices, so the real numbers can be a little higher.</p>{/if}
+          <Counted of={['did']} />
         </section>
 
         <section class="card">
@@ -252,6 +255,7 @@
           <header class="line"><h2>Do people come back?</h2>{@render more('retention')}</header>
           {#if typeof back[1] === 'number'}<p class="answer"><strong>{back[1]} of 100</strong> new people are back after 7 days</p>{:else}<p class="answer"><strong>Too early</strong> Nobody has been new for 7 days yet</p>{/if}
           <dl class="defs tight">{#each BACK as b, i (b)}<div><dt>{b}</dt><dd>{typeof back[i] === 'number' ? `${back[i]}%` : 'Not yet'}</dd></div>{/each}</dl>
+          <Counted of={['fresh', 'back']} />
         </section>
 
         <section class="card">
@@ -262,6 +266,7 @@
                 {#if n[0]}<p class="answer"><strong>{outOf(n[n.length - 1], n[0])}</strong> do all {n.length} steps</p><Bars total={n[0]} rows={n.map((people, i) => ({ name: sayEvent(steps[i] ?? '', app), people }))} />{:else}<p class="soft">Nobody did the first step.</p>{/if}
               {/snippet}
             </Load>
+            <Counted of={['funnel']} />
           {:else}
             <p class="soft">Needs at least two different things that people do.</p>
           {/if}
@@ -269,19 +274,21 @@
 
         <section class="card">
           <header class="line"><h2>Do people update?</h2>{#if groups.length}{@render more('versions')}{/if}</header>
-          {#if groups.length}<ul class="rows">{#each groups as g (g.platform)}<li class="line"><Plat on={g.platform} /><span><strong>{outOf(g.fresh, g.people)}</strong> <span class="soft">have {g.last || 'an unknown version'}</span></span></li>{/each}</ul>{:else}<p class="soft">This app does not send its version.</p>{/if}
+          {#if groups.length}<ul class="rows">{#each groups as g (g.platform)}<li class="line"><Plat on={g.platform} /><span><strong>{outOf(g.fresh, g.people)}</strong> <span class="soft">have {g.last || 'an unknown version'}</span></span></li>{/each}</ul><Counted of={['version']} />{:else}<p class="soft">This app does not send its version.</p>{/if}
         </section>
 
         <section class="card">
           <header class="line"><h2>How long do people stay?</h2>{@render more('time')}</header>
           <p class="answer"><strong>{duration(sum?.time ?? 0)}</strong> on a typical day</p>
           {#if parts.length > 1}<dl class="defs tight">{#each parts as p (p.platform)}<div><dt>{PLATFORM[p.platform as Platform]}</dt><dd>{duration(p.sum.time)}</dd></div>{/each}</dl>{/if}
+          <Counted of={['time']} />
         </section>
 
         <section class="card">
           <header class="line"><h2>One person, several devices</h2><a class="link" href="/settings/app/?id={app.id}#sign-in">{app.signs_in ? 'Settings' : 'Set up'}</a></header>
           {#if app.signs_in}<p class="answer"><strong>{outOf(sum?.signed_in ?? 0, sum?.people ?? 0)}</strong> are signed in</p><p class="soft small">They count once on all their devices. Everybody else counts once for each device.</p>
             {#if parts.length > 1}<dl class="defs tight">{#each parts as p (p.platform)}<div><dt>{PLATFORM[p.platform as Platform]}</dt><dd>{outOf(p.sum.signed_in, p.sum.people)}</dd></div>{/each}</dl>{/if}
+            <Counted of={['signed']} />
           {:else}<p class="answer"><strong>Off</strong></p><p class="soft small">Somebody who uses two devices counts as two people, so the numbers can be too high.</p>{/if}
         </section>
       </div>
@@ -293,7 +300,7 @@
           {#if ['events', 'retention', 'versions'].includes(view)}<button type="button" class="button" onclick={save}>Download as a spreadsheet</button>{/if}
         </div>
         {#if view === 'events'}
-          <section class="card" aria-label="What people do"><Actions {app} rows={data.actions} people={data.people} {platform} {to} /></section>
+          <section class="card" aria-label="What people do"><Actions {app} rows={data.actions} people={data.people} {platform} {to} /><Counted of={['did', 'times', 'change']} /></section>
           {#if namesError}
             <div class="notice bad" role="alert"><Icon name="warn" /><p>{namesError}</p><button type="button" class="button" onclick={loadNames}>Try again</button></div>
           {:else if list}
@@ -311,11 +318,13 @@
               <header><h2>Who are the {number(data.people)} people?</h2><p class="soft small">Everyone who used it in the last {days} days</p></header>
               <Bars total={data.people} rows={[{ name: 'Already used it before', people: data.life.known }, { name: 'New', people: data.life.fresh }, { name: 'Came back after a long break', people: data.life.back }]} />
               {#if data.life.quiet}<footer>{number(data.life.quiet)} more {data.life.quiet === 1 ? 'person' : 'people'} used it in the {days} days before, but not since.</footer>{/if}
+              <Counted of={['people', 'life']} />
             </section>
             <section class="card">
               <header><h2>Do new people come back?</h2><p class="soft small">24% means: of 100 new people who started there, 24 were there again on that day</p></header>
               <Heat cols={BACK} rows={parts.flatMap((p: Part) => [{ name: `${p.platform} any`, where: 'Back on any device', values: p.sum.back, part: p }, { name: `${p.platform} same`, where: `Back on ${PLATFORM[p.platform as Platform]}`, values: p.sum.back_same, part: p }].slice(platform || app.platforms.length === 1 ? 1 : 0))}>{#snippet name(r)}<Plat on={r.part.platform as Platform} /><small class="dev">{r.where}</small>{/snippet}</Heat>
               {#if !platform && app.platforms.length > 1}<footer>Somebody who moves from one device to another looks lost in the second line of each pair, but not in the first.</footer>{/if}
+              <Counted of={['fresh', 'back', 'same']} />
             </section>
           </div>
           <section class="card">
@@ -324,6 +333,7 @@
               <p class="soft small">Each row is the people who were new in that week. Higher numbers further down mean that newer people come back more often.</p>
               {#if data.weeks.length}<Heat cols={BACK} rows={data.weeks.map(w => ({ name: `Week of ${dayName(w.week).slice(4)}`, values: w.back, people: w.people }))}>{#snippet name(r)}{r.name}<small class="dev">{number(r.people)} new</small>{/snippet}</Heat>{:else}<p class="soft">Nobody was new in the last 8 weeks.</p>{/if}
             </details>
+            <Counted of={['weeks']} />
           </section>
         {:else if view === 'funnels'}
           {#if names.length > 1}<Funnel {app} {names} {query} />{:else}<Blank icon="reports" title="Too little to compare" text="This needs an app in which people do at least two different things." />{/if}
@@ -340,12 +350,13 @@
               <p class="soft">This app did not send its version.</p>
             {/each}
             <footer>“Newest” is the newest version that somebody uses. A control can hold back something new from old versions.</footer>
+            <Counted of={['version']} />
           </section>
         {:else}
           <section class="card">
             <header><p class="soft small">On a day they use it. The dot is typical: half stay shorter, half longer</p></header>
             <Stay parts={all?.platforms ?? []} />
-            <details class="more"><summary>How is this counted?</summary><p class="soft small">Time is counted between things people do. A break of more than 5 minutes is left out, and so is the time after the last thing, so the real time is rather longer. The bar ends where 9 of 10 people have stopped.</p></details>
+            <Counted of={['time', 'most', 'average']} />
           </section>
         {/if}
       </div>

@@ -51,6 +51,7 @@ pub fn good(a: &Asked) -> String {
     let body = match a.path.as_str() {
         "/v1/batch" => serde_json::json!({ "batch": a.body["batch"], "accepted": a.body["events"].as_array().unwrap().len(), "refused": [] }),
         "/v1/identify" => serde_json::json!({ "visitor": a.body["visitor"] }),
+        "/v1/consent" => serde_json::json!({ "install": a.body["install"], "refused_purposes": [] }),
         "/v1/feedback" => serde_json::json!({ "id": a.body["id"] }),
         _ => serde_json::json!({ "values": {} }),
     };

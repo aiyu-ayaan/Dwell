@@ -2,7 +2,7 @@
 
 MIT. TypeScript library for websites, the Electron main process, and pages in Electron or Tauri. It counts what people do, reads remote controls, and sends feedback to a Dwell server that your company hosts.
 
-**Nothing is recorded before `setConsent(true)`.** Until somebody agrees, Overview and Reports stay empty for that person, and nothing is kept for later. After the consent, call `identify` again if somebody is signed in, because before it did nothing. Controls and feedback work without consent.
+**Nothing is recorded before `setConsent(true)`.** Until somebody agrees, Overview and Reports stay empty for that person, and nothing is kept for later. Without `login` in the options, call `identify` again after the consent if somebody is signed in, because before it did nothing. Controls and feedback work without consent.
 
 **Not on npm yet.** Build it here and link the folder:
 
@@ -19,6 +19,7 @@ No other packages are needed. It is made of ES modules with types.
 | `dwell-sdk/node` | The Electron main process |
 | `dwell-sdk/bridge` | Pages in Electron and Tauri |
 | `dwell-sdk/feedback` | The feedback dialog. Loaded only if you import it |
+| `dwell-sdk/firebase` | `login` for Firebase Authentication |
 
 ## Start
 
@@ -38,10 +39,11 @@ export const dwell = createDwell({ url: 'https://dwell.example.com', appKey: 'ap
 ## Consent
 
 ```ts
-dwell.setConsent(true);                              // remembered on this device
-if (user) dwell.identify(user.dwellToken);           // again, because before the consent it did nothing
+dwell.setConsent(true);                              // remembered on this device and sent to Dwell
 dwell.setConsent(false);                             // stops, and deletes what still waits on the device
 ```
+
+**Call it only when the person answers, not at each start.** When somebody said no on another device, the library stops recording here too, and `status().refusedElsewhere` is true. A `true` after that is a new yes, and it counts.
 
 What was already sent stays on the server.
 
@@ -57,12 +59,36 @@ dwell.track('document_exported', { format: 'pdf', pages: 12 });
 
 ## Sign-in and sign-out
 
+Tell the library how to find out who is signed in, and call neither `identify` nor `reset`:
+
+```ts
+const dwell = createDwell({
+  url, appKey, version,
+  login: {
+    token: async fresh => user ? await user.token(fresh) : null,   // null: nobody. undefined: not known yet
+    onChange: changed => auth.listen(changed),                     // without it, a change is noticed within 5 minutes
+  },
+});
+```
+
+A function alone, `login: fresh => …`, works too. With Firebase Authentication:
+
+```ts
+import { firebaseLogin } from 'dwell-sdk/firebase';
+
+const dwell = createDwell({ url, appKey, version, login: firebaseLogin(getAuth(app)) });
+```
+
+The server must know the login service: set it in the settings of the app. An anonymous Firebase user is linked like anybody else.
+
+Without `login`:
+
 ```ts
 dwell.identify(token);   // after a sign-in, and at each start if you like
 dwell.reset();           // at sign-out
 ```
 
-Your backend makes the token: a JWT with HS256, signed with the key for sign-ins of the app, with `sub` (your own ID of the person, never an email address) and `exp`. [example/serve.ts](example/serve.ts) shows it in a few lines. A person who does this on each device counts once.
+Your backend makes the token: a JWT with HS256, signed with the key for sign-ins of the app, with `sub` (your own ID of the person as text, never an email address) and `exp`. [example/serve.ts](example/serve.ts) shows it in a few lines. A person who does this on each device counts once.
 
 ## Controls
 
@@ -176,6 +202,8 @@ import { connectDwell } from 'dwell-sdk/bridge';
 const dwell = await connectDwell((method, args) => invoke('dwell', { method, args }));
 ```
 
+When people sign in on the page and not in Rust or the main process, give the login to the page: `connectDwell(call, login)`.
+
 Behind the bridge, values that change with `at_once` are noticed within a minute.
 
 ## Status
@@ -185,7 +213,9 @@ Behind the bridge, values that change with `at_once` are noticed within a minute
 | Field | Meaning |
 | --- | --- |
 | `consent` | Whether anything is recorded |
-| `waiting`, `messages` | Events, and links and feedback, that wait on the device |
+| `refusedElsewhere` | The person said no on another device |
+| `needsToken` | The token of the login was too old, and a fresh one is asked for |
+| `waiting`, `messages` | Events, and choices about consent, links and feedback, that wait on the device |
 | `dropped` | Lost since the last report: `full`, `refused`, `invalid` |
 | `lastSent` | Milliseconds since 1970, or `null` |
 | `problem` | What is wrong now, in words, or `null`. It goes away when the same thing works again |

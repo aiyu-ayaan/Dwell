@@ -5,6 +5,7 @@ import { browser, nowhere } from './web.ts';
 
 export type * from './core.ts';
 export type * from './controls.ts';
+export type { Login, SignedIn } from './login.ts';
 export type { Kind, Props, Values } from './rules.ts';
 
 class WebCore extends Core {
@@ -21,7 +22,7 @@ class WebCore extends Core {
     on(window, 'pointerdown pointermove keydown wheel touchstart', () => this.touch()); // not `scroll`, a page can do that by itself
     on(window, 'online', () => this.wake());
     on(window, 'languagechange', () => this.config.again());
-    on(window, 'storage', event => { if ((event as StorageEvent).key === 'dwell.consent') this.consentChanged(); });
+    on(window, 'storage', event => { if (['dwell.consent', 'dwell.elsewhere'].includes((event as StorageEvent).key!)) this.consentChanged(); });
     look();
   }
   /** The browser tells it. */

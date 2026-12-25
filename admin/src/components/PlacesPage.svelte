@@ -10,6 +10,7 @@
   import { theme } from '../lib/theme.svelte';
   import type { Context } from './Shell.svelte';
   import Bars from './Bars.svelte';
+  import Counted from './Counted.svelte';
   import Blank from './Blank.svelte';
   import Icon from './Icon.svelte';
   import Load from './Load.svelte';
@@ -159,9 +160,10 @@
           </ul>
           {#if data.small || data.unknown}<Bars {total} rows={[{ name: 'Countries with fewer than 10 people', people: data.small }, { name: 'Not known', people: data.unknown }].filter(p => p.people)} />{/if}
         {/if}
-        <p class="soft small">Places with fewer than 10 people are not named, so that nobody can be picked out. A person counts in the place where they were on most days.</p>
+        <p class="soft small">Places with fewer than 10 people are not named, so that nobody can be picked out.</p>
       </div>
     </div>
     <footer>Dwell looks this up from the internet address when an app connects, and does not keep the address. The country is reliable. The city is only near, and can be wrong. Someone using a VPN appears somewhere else. <a href="https://db-ip.com" rel="noreferrer">IP Geolocation by DB-IP</a></footer>
+    <Counted of={['people', 'place']} />
   </section>
 {/if}

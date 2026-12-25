@@ -58,7 +58,7 @@ export function subject(token: unknown): string | null {
   try {
     const part = String(token).split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/');
     const claims = parse(new TextDecoder().decode(Uint8Array.from(atob(part), c => c.charCodeAt(0))));
-    return isGroup(claims) && ['string', 'number'].includes(typeof claims.sub) && claims.sub !== '' ? String(claims.sub) : null;
+    return isGroup(claims) && typeof claims.sub === 'string' && claims.sub.trim() !== '' ? claims.sub : null;
   } catch { return null; }
 }
 
@@ -73,8 +73,13 @@ export function address(url: string): { base: string } | { wrong: string } {
 
 /** Status 0 means that no answer came. */
 export interface Answer { status: number; body: string; retryAfter?: string | null; etag?: string | null }
-export type Request = 'batch' | 'identify' | 'feedback' | 'config';
-export type Verdict = { do: 'delete' | 'drop' | 'split' | 'back_off' | 'new_visitor' | 'save' | 'keep' } | { do: 'wait'; seconds: number };
+export type Request = 'batch' | 'consent' | 'identify' | 'feedback' | 'config';
+export type Verdict = { do: 'delete' | 'drop' | 'split' | 'back_off' | 'fresh' | 'new_visitor' | 'save' | 'keep' } | { do: 'wait'; seconds: number };
+
+/** Whether a 403 gives this reason. */
+export const because = ({ status, body }: Answer, word: string) => { const b = parse(body); return status === 403 && isGroup(b) && b.error === word; };
+/** Whether a list in the answer has this. A list that is missing refuses nothing. */
+export const lists = ({ body }: Answer, list: string, what: string | null) => { const b = parse(body), all = isGroup(b) ? b[list] : null; return Array.isArray(all) && all.includes(what); };
 
 /** What to do after an answer. `id` is the batch, visitor or feedback that a real answer names. */
 export function judge(request: Request, answer: Answer, id?: string): Verdict {
@@ -83,11 +88,12 @@ export function judge(request: Request, answer: Answer, id?: string): Verdict {
     const body = parse(answer.body);
     if (!isGroup(body)) return { do: 'back_off' };
     if (request === 'config') return { do: isGroup(body.values) ? 'save' : 'back_off' };
-    return { do: body[{ batch: 'batch', identify: 'visitor', feedback: 'id' }[request]] === id ? 'delete' : 'back_off' };
+    return { do: body[{ batch: 'batch', consent: 'install', identify: 'visitor', feedback: 'id' }[request]] === id ? 'delete' : 'back_off' };
   }
   if (status === 304 && request === 'config') return { do: 'keep' };
   if (status === 409 && request === 'identify') return { do: 'new_visitor' };
-  if (status === 403 && request === 'identify' || status === 422 && (request === 'identify' || request === 'feedback')) return { do: 'drop' };
+  if (request === 'identify' && because(answer, 'expired')) return { do: 'fresh' };
+  if (status === 403 && request === 'identify' || status === 422 && request !== 'batch' && request !== 'config') return { do: 'drop' };
   if (status === 401 || status === 403) return { do: 'wait', seconds: DAY };
   if (status === 413 && request === 'batch') return { do: 'split' };
   if ((status === 429 || status === 503) && /^\s*\d+\s*$/.test(answer.retryAfter ?? '')) return { do: 'wait', seconds: Math.min(Math.max(Number(answer.retryAfter), 1), DAY) };

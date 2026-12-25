@@ -15,4 +15,7 @@
   <part_log remove="1"/>
   <opentelemetry_span_log remove="1"/>
   <asynchronous_insert_log remove="1"/>
+  <!-- Where deploy/backup.sh lets it write. The start of the image gives this folder to the user of ClickHouse. -->
+  <storage_configuration><disks><backups><type>local</type><path>/backups/</path></backups></disks></storage_configuration>
+  <backups><allowed_disk>backups</allowed_disk></backups>
 </clickhouse>

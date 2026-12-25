@@ -112,7 +112,7 @@ Built on 2026-12-25. The same path deletes a whole app.
 
 The same job merges months that got new events, for [faster reports](#path-of-an-event).
 
-**After a restore** the backup brings deleted people back. `dwell-server deletions list` prints the records, `deletions apply` runs them again. So the list has to be saved apart from the databases and more often than they are ([deploy/README.md](../../deploy/README.md#after-restoring-a-backup)). A backup older than 90 days can hold people whose record is gone.
+**After a restore** the backup brings deleted people back. `dwell-server deletions list` prints the records, `deletions apply` runs them again. So the list has to be saved apart from the databases and more often than they are ([deploy/README.md](../../deploy/README.md#backups)). A backup older than 90 days can hold people whose record is gone, so backups are kept for 80 days at most.
 
 **Limits.** Feedback carries only the install, so feedback that a deleted person wrote offline and that arrives later is kept. Feedback written by others on the same device is deleted with the person. A new `DWELL_SECRET_KEY` makes the hashes of user IDs useless: old sign-ins of deleted people are then not refused, their events still are.
 
@@ -121,8 +121,10 @@ Raw events also expire after a period the company chooses. Dropping a whole mont
 ## Backups
 
 - **PostgreSQL:** the important one. Losing it loses config, people and links.
-- **ClickHouse:** daily, only what is new.
+- **ClickHouse:** daily, only what is new. Each week starts with everything, and a week is deleted as a whole, so no backup loses what it is based on.
 - **Valkey:** none. It holds seconds of data.
+
+The owner of the server turns it on with one line for cron. A list of deletions is saved next to the backups, and a restore runs them again. How to use it: [deploy/README.md](../../deploy/README.md#backups).
 
 ## What it costs
 

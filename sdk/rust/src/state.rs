@@ -1,6 +1,6 @@
 //! What is remembered between two starts, except the events: one small file, replaced in one step.
 use crate::controls::Saved;
-use crate::people::Link;
+use crate::people::{Chosen, Link, Refused};
 use dwell_contract::Feedback;
 use serde::{Deserialize, Serialize};
 use std::fs::{File, TryLockError};
@@ -17,11 +17,19 @@ pub struct State {
     pub session: Option<Uuid>,
     /// The device clock at the last event.
     pub last_use: i64,
+    /// What was said on this device.
     pub analytics: bool,
+    /// The person said no on another device. Counts until a yes here, or until somebody else uses the app.
+    pub elsewhere: bool,
+    /// The last answer that went to the server or waits for it. None: from before the library sent it.
+    pub said: Option<bool>,
+    pub choice: Option<Chosen>,
     /// The last no after which everything that waited was deleted.
     pub no: Uuid,
     /// The company's ID of the person the server linked this visitor to.
     pub person: Option<String>,
+    /// Who uses this visitor, but the server does not link them.
+    pub refused: Option<Refused>,
     pub links: Vec<Link>,
     pub feedback: Vec<Feedback>,
     pub dropped: Dropped,
@@ -31,7 +39,7 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        Self { install: Uuid::new_v4(), visitor: Uuid::new_v4(), session: None, last_use: 0, analytics: false, no: Uuid::nil(), person: None, links: Vec::new(), feedback: Vec::new(), dropped: Dropped::default(), last_sent: None, controls: Saved::default() }
+        Self { install: Uuid::new_v4(), visitor: Uuid::new_v4(), session: None, last_use: 0, analytics: false, elsewhere: false, said: None, choice: None, no: Uuid::nil(), person: None, refused: None, links: Vec::new(), feedback: Vec::new(), dropped: Dropped::default(), last_sent: None, controls: Saved::default() }
     }
 }
 
@@ -116,7 +124,7 @@ impl Disk {
             Err(TryLockError::Error(e)) => format!("the folder cannot be used, so everything is in memory only: {e}"),
         };
         // What waits there is sent by its owner.
-        let state = State { dropped: Dropped::default(), links: Vec::new(), feedback: Vec::new(), ..state };
+        let state = State { dropped: Dropped::default(), choice: None, links: Vec::new(), feedback: Vec::new(), ..state };
         (Self { refusal, folder: None, _lock: None, problem: Some(problem), answer_problem: None }, state)
     }
 

@@ -7,7 +7,7 @@ const YEAR = 365 * DAY;
 
 test('a day without Dwell loses nothing and counts nothing twice', async () => {
   const w = world();
-  w.dwell.setConsent(true);
+  w.dwell.setConsent(true); await settle();
   w.server.down = true;
   for (let i = 0; i < 24; i++) { for (let k = 0; k < 50; k++) w.dwell.track('step', { i, k }); await w.clock.go(HOUR); }
   assert.ok(w.server.of('/v1/batch').length < 60, 'it does not hammer a server that is down');
@@ -20,7 +20,7 @@ test('a day without Dwell loses nothing and counts nothing twice', async () => {
 
 test('the connection is cut after the server saved the batch: counted once', async () => {
   const w = world();
-  w.dwell.setConsent(true); w.dwell.track('paid');
+  w.dwell.setConsent(true); await settle(); w.dwell.track('paid');
   let cuts = 3;
   w.server.answer = a => a.path === '/v1/batch' && cuts-- > 0 ? 'cut' : undefined;
   await w.clock.go(5 * MINUTE);
@@ -32,7 +32,7 @@ test('the connection is cut after the server saved the batch: counted once', asy
 
 test('one request at a time, and 30 seconds at most', async () => {
   const w = world();
-  w.dwell.setConsent(true); w.dwell.track('one');
+  w.dwell.setConsent(true); await settle(); w.dwell.track('one');
   w.server.answer = a => a.path === '/v1/batch' ? new Promise(done => a.signal.addEventListener('abort', () => done(undefined))) : undefined;
   void w.dwell.flush(); await settle();
   for (let i = 0; i < 30; i++) w.dwell.track('more');
@@ -47,7 +47,7 @@ test('one request at a time, and 30 seconds at most', async () => {
 
 test('an answer that never ends is not read to its end', async () => {
   const w = world();
-  w.dwell.setConsent(true); w.dwell.track('one');
+  w.dwell.setConsent(true); await settle(); w.dwell.track('one');
   w.server.answer = a => ({ status: 200, body: JSON.stringify({ batch: a.body.batch, rest: 'x'.repeat(1_100_000) }) });
   await w.dwell.flush();
   assert.equal((await w.dwell.status()).waiting, 2);
@@ -55,7 +55,7 @@ test('an answer that never ends is not read to its end', async () => {
 
 test('a full queue: the oldest go, and the number reported is the real one', async () => {
   const max = 20_000, w = world({}, { store: new MemoryStore(max) });
-  w.dwell.setConsent(true); w.dwell.setInUse(true);
+  w.dwell.setConsent(true); await settle(); w.dwell.setInUse(true);
   w.server.down = true;
   w.dwell.feedback('idea', null, 'Keep me'); w.dwell.identify(token('7'));
   for (let i = 0; i < 300; i++) w.dwell.track('step', { i });
@@ -75,7 +75,7 @@ test('a full queue: the oldest go, and the number reported is the real one', asy
 
 test('lost events that nobody could report yet survive a restart', async () => {
   const w = world();
-  w.dwell.setConsent(true);
+  w.dwell.setConsent(true); await settle();
   w.server.down = true;
   w.dwell.track(''); w.dwell.track('good'); await settle();
   w.server.down = false;
@@ -89,7 +89,7 @@ test('a clock that is a year behind and then corrected', async () => {
   w.server.real = () => real;
   let real = START;
   w.clock.time = START - YEAR;
-  w.dwell.setConsent(true); w.server.down = true;
+  w.dwell.setConsent(true); await settle(); w.server.down = true;
   w.dwell.track('before');
   await w.clock.go(10 * SECOND); real += 10 * SECOND;
   w.clock.time = real; // corrected
@@ -106,7 +106,7 @@ test('a clock that is a year behind and then corrected', async () => {
 test('a clock set back a year while events wait', async () => {
   const w = world();
   w.server.real = () => START + 20 * SECOND;
-  w.dwell.setConsent(true);
+  w.dwell.setConsent(true); await settle();
   w.dwell.track('before');
   await w.clock.go(10 * SECOND);
   w.clock.time -= YEAR;
@@ -119,7 +119,7 @@ test('a clock set back a year while events wait', async () => {
 
 test('a computer that slept with events waiting, in a browser whose clock stands still', async () => {
   const w = world({}, { sleep: 7 * DAY });
-  w.dwell.setConsent(true); w.dwell.track('before');
+  w.dwell.setConsent(true); await settle(); w.dwell.track('before');
   w.clock.sleep(8 * HOUR);
   await w.dwell.flush(); await settle();
   assert.deepEqual([...w.server.corrected.values()], [START - 1, START]);
@@ -127,7 +127,7 @@ test('a computer that slept with events waiting, in a browser whose clock stands
 
 test('a wrong key: once a day, until the key works', async () => {
   const w = world();
-  w.dwell.setConsent(true); w.dwell.track('one');
+  w.dwell.setConsent(true); await settle(); w.dwell.track('one');
   w.server.answer = () => ({ status: 401 });
   await w.clock.go(3 * DAY - HOUR);
   assert.equal(w.server.of('/v1/batch').length, 3);
@@ -141,7 +141,7 @@ test('a wrong key: once a day, until the key works', async () => {
 
 test('an update with a working key sends what waited', async () => {
   const w = world();
-  w.dwell.setConsent(true); w.dwell.track('one');
+  w.dwell.setConsent(true); await settle(); w.dwell.track('one');
   w.server.answer = a => a.headers.get('x-app-key') === 'app_new' ? undefined : { status: 401 };
   await w.clock.go(MINUTE);
   w.again({ appKey: 'app_new' });
@@ -162,14 +162,14 @@ test('without consent nothing is kept or sent, and controls and feedback work', 
 
 test('consent withdrawn while a request is on its way', async () => {
   const w = world();
-  w.dwell.setConsent(true); w.dwell.track('one'); w.dwell.identify(token('7'));
+  w.dwell.setConsent(true); await settle(); w.dwell.track('one'); w.dwell.identify(token('7'));
   w.dwell.feedback('idea', null, 'Stays');
   w.server.answer = a => a.path === '/v1/config' ? undefined : new Promise(done => setImmediate(() => done({ status: 500 })));
   void w.dwell.flush(); await settle();
   w.dwell.setConsent(false);
   await settle();
   const { waiting, messages, dropped, consent } = await w.dwell.status();
-  assert.deepEqual([waiting, messages, consent], [0, 1, false]);
+  assert.deepEqual([waiting, messages, consent], [0, 2, false]); // the feedback and the no
   assert.deepEqual(dropped, { full: 0, refused: 0, invalid: 0 });
   w.server.answer = undefined;
   w.dwell.track('two');
@@ -180,7 +180,7 @@ test('consent withdrawn while a request is on its way', async () => {
 
 test('signing out while events wait: they stay with the person they belong to', async () => {
   const w = world();
-  w.dwell.setConsent(true); w.server.down = true;
+  w.dwell.setConsent(true); await settle(); w.server.down = true;
   w.dwell.identify(token('7')); w.dwell.track('mine');
   await settle();
   w.dwell.reset(); w.dwell.track('theirs'); w.dwell.identify(token('8'));
@@ -195,8 +195,8 @@ test('signing out while events wait: they stay with the person they belong to', 
 
 test('identify: nothing the second time, a new visitor for somebody else', async () => {
   const w = world();
-  w.dwell.setConsent(true);
-  w.dwell.identify(token(7)); await settle();
+  w.dwell.setConsent(true); await settle();
+  w.dwell.identify(token('7')); await settle();
   w.dwell.identify(token('7')); w.again().identify(token('7')); await settle();
   assert.equal(w.server.links.length, 1);
   w.dwell.track('a'); w.dwell.identify(token('8')); w.dwell.track('b');
@@ -207,7 +207,7 @@ test('identify: nothing the second time, a new visitor for somebody else', async
 
 test('identify: a second 409 drops the link, and so does one for a visitor that is gone', async () => {
   const w = world();
-  w.dwell.setConsent(true);
+  w.dwell.setConsent(true); await settle();
   w.server.answer = a => a.path === '/v1/identify' ? { status: 409 } : undefined;
   w.dwell.identify(token('7'));
   await w.clock.go(HOUR);
@@ -223,7 +223,7 @@ test('identify: a second 409 drops the link, and so does one for a visitor that 
 test('back_off ends early when the app comes to the front, a wait does not', async () => {
   for (const [status, tries] of [[500, 2], [503, 1]] as const) {
     const w = world();
-    w.dwell.setConsent(true);
+    w.dwell.setConsent(true); await settle();
     w.dwell.setInUse(true); w.dwell.track('one');
     w.server.answer = a => a.path === '/v1/batch' ? { status, headers: { 'retry-after': '600' } } : undefined;
     await w.dwell.flush(); await settle();
@@ -237,7 +237,7 @@ test('back_off ends early when the app comes to the front, a wait does not', asy
 test('an address without https sends nothing and says why', async () => {
   for (const [url, good] of [['http://dwell.example', false], ['nonsense', false], ['http://localhost:18080/', true], ['http://127.0.0.1:1', true], ['https://dwell.example/dwell/', true]] as const) {
     const w = world({ url });
-    w.dwell.setConsent(true); w.dwell.track('one');
+    w.dwell.setConsent(true); await settle(); w.dwell.track('one');
     await w.dwell.flush(); await settle();
     assert.equal(w.server.asked.length > 0, good, url);
     assert.equal((await w.dwell.status()).problem === null, good);
@@ -257,7 +257,7 @@ test('nothing throws, whatever comes in', async () => {
 
 test('lost events are reported after a receipt, and only while somebody uses the app', async () => {
   const w = world();
-  w.dwell.setConsent(true); w.dwell.setInUse(true); w.dwell.track(''); await settle();
+  w.dwell.setConsent(true); await settle(); w.dwell.setInUse(true); w.dwell.track(''); await settle();
   w.server.answer = a => a.path !== '/v1/batch' ? undefined : a.body.events.length > 1 ? { status: 413 } : { status: 500 };
   w.dwell.track('a'); await w.dwell.flush(); await settle();
   assert.equal((await w.dwell.status()).dropped.invalid, 1, 'a smaller batch is no receipt');
@@ -272,7 +272,7 @@ test('lost events are reported after a receipt, and only while somebody uses the
 
 test('a problem goes away when the same thing works again', async () => {
   const w = world(), problem = async () => (await w.dwell.status()).problem;
-  w.dwell.setConsent(true);
+  w.dwell.setConsent(true); await settle();
   w.dwell.track(''); w.dwell.track('good'); await settle();
   assert.match((await problem())!, /was not kept/);
   await w.dwell.flush(); await settle();
@@ -296,13 +296,13 @@ test('feedback: judged as it is sent, without the spaces around it, and refused 
 });
 
 async function sentVersion(version: unknown) {
-  const w = world({ version: version as string }); w.dwell.setConsent(true); w.dwell.track('a'); await w.clock.go(MINUTE);
+  const w = world({ version: version as string }); w.dwell.setConsent(true); await settle(); w.dwell.track('a'); await w.clock.go(MINUTE);
   return w.server.of('/v1/batch')[0]!.body.events[0].version;
 }
 test('a version over 50 letters is cut, so its events arrive', async () => {
   for (const version of [undefined, null]) assert.equal(await sentVersion(version), '', 'an app that gives none');
   const w = world({ version: 'v'.repeat(60) });
-  w.dwell.setConsent(true); w.dwell.track('a'); w.dwell.feedback('rating', 5);
+  w.dwell.setConsent(true); await settle(); w.dwell.track('a'); w.dwell.feedback('rating', 5);
   await w.clock.go(MINUTE);
   assert.deepEqual([...w.server.events.values()].map(e => e.version.length), [50, 50]);
   assert.equal(w.server.feedback.size, 1);
@@ -317,14 +317,14 @@ test('before consent nothing is counted as lost either', async () => {
 test('sending that fails in an unexpected way waits before the next try', async () => {
   let tries = 0;
   const w = world({}, { alone: () => { tries++; return Promise.reject(new DOMException('no', 'SecurityError')); } });
-  w.dwell.setConsent(true); w.dwell.track('a');
+  w.dwell.setConsent(true); await settle(); w.dwell.track('a');
   await w.clock.go(MINUTE);
   assert.ok(tries > 0 && tries < 6, `${tries} tries in a minute`);
 });
 
 test('a page that goes away sends one last request that outlives it, at most 60 KB', async () => {
   const w = world();
-  w.dwell.setConsent(true); w.dwell.setInUse(true);
+  w.dwell.setConsent(true); await settle(); w.dwell.setInUse(true);
   await w.dwell.flush(); await settle();
   w.server.asked = [];
   for (let i = 0; i < 15; i++) w.dwell.track('big', { text: 'x'.repeat(7000) });

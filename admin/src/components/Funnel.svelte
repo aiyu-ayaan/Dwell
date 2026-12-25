@@ -3,6 +3,7 @@
   import type { App } from '../lib/api';
   import { sayEvent } from '../lib/words';
   import Bars from './Bars.svelte';
+  import Counted from './Counted.svelte';
   import Icon from './Icon.svelte';
   import Load from './Load.svelte';
   let { app, names, query }: { app: App; names: string[]; query: string } = $props();
@@ -21,4 +22,4 @@
   <Load {path} small>{#snippet children(n: number[])}
     {#if n[0]}<Bars total={n[0]} rows={n.map((people, i) => ({ name: sayEvent(steps[i] ?? '', app), people }))} />
       <footer>{Math.round(n[n.length - 1] / n[0] * 100)} of 100 people finish.{#if n[n.length - 1] < n[0]}{" "}Most stop before “{sayEvent(steps[worst(n)] ?? '', app)}”.{/if}</footer>
-    {:else}<p class="soft">Nobody did the first step in these days.</p>{/if}{/snippet}</Load></section>
+    {:else}<p class="soft">Nobody did the first step in these days.</p>{/if}{/snippet}</Load><Counted of={['funnel']} /></section>

@@ -118,7 +118,7 @@ fn a_no_reaches_every_running_process() {
         let (mut owner, mut second) = two(&format!("a no by {by_owner}"));
         if by_owner { owner.consent(false) } else { second.consent(false) }
         for app in [&mut owner, &mut second] {
-            assert_eq!((app.asks(), app.status().consent, app.status().waiting), (None, false, 0));
+            assert_eq!((app.asks_more(), app.status().consent, app.status().waiting), (None, false, 0));
             app.track("c");
             assert_eq!(app.status().waiting, 0);
         }
@@ -138,28 +138,28 @@ fn a_yes_reaches_every_process_and_never_brings_back_what_waited_before_a_no() {
         said.dwell.set_consent(false);
         said.dwell.set_consent(true);
         let mut next = App::start(owner.core.config.clone(), START);
-        assert!(next.status().consent && next.asks().is_none());
+        assert!(next.status().consent && next.asks_more().is_none());
         for app in [&mut owner, &mut second] {
             app.work();
-            app.asks();
+            app.asks_more();
             assert!(app.status().consent && app.names().iter().all(|n| n != "a" && n != "b"), "{:?}", app.names());
             app.track("c");
-            app.asks();
+            app.asks_more();
             assert_eq!(app.names(), ["app_opened", "c"], "one no deletes once");
         }
         let mut owner = owner.again(START + 1000);
-        assert!(owner.asks().is_some());
+        assert!(owner.asks_more().is_some());
         assert_eq!(owner.names(), ["app_opened", "c"]);
         // The process ends before its thread had a turn.
         owner.dwell.set_consent(false);
         owner.dwell.set_consent(true);
         let mut owner = owner.again(START + 2000);
-        assert_eq!((owner.asks(), owner.status().consent, owner.status().waiting), (None, true, 0));
+        assert_eq!((owner.asks_more(), owner.status().consent, owner.status().waiting), (None, true, 0));
         // Everybody has seen a no, and then a yes comes from one of them.
         second.consent(false);
-        assert_eq!((owner.asks(), owner.status().consent), (None, false));
+        assert_eq!((owner.asks_more(), owner.status().consent), (None, false));
         second.consent(true);
-        assert_eq!((owner.asks(), owner.status().consent), (None, true));
+        assert_eq!((owner.asks_more(), owner.status().consent), (None, true));
     }
 }
 
@@ -199,7 +199,7 @@ fn an_empty_file_is_a_no_for_a_process_that_runs() {
     app.consent(true);
     app.track("a");
     std::fs::write(app.folder().join("refused"), "").unwrap();
-    assert_eq!((app.asks(), app.status().consent, app.status().waiting), (None, false, 0));
+    assert_eq!((app.asks_more(), app.status().consent, app.status().waiting), (None, false, 0));
 }
 
 #[test]
@@ -212,7 +212,7 @@ fn a_no_needs_neither_the_thread_nor_the_state_file() {
     assert!(!app.dwell.status().consent, "and the app sees its answer");
     let mut app = app.again(START + 1000);
     assert!(!app.status().consent);
-    assert_eq!((app.asks(), app.status().waiting), (None, 0));
+    assert_eq!((app.asks_more(), app.status().waiting), (None, 0));
 
     app.consent(true);
     std::fs::create_dir(app.folder().join("state.next")).unwrap();
@@ -291,10 +291,10 @@ fn a_turn_between_a_yes_and_its_job_lets_nothing_older_in() {
     app.dwell.track("before the yes", crate::Props::new());
     app.dwell.set_consent(true);
     app.dwell.track("after", crate::Props::new());
-    assert_eq!(app.asks(), None);
+    assert_eq!(app.asks_more(), None);
     app.work();
     assert_eq!(app.names(), ["app_opened", "after"]);
     // A yes that is only said again deletes nothing.
     app.dwell.set_consent(true);
-    assert!(app.asks().is_none() && app.names().len() == 2);
+    assert!(app.asks_more().is_none() && app.names().len() == 2);
 }

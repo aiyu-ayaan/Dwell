@@ -55,12 +55,13 @@ docker compose -f docker-compose.local.yml down          # add -v to delete the 
 
 ## A real installation
 
-1. Copy `.env.example` to `.env` in the repository root and fill in the first four. Keep a copy of `DWELL_SECRET_KEY` outside the server.
+1. Copy `.env.example` to `.env` in the repository root and fill in the first four. Keep a copy of the file outside the server, above all of `DWELL_SECRET_KEY`.
 2. Run `./server/scripts/fetch.sh` for the location database. Without it Dwell works and no places are known.
 3. Put the certificate in `deploy/certs/` as `cert.pem` (with its chain) and `key.pem`. After renewing it run `docker compose exec nginx nginx -s reload`.
 4. Set `DWELL_LISTEN=0.0.0.0:443`, `DWELL_LISTEN_HTTP=0.0.0.0:80` and `DWELL_PUBLIC_URL=https://your.domain`.
 5. Run `docker compose up -d --wait`.
 6. Run `docker compose run --rm migrate invite-owner you@example.com` and open the link.
+7. Let backups run every day, see "Backups".
 
 Without step 4 Dwell listens on this computer only. Another proxy in front must also use HTTPS towards Dwell. If it has a public address, add it to `TRUSTED_PROXIES`, otherwise places are those of the proxy. nginx limits requests for each address it sees, so behind such a proxy all visitors share one limit.
 
@@ -68,23 +69,67 @@ Without step 4 Dwell listens on this computer only. Another proxy in front must 
 
 `dwell-server sign-in-key <app id>` makes a new key with which the company's backend says who signed in, as the settings of the app do. The key before stops working. An app that uses Firebase, Auth0, Keycloak or a similar service needs no such key: choose the service in the settings of the app. The `admin` service then reads its public keys, so it needs a way out to the internet; the `intake` needs none.
 
-### After restoring a backup
+Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing database.
 
-A backup brings back people who were deleted after it was made. So save the list of deletions often, and not only inside the backup of PostgreSQL. It holds hashes, no names:
+## Backups
+
+`./deploy/backup.sh` saves PostgreSQL completely and of ClickHouse what is new since the backup before. It runs while Dwell runs. **Nothing runs it by itself.** Once a day is enough, for example with `crontab -e`, as a user that may use Docker:
+
+```sh
+15 3 * * * cd /opt/dwell && ./deploy/backup.sh >/dev/null
+```
+
+cron sends a mail when something fails, if the server can send mail. `./deploy/restore.sh` without anything behind it shows which backups there are. Look now and then.
+
+- **Where:** in `DWELL_BACKUPS`, `./backups` if it is not set. Give it a folder of its own, better on another disk: ClickHouse becomes the owner of everything in it.
+- **Copy it to another place too.** A backup on the same server is lost with the server. Always copy the whole folder, as root and not while a backup runs, for example with `rsync -a --delete`.
+- **`.env` is not in it.** Keep a copy somewhere else, not next to the backups, above all of `DWELL_SECRET_KEY`: without it, the stored login services and the keys for sign-ins cannot be opened. The certificate and the settings of nginx are not in it either.
+- **They hold personal data** and are not encrypted. Only root and ClickHouse can read the folder. The place you copy it to must be as safe.
+- **How long:** each week starts with a complete backup, and the others of that week need the ones before them. So a week is deleted as a whole, when its first backup is `DWELL_BACKUP_DAYS` old, 30 if it is not set, and from 14 to 80: the server keeps the records of deletions for 90 days, and an older backup could bring deleted people back. Old ones are deleted only after a new one is complete. When backups stop, nothing is deleted, also not the data of deleted people.
+- **Size:** ClickHouse puts its files together again and again, and rewrites them after people were deleted. What it rewrote counts as new, so a backup can be as large as a complete one. Watch the free space.
+- **A backup that failed** is removed and never counted. Never move or rename single ones, because ClickHouse finds the earlier ones by name.
+- **Valkey is not saved.** It holds seconds of data.
+
+### Restore
+
+```sh
+./deploy/restore.sh                      # shows the backups
+./deploy/restore.sh latest               # or the time of one of them
+./deploy/restore.sh latest --overwrite   # replaces the data that is there
+```
+
+It first checks that every file is as it was written, and refuses to touch a Dwell that has data unless you say `--overwrite`. Then it stops the services, puts both databases back, updates their tables, deletes again who was deleted since that backup, and starts the services. If it fails after the first change, the services stay stopped and no backup runs until you run it again.
+
+Two options are for bad days. `--saved-deletions`: the list of deletions in the database cannot be read any more, so only the saved one is used. `--old`: the backup is older than 85 days, and the server no longer knows everybody who was deleted since.
+
+What came after the backup is lost. That is also true for deletions if the database is lost with everything in it: then only those are repeated that were made before the last run of `backup.sh`, which saves the list in `deletions.jsonl`.
+
+The scripts save and repeat the list of deletions by themselves. It holds hashes, no names. To save it more often than the backups, or for a backup made in another way, before apps can send again:
 
 ```sh
 docker compose run --rm -T migrate deletions list > deletions.jsonl
+docker compose run --rm -T migrate deletions apply < deletions.jsonl   # safe to repeat
 ```
 
-After a restore of PostgreSQL or ClickHouse, before apps can send again:
+On a new server, do steps 1 to 4 of "A real installation" with the old `.env`, put the folder of backups back, and run `./deploy/restore.sh latest` instead of step 5.
+
+For `docker-compose.local.yml` put `COMPOSE_FILE=docker-compose.local.yml` in front of both commands. Its backups are in a Docker volume, which `down -v` deletes too.
+
+`./deploy/test-backup.sh` checks all this with an installation of its own, which it destroys and restores.
+
+## A new version
 
 ```sh
-docker compose run --rm -T migrate deletions apply < deletions.jsonl
+./deploy/backup.sh
+git pull                       # the Compose file, nginx and these scripts belong to the version
+docker compose pull
+docker compose up -d --wait    # updates the tables first, then replaces the services
+docker compose up -d --wait --force-recreate --no-deps nginx clickhouse   # they see a replaced settings file only in a new container
 ```
 
-It deletes these people again and is safe to repeat. If it stops with an error, run it again. Records are kept for 90 days, so do not keep backups for longer.
+Apps keep their events while the services are replaced. To choose the version yourself, set `DWELL_IMAGE=ghcr.io/aiyu-ayaan/dwell-server:<version>` in `.env`. There is no way back to an older version with the new tables: go back to the older files and image, then restore the backup from before.
 
-Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing database.
+A tag like `v1.2.3` on GitHub builds and publishes the image, after all checks: [release.yml](../.github/workflows/release.yml). `latest` is the newest full version. The image holds the server and the admin app, not the location database: that comes from `server/data/` on the server.
 
 ## Settings of the program
 

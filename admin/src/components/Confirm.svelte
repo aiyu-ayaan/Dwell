@@ -29,7 +29,8 @@
   function onClose() {
     const target = returnFocusTo;
     returnFocusTo = null;
-    if (target?.isConnected) target.focus();
+    // What was deleted took its button with it.
+    if (target?.isConnected) target.focus(); else document.getElementById('main')?.focus({ preventScroll: true });
   }
   function onBackdropClick(e: MouseEvent) {
     if (e.target === dialog) close();
