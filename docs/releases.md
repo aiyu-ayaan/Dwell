@@ -43,4 +43,6 @@ If publishing fails, the part has no tag and stays due. Run the workflow **Relea
 | `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD` | the user token of central.sonatype.com, not the login |
 | `SIGNING_KEY`, `SIGNING_PASSWORD` | the private GPG key as text, and its passphrase |
 
+The Android libraries are signed with the key `E21D 3810 EF57 FDB9 9E46 0779 F5CC 5B99 EC6D 00AC`, which is on keyserver.ubuntu.com. Its public half has to stay there, and the key is the same for every version.
+
 The image needs none. GitHub Actions must be allowed to open pull requests (Settings, Actions, General).
