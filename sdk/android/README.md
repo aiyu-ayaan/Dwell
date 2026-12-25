@@ -10,8 +10,8 @@ dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 
 // build.gradle.kts of your app
 dependencies {
-    implementation("io.github.aiyu-ayaan:dwell:0.0.0")
-    implementation("io.github.aiyu-ayaan:dwell-feedback:0.0.0")   // only for the ready dialog, needs Compose
+    implementation("io.github.aiyu-ayaan:dwell:0.1.0-alpha.1")
+    implementation("io.github.aiyu-ayaan:dwell-feedback:0.1.0-alpha.1")   // only for the ready dialog, needs Compose
 }
 ```
 
