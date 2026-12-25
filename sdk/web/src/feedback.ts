@@ -85,7 +85,7 @@ textarea { display: block; width: 100%; min-height: min(7.5em, 40dvh); max-heigh
 .hint span { min-width: 0; }
 .error { margin: .5em 0 0; font-size: .875em; font-weight: 560; color: var(--bad); }
 .wrong .row, .wrong textarea, .over { border-color: var(--bad); }
-.send { justify-self: end; min-width: 7em; max-width: 100%; padding: .5em 1.25em; background: var(--accent); color: var(--on-accent); font-weight: 560; }
+.send { justify-self: end; min-width: 7em; max-width: 100%; padding: .5em min(1.25em, 5vw); background: var(--accent); color: var(--on-accent); font-weight: 560; }
 .send:hover { background: color-mix(in srgb, var(--accent) 86%, var(--panel)); }
 .sent p { margin: 0; }
 button:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
