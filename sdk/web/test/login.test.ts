@@ -47,3 +47,20 @@ test('identify again during the retry after a 409 does not make one more visitor
   assert.equal(new Set(sent.map(s => s.body.visitor)).size, 2);
   assert.equal((await w.dwell.status()).messages, 0);
 });
+
+test('an expired link sent before any page spoke does not block the page’s fresh token', async () => {
+  const w = world();
+  w.server.answer = a => a.path === '/v1/identify' ? { status: 503 } : undefined;
+  w.dwell.setConsent(true); await settle();
+  w.dwell.identify(token('7')); await settle();
+  await w.dwell.close();
+  w.server.answer = a => a.path === '/v1/identify' ? { status: 403, body: "{\"error\":\"expired\"}" } : undefined;
+  const next = w.again();
+  await w.clock.go(MINUTE);
+  w.server.answer = undefined;
+  const links = w.server.of('/v1/identify').length;
+  await (next as unknown as { loginSays(who: string): Promise<void> }).loginSays(token('7'));
+  await w.clock.go(MINUTE);
+  assert.equal(w.server.of('/v1/identify').length, links + 1);
+  assert.equal((await next.status()).messages, 0);
+});

@@ -203,7 +203,7 @@ export class Core implements Dwell {
   }
   protected async needsToken() { return !!(await this.waitingLink())?.link.stale; }
   private refused(): Refused | null { const r = parse(this.out.store.get('refused')); return isGroup(r) ? r as unknown as Refused : null; }
-  private refuse(sub: string, deleted: boolean) { this.retry = false; this.out.store.set('refused', json({ sub, deleted })); }
+  private refuse(sub: string, deleted: boolean, final = true) { if (final) this.retry = false; this.out.store.set('refused', json({ sub, deleted })); }
 
   /** A page behind the bridge tells who is signed in there. */
   protected loginSays(who: SignedIn) { this.follows = true; return this.signedIn(who); }
@@ -439,7 +439,8 @@ export class Core implements Dwell {
       }
       if (again) this.trouble.identify = 'Dwell did not link the person who signed in.';
     } else if (verdict.do === 'drop' || verdict.do === 'fresh') {
-      if (current()) { store.set('person', null); this.refuse(sub, because(answer, 'deleted')); }
+      if (current()) { store.set('person', null); // Too old, and no login to ask yet: a page behind the bridge may still bring a fresh one.
+ this.refuse(sub, because(answer, 'deleted'), verdict.do !== 'fresh' || this.follows); }
       this.trouble.identify = answer.status === 403 ? 'Dwell refused the sign-in token. A new one is needed.' : 'Dwell refused a sign-in.';
     } else return this.later(verdict, answer);
     await store.take(item.id);
