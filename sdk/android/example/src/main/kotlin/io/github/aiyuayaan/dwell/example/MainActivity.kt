@@ -82,8 +82,6 @@ private fun Screen(app: ExampleApp) {
         agreed = yes
         app.agreed = yes
         Dwell.setConsent(yes)
-        // Without consent `identify` did nothing, so somebody who is signed in already is linked now.
-        if (yes && app.token.isNotEmpty()) Dwell.identify(app.token)
     }
     Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp).widthIn(max = 640.dp), Arrangement.spacedBy(28.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -146,11 +144,11 @@ private fun SignIn(app: ExampleApp) = Part("Sign-in", "Your backend signs a toke
             token = ""
             signedIn = false
             // The next person on this phone is somebody else.
-            Dwell.reset()
+            Dwell.loginChanged()
         } else Choice("Sign in") {
             app.token = token.trim()
             signedIn = token.isNotBlank()
-            Dwell.identify(token.trim())
+            Dwell.loginChanged()
         }
     }
 }

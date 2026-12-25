@@ -2,7 +2,7 @@
 
 MIT. Kotlin library that counts what people do in your app, reads remote controls, and sends feedback to a Dwell server that your company hosts.
 
-**Nothing is recorded before `Dwell.setConsent(true)`.** Until somebody agrees, Overview and Reports stay empty for that person, and nothing is kept for later. After the consent, call `Dwell.identify` again if somebody is signed in, because before it did nothing. Controls and feedback work without consent.
+**Nothing is recorded before `Dwell.setConsent(true)`.** Until somebody agrees, Overview and Reports stay empty for that person, and nothing is kept for later. Without `login` in the config, call `Dwell.identify` again after the consent if somebody is signed in, because before it did nothing. Controls and feedback work without consent.
 
 **Not on Maven Central yet.** Build it here once, and your own computer has it:
 
@@ -50,10 +50,11 @@ class MyApp : Application() {
 ## Consent
 
 ```kotlin
-Dwell.setConsent(analytics = true)                 // remembered on this device
-user?.let { Dwell.identify(it.dwellToken) }        // again, because before the consent it did nothing
+Dwell.setConsent(analytics = true)                 // remembered on this device and sent to Dwell
 Dwell.setConsent(analytics = false)                // stops, and deletes what still waits on the device
 ```
+
+**Call it only when the person answers, not at each start.** When somebody said no on another device, the library stops recording here too, and `status().refusedElsewhere` is true. A `true` after that is a new yes, and it counts.
 
 Your app asks the question and keeps the answer for its own screens. What was already sent stays on the server. A "no" is on the disk when the call returns: it creates one empty file, the only disk access on your thread. A later "yes" never brings back what waited before the "no".
 
@@ -69,6 +70,37 @@ Dwell.track("document_exported", mapOf("format" to "pdf", "pages" to 12))
 - The library itself sends `app_opened`, `app_active` (every 4 minutes while an activity is on the screen), `app_closed` and `events_dropped`. They make the number of visits and the typical time right. Turning the phone is not leaving the app.
 
 ## Sign-in and sign-out
+
+Tell the library how to find out who is signed in, and call neither `identify` nor `reset`:
+
+```kotlin
+Dwell.start(this, DwellConfig(url, appKey, login = { fresh, answer ->
+    val user = myAuth.user
+    if (user == null) answer(DwellWho.Nobody)
+    else user.token(fresh) { token -> answer(if (token == null) DwellWho.Unknown else DwellWho.Token(token)) }
+}))
+
+myAuth.onChange { Dwell.loginChanged() }   // without it, a change is noticed within 5 minutes of use
+```
+
+`ask` is called on a thread of the library and must call `answer` within 10 seconds. `Unknown` never signs anybody out. With Firebase Authentication:
+
+```kotlin
+val auth = FirebaseAuth.getInstance()
+val login = DwellLogin { fresh, answer ->
+    val user = auth.currentUser
+    if (user == null) answer(DwellWho.Nobody)
+    else user.getIdToken(fresh).addOnCompleteListener { task ->
+        val token = if (task.isSuccessful) task.result.token else null
+        answer(if (token == null) DwellWho.Unknown else DwellWho.Token(token))
+    }
+}
+auth.addIdTokenListener(FirebaseAuth.IdTokenListener { Dwell.loginChanged() })
+```
+
+The server must know the login service: set it in the settings of the app. An anonymous Firebase user is linked like anybody else.
+
+Without `login`:
 
 ```kotlin
 Dwell.identify(token)   // after a sign-in, and at each start if you like
@@ -177,7 +209,7 @@ After damage to the storage of the phone, the number of lost events is a minimum
 
 ## Status
 
-`Dwell.status()` is for a debug screen: events that wait, events that were lost and why, when Dwell last took something, the last problem in words, and whether the storage failed.
+`Dwell.status()` is for a debug screen: whether anything is recorded (`consent`, `refusedElsewhere`), whether a fresh token is wanted (`needsToken`), choices, links and feedback that wait (`messages`), events that wait, events that were lost and why, when Dwell last took something, the last problem in words, and whether the storage failed.
 
 ## When Dwell cannot be reached
 
@@ -213,7 +245,8 @@ Read on 2026-12-22 against [Google's page about the form](https://support.google
 | --- | --- | --- | --- | --- |
 | Device or other IDs: the random ID of the install | Yes | No, see below | Required, because the request for controls has it before any consent | App functionality, Analytics |
 | App interactions: events | Yes | No | Optional, if your app really asks for consent | Analytics |
-| User IDs: the `sub` of the sign-in token | **Only with `identify`** | No | Optional, if your app really asks for consent | Analytics |
+| App activity: the choice about consent, sent to your Dwell with the random IDs | Yes | No | Required, because a no is sent too | App functionality |
+| User IDs: the `sub` of the sign-in token | **Only with `login` or `identify`** | No | Optional, if your app really asks for consent | Analytics |
 | Other user-generated content: feedback | **Only if you offer feedback** | No | Optional | App functionality, and Analytics if you evaluate it |
 | Approximate location: country, region or city | **Depends on the setting in the admin app.** The server finds it from the address of the connection and drops the address. It is stored with events and with feedback. Choose no only if it is switched off | No | Optional, if your app really asks for consent | Analytics |
 | Anything in your own events, properties, `details` or feedback | **Depends on you** | | | |
