@@ -160,4 +160,83 @@ class LoginTest {
         assertEquals("the same answer is not sent again", 2, phone.server.asked("/v1/consent").size)
         assertNull(person("e30.eyJzdWIiOjd9.x"))
     }
+
+    private fun TinyServer.choices() = asked("/v1/consent").map { it.json.getJSONArray("choices").getJSONObject(0).getBoolean("agreed") }
+
+    @Test fun a_yes_right_after_a_no_stays_a_yes_also_after_a_kill() {
+        val phone = Phone(folder.newFolder())
+        val first = phone.client()
+        first.setConsent(true)
+        phone.dead = true
+        first.setConsent(false)
+        first.setConsent(true)
+        phone.dead = false
+        val next = phone.client()
+        assertEquals(true, phone.server.choices().last())
+        assertEquals(true, next.status.consent)
+    }
+
+    @Test fun a_no_keeps_the_time_at_which_it_was_said() {
+        val phone = Phone(folder.newFolder())
+        val client = phone.client()
+        client.setConsent(true)
+        phone.hold = true
+        client.setConsent(false)
+        phone.wall += 5_000; phone.clock += 5_000
+        client.setConsent(true)
+        phone.hold = false
+        val at = phone.server.asked("/v1/consent").map { it.json.getJSONArray("choices").getJSONObject(0).getLong("at") }
+        assertEquals(true, phone.server.choices().last())
+        assertEquals("the yes is the newest", at.max(), at.last())
+    }
+
+    @Test fun a_saved_token_does_not_count_as_the_fresh_one() {
+        val phone = Phone(folder.newFolder())
+        val server = phone.server
+        phone.client().also { server.answer = { r -> if (r.path == "/v1/identify") Reply(503) else receipt(r) }; it.agree(server); it.identify(token("7")) }
+        server.answer = { r -> if (r.path == "/v1/identify" && r.json.getString("token") == token("7")) Reply(403, """{"error":"expired"}""") else receipt(r) }
+        val answers = ArrayList<Pair<Boolean, (DwellWho) -> Unit>>()
+        phone.pass(60 * MINUTE)
+        val client = phone.client(login = DwellLogin { fresh, answer -> answers += fresh to answer })
+        client.flush()
+        answers[0].second(DwellWho.Token(token("7")))
+        assertEquals("asked for a fresh one", true, answers.last().first)
+        answers.last().second(DwellWho.Token(token("7", "new")))
+        assertEquals(token("7", "new"), server.links().last().json.getString("token"))
+        assertEquals(0, client.status.messages)
+    }
+
+    @Test fun after_a_no_from_elsewhere_identify_still_takes_the_next_person() {
+        val phone = Phone(folder.newFolder())
+        val server = phone.server
+        val client = phone.client()
+        client.setConsent(true)
+        server.answer = { r -> if (r.path == "/v1/identify") Reply(200, """{"visitor":"${r.json.getString("visitor")}","refused_purposes":["analytics"]}""") else receipt(r) }
+        client.identify(token("anna"))
+        assertEquals(true, client.status.refusedElsewhere)
+        server.answer = ::receipt
+        client.identify(token("ben"))
+        assertEquals(false, client.status.refusedElsewhere)
+        assertEquals(2, server.links().size)
+    }
+
+    @Test fun the_expired_token_of_who_signs_out_is_not_sent_again() {
+        val phone = Phone(folder.newFolder())
+        val server = phone.server
+        val service = Service()
+        server.answer = { r -> if (r.path == "/v1/identify") Reply(403, """{"error":"expired"}""") else receipt(r) }
+        var silent = false
+        val client = phone.client(login = DwellLogin { fresh, answer -> if (!silent || !fresh) service.login.ask(fresh, answer) })
+        client.setConsent(true)
+        silent = true
+        client.say(service, "7")
+        assertEquals(true, client.status.needsToken)
+        val sent = server.links().size
+        phone.pass(10_000)
+        silent = false
+        client.say(service, "nobody")
+        client.flush()
+        assertEquals(sent, server.links().size)
+        assertEquals(null, client.status.problem)
+    }
 }
