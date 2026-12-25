@@ -14,6 +14,7 @@ test('the browser store, four tabs with one sender, and blocked storage', { skip
     let text = ''; for await (const part of request) text += part;
     const body = JSON.parse(text);
     if (request.url === '/result') { response.end(); return result(body); }
+    if (request.url === '/v1/consent') return void response.setHeader('content-type', 'application/json').end(JSON.stringify({ install: body.install, refused_purposes: [] }));
     if (request.url !== '/v1/batch') return void response.end('{"values":{}}');
     most = Math.max(most, ++sending);
     for (const e of body.events) events.push({ key: String(request.headers['x-app-key']), id: e.event_id, name: e.name, session: e.session, visitor: e.visitor });
@@ -55,6 +56,7 @@ test('a person who blocks all site data', { skip: missing }, async () => {
     if (request.method === 'GET') return files(request, response);
     let text = ''; for await (const part of request) text += part;
     const body = JSON.parse(text);
+    if (request.url === '/v1/consent') return void response.setHeader('content-type', 'application/json').end(JSON.stringify({ install: body.install, refused_purposes: [] }));
     if (request.url !== '/v1/batch') return void response.end('{"values":{}}');
     batches++; names.push(...body.events.map((e: { name: string }) => e.name));
     response.setHeader('content-type', 'application/json').end(JSON.stringify({ batch: body.batch, accepted: body.events.length, refused: [] }));

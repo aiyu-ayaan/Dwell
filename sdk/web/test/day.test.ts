@@ -1,10 +1,10 @@
 // A known day of use. Overview and Reports count from exactly these events, sessions and times.
 import assert from 'node:assert/strict';
-import { type FakeServer, type World, HOUR, MINUTE, SECOND, START, test, world } from './fake.ts';
+import { type FakeServer, type World, HOUR, MINUTE, SECOND, START, settle, test, world } from './fake.ts';
 
 test('a known day of use', async () => {
   const w = world({}, { idle: 5 * MINUTE }), { dwell, clock, server } = w;
-  dwell.setConsent(true);
+  dwell.setConsent(true); await settle();
   // 09:00 reads for 10 minutes with a movement now and then, exports, leaves
   dwell.setInUse(true);
   dwell.track('document_opened');
@@ -46,7 +46,7 @@ function seen(server: FakeServer) {
 }
 
 test('app_opened starts a visit or a stay, and is never there twice for one', async () => {
-  const day = async (run: (w: World) => Promise<void>) => { const w = world(); w.dwell.setConsent(true); await run(w); await w.clock.go(MINUTE); return seen(w.server); };
+  const day = async (run: (w: World) => Promise<void>) => { const w = world(); w.dwell.setConsent(true); await settle(); await run(w); await w.clock.go(MINUTE); return seen(w.server); };
   assert.deepEqual(await day(async w => { w.dwell.track('start'); await w.clock.go(40 * MINUTE); w.dwell.setInUse(true); await w.clock.go(MINUTE); w.dwell.setInUse(false); }), [
     ['visit 1', 'app_opened', -1], ['visit 1', 'start', 0], ['visit 2', 'app_opened', 40 * MINUTE], ['visit 2', 'app_closed', 41 * MINUTE],
   ], 'an event at the start, and people come 40 minutes later');
@@ -56,12 +56,12 @@ test('app_opened starts a visit or a stay, and is never there twice for one', as
   assert.deepEqual(await day(async w => { w.dwell.setInUse(true); await w.clock.go(MINUTE); w.dwell.setInUse(false); await w.clock.go(5 * SECOND); w.dwell.setInUse(true); w.dwell.setInUse(true); await w.clock.go(MINUTE); w.dwell.setInUse(false); await w.clock.go(20 * SECOND); w.dwell.setInUse(true); }), [
     ['visit 1', 'app_opened', 0], ['visit 1', 'app_closed', MINUTE], ['visit 1', 'app_closed', 2 * MINUTE + 5 * SECOND], ['visit 1', 'app_opened', 2 * MINUTE + 25 * SECOND],
   ], 'a short look at something else');
-  assert.deepEqual(await day(async w => { w.dwell.setInUse(true); await w.clock.go(2 * MINUTE); w.dwell.setConsent(true); }), [['visit 1', 'app_opened', 0]], 'saying yes again is no new stay');
+  assert.deepEqual(await day(async w => { w.dwell.setInUse(true); await w.clock.go(2 * MINUTE); w.dwell.setConsent(true); await settle(); }), [['visit 1', 'app_opened', 0]], 'saying yes again is no new stay');
 });
 
 test('events in the same moment keep their order, and a clock that jumps is not followed', async () => {
   const w = world();
-  w.dwell.setConsent(true); w.dwell.setInUse(true);
+  w.dwell.setConsent(true); await settle(); w.dwell.setInUse(true);
   for (let i = 0; i < 25; i++) w.dwell.track('step', { i });
   await w.clock.go(MINUTE);
   const all = [...w.server.events.values()];
@@ -76,7 +76,7 @@ test('events in the same moment keep their order, and a clock that jumps is not 
 
 test('a restart within 30 minutes goes on with the same visit, and signing out starts another person', async () => {
   const w = world();
-  w.dwell.setConsent(true); w.dwell.track('a');
+  w.dwell.setConsent(true); await settle(); w.dwell.track('a');
   await w.clock.go(29 * MINUTE);
   const later = w.again({ version: '1.1.0' });
   later.track('b');

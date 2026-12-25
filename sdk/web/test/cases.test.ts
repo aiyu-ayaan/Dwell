@@ -35,7 +35,7 @@ async function nextAfter({ clock, server }: World, path: string, seconds: number
 
 for (const c of cases.batch_answers) test(`batch: ${c.case}`, async () => {
   const w = world();
-  w.dwell.setConsent(true);
+  w.dwell.setConsent(true); await settle();
   w.dwell.setInUse(true); w.dwell.track('one'); // with app_opened these are two events
   await settle();
   once(w.server, '/v1/batch', c);
@@ -59,12 +59,12 @@ for (const c of cases.batch_answers) test(`batch: ${c.case}`, async () => {
 
 for (const c of cases.identify_answers) test(`identify: ${c.case}`, async () => {
   const w = world();
-  w.dwell.setConsent(true);
+  w.dwell.setConsent(true); await settle();
   once(w.server, '/v1/identify', c);
   w.dwell.identify(token('7'));
   await settle();
   const sent = w.server.of('/v1/identify'), { messages } = await w.dwell.status();
-  if (c.do === 'delete' || c.do === 'drop') {
+  if (c.do === 'delete' || c.do === 'drop' || c.do === 'fresh') { // without a login to ask, too old is refused
     assert.equal(sent.length, 1); assert.equal(messages, 0);
     w.dwell.identify(token('7')); await settle();
     assert.equal(w.server.of('/v1/identify').length, c.do === 'delete' ? 1 : 2, 'linked once, or free to try again');
@@ -131,7 +131,7 @@ const own: typeof cases.events = [
 test('events: what is kept', async () => {
   for (const c of [...cases.events, ...own]) {
     const { dwell, store } = world({ url: 'https://dwell.example' }, {});
-    dwell.setConsent(true);
+    dwell.setConsent(true); await settle();
     dwell.track(full(c.name, c.name_repeat), c.prop_nested ? nested(c.prop_nested) : c.prop_repeat ? { k: full('', c.prop_repeat) } : c.props);
     const { waiting, dropped } = await dwell.status();
     assert.deepEqual([waiting, dropped.invalid], c.good ? [2, 0] : [0, 1], c.case);
@@ -146,7 +146,7 @@ test('feedback: what is valid', () => {
 test('waits: from the shortest to the longest', async () => {
   for (const c of cases.waits) for (const [random, seconds] of [[0, c.from], [1, c.to]] as const) {
     const w = world({}, { random: () => random });
-    w.dwell.setConsent(true);
+    w.dwell.setConsent(true); await settle();
     w.server.down = true;
     w.store.set('wait', JSON.stringify({ from: w.clock.now(), until: 0, failures: c.failures - 1, asked: false, why: '' }));
     w.dwell.track('one');
@@ -158,7 +158,7 @@ test('waits: from the shortest to the longest', async () => {
 test('a wait that the server asked for is at most half as long again', async () => {
   const w = world({}, { random: () => 1 });
   w.server.answer = a => a.path === '/v1/batch' ? { status: 503, headers: { 'retry-after': '10' } } : undefined;
-  w.dwell.setConsent(true); w.dwell.track('one');
+  w.dwell.setConsent(true); await settle(); w.dwell.track('one');
   await w.dwell.flush(); await settle();
   await nextAfter(w, '/v1/batch', 15);
 });

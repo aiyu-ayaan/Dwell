@@ -158,6 +158,7 @@ test('over a real connection, with the server going away in between', async () =
   const server = createServer(async (request, response) => {
     let text = ''; for await (const part of request) text += part;
     const body = JSON.parse(text);
+    if (request.url === '/v1/consent') return void response.setHeader('content-type', 'application/json').end(JSON.stringify({ install: body.install, refused_purposes: [] }));
     if (request.url !== '/v1/batch') return void response.writeHead(302, { location: '/login' }).end();
     for (const e of body.events) got.add(e.event_id);
     if (cut) { cut = false; return void request.socket.destroy(); }
