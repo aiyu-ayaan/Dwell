@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { afterEach } from 'node:test';
 import { createDwell } from '../src/index.ts';
 import { MemoryStore } from '../src/store.ts';
-import { FakeClock, FakeServer, HOUR, MINUTE, SECOND, START, settle, test } from './fake.ts';
+import { FakeClock, FakeServer, HOUR, MINUTE, SECOND, START, settle, test, token } from './fake.ts';
 
 /** Pages of one website: the same storage and clock, each with a window of its own. */
 function site() {
@@ -136,4 +136,37 @@ test('a page that closes sends the choice, and no events ahead of it', async () 
   one.hide();
   assert.equal(server.of('/v1/consent')[0]!.keepalive, true);
   assert.equal(server.of('/v1/batch').length, 0);
+});
+
+test('two tabs: a no from elsewhere heard by one stops the other too', async () => {
+  const { clock, server, page } = site(), one = page(), other = page(false);
+  server.answer = a => a.path === '/v1/consent' ? { status: 200, body: JSON.stringify({ install: a.body.install, refused_purposes: ['analytics'] }) } : undefined;
+  one.dwell.setConsent(true); await settle();
+  assert.equal((await other.dwell.status()).refusedElsewhere, true);
+  const sent = server.of('/v1/batch').length;
+  other.dwell.track('a'); await clock.go(HOUR);
+  assert.equal(server.of('/v1/batch').length, sent);
+});
+
+test('two tabs that both see a sign-out make one new visitor', async () => {
+  const { server, store, page } = site();
+  page(); // sets the window that the clients below take
+  const clock = new FakeClock();
+  let who: string | null = token('7');
+  const changed: (() => void)[] = [];
+  // As Web Locks do: one tab at a time, for each name.
+  const locks = new Map<string | undefined, Promise<void>>();
+  const alone = (run: () => Promise<void>, what?: string) => {
+    const done = (locks.get(what) ?? Promise.resolve()).then(run);
+    locks.set(what, done.catch(() => {}));
+    return done;
+  };
+  const tab = () => createDwell({ url: 'https://dwell.example', appKey: 'app_web', version: '1', login: { token: () => who, onChange: f => { changed.push(f); } } }, { clock, store, fetch: server.fetch, random: () => 0, alone, about: () => ({}) });
+  const one = tab(); tab();
+  one.setConsent(true); await clock.go(0);
+  const visitors = new Set<string>(), set = store.set.bind(store);
+  store.set = (key, value) => { if (key === 'visitor' && value) visitors.add(value); set(key, value); };
+  who = null; for (const f of changed) f(); await clock.go(0);
+  who = token('8'); for (const f of changed) f(); await clock.go(0);
+  assert.equal(visitors.size, 1);
 });
