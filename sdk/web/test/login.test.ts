@@ -1,5 +1,7 @@
 // Following the login of the app, apart from the shared cases.
 import assert from 'node:assert/strict';
+import { connectDwell } from '../src/bridge.ts';
+import { firebaseLogin } from '../src/firebase.ts';
 import { MINUTE, settle, test, token, world } from './fake.ts';
 
 test('consent straight after the start: the login is asked at once', async () => {
@@ -63,4 +65,35 @@ test('an expired link sent before any page spoke does not block the page’s fre
   await w.clock.go(MINUTE);
   assert.equal(w.server.of('/v1/identify').length, links + 1);
   assert.equal((await next.status()).messages, 0);
+});
+
+test('Firebase: waits until it knows, asks for a fresh token, and follows a change', async () => {
+  let ready = false, changed = () => {};
+  const asked: (boolean | undefined)[] = [];
+  const auth = {
+    currentUser: null as { getIdToken(fresh?: boolean): Promise<string> } | null,
+    authStateReady: async () => { ready = true; },
+    onIdTokenChanged: (next: () => void) => { changed = next; },
+  };
+  const w = world({ login: firebaseLogin(auth) });
+  w.dwell.setConsent(true); await w.clock.go(0);
+  assert.ok(ready);
+  assert.equal(w.server.of('/v1/identify').length, 0);
+  auth.currentUser = { getIdToken: async fresh => { asked.push(fresh); return token('7'); } };
+  changed(); await w.clock.go(0);
+  assert.deepEqual(asked, [false]);
+  assert.equal(w.server.of('/v1/identify').length, 1);
+});
+
+test('a page behind the bridge follows its own login', async () => {
+  const w = world();
+  let who: string | null = null, changed = () => {};
+  const page = await connectDwell((method, args) => w.dwell.call(method, args), { token: () => who, onChange: f => { changed = f; } });
+  page.setConsent(true); await w.clock.go(0);
+  who = token('7'); changed(); await w.clock.go(0);
+  assert.equal(w.server.of('/v1/identify').length, 1);
+  const first = w.store.get('visitor');
+  who = null; changed(); await w.clock.go(0);
+  assert.notEqual(w.store.get('visitor'), first);
+  await page.close();
 });
