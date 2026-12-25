@@ -115,7 +115,7 @@ export class Core implements Dwell {
     if (store.get('consent') === '0' || store.get('elsewhere')) void store.forget(); // an end in the middle of a refusal
     if (options.login) {
       this.follows = true;
-      this.follower = new Follower(options.login, { later: out.clock.later, using: () => this.using(), may: () => this.agreed, fresh: () => this.needsToken(), says: who => this.signedIn(who) });
+      this.follower = new Follower(options.login, { later: out.clock.later, using: () => this.using(), may: () => this.agreed, fresh: () => this.needsToken(), says: (who, fresh) => this.signedIn(who, fresh) });
       void this.follower.ask();
     }
     this.config.plan();
@@ -206,10 +206,10 @@ export class Core implements Dwell {
   private refuse(sub: string, deleted: boolean, final = true) { if (final) this.retry = false; this.out.store.set('refused', json({ sub, deleted })); }
 
   /** A page behind the bridge tells who is signed in there. */
-  protected loginSays(who: SignedIn) { this.follows = true; return this.signedIn(who); }
+  protected loginSays(who: SignedIn) { this.follows = true; return this.signedIn(who, true); }
 
   /** The cases under `logins` in contract/cases.json. One tab at a time, so that two tabs do not make two new visitors. */
-  private signedIn(who: SignedIn) {
+  private signedIn(who: SignedIn, fresh: boolean) {
     return this.out.alone(async () => {
       if (!this.agreed || who !== null && typeof who !== 'string') return;
       const sub = who && subject(who), person = this.person(), refused = this.refused();
@@ -221,7 +221,8 @@ export class Core implements Dwell {
         // Missing: the page was closed between the two steps of link().
         const waits = person.done ? null : await this.waitingLink();
         if (waits === undefined && !this.person()?.done) return this.link(sub, who!);
-        if (waits?.link.stale) { await this.out.store.put({ id: waits.id, link: { ...waits.link, token: who!, stale: false } }); void this.send(); }
+        // The token of a question for a saved one may be the one that just was too old. The fresh one is asked next.
+        if (waits?.link.stale && fresh) { await this.out.store.put({ id: waits.id, link: { ...waits.link, token: who!, stale: false } }); void this.send(); }
         return;
       }
       if (!person && refused?.sub === sub) { if (refused.deleted || !this.retry) return; } else if (person || refused) this.newVisitor();

@@ -14,7 +14,7 @@ export interface Login {
 const EVERY = 5 * 60_000, LONGEST = 10_000;
 
 /** What the follower needs from the client, or from the page side of a bridge. */
-interface Around { later: Clock['later']; using(): boolean; may(): boolean | Promise<boolean>; fresh(): Promise<boolean>; says(who: SignedIn): Promise<void> }
+interface Around { later: Clock['later']; using(): boolean; may(): boolean | Promise<boolean>; fresh(): Promise<boolean>; says(who: SignedIn, fresh: boolean): Promise<void> }
 
 export class Follower {
   private login: Login;
@@ -39,7 +39,9 @@ export class Follower {
       // Cleared before may(): a yes that comes while it is checked is asked about next.
       while (this.wanted && !this.stopped) {
         this.wanted = false;
-        if (await this.around.may()) await this.around.says(await this.answer(await this.around.fresh()));
+        if (!await this.around.may()) continue;
+        const fresh = await this.around.fresh();
+        await this.around.says(await this.answer(fresh), fresh);
       }
     } catch { this.wanted = false; /* the storage or the bridge failed, so the next question tries again */ } finally { this.asking = false; }
     this.stopWaiting?.();

@@ -300,3 +300,17 @@ fn an_expired_link_sent_before_any_page_spoke_does_not_block_the_fresh_token() {
     app.core.login_says(Login::Token(token("7")));
     assert_eq!(app.asks().unwrap().0, "/v1/identify");
 }
+
+#[test]
+fn a_saved_token_does_not_count_as_the_fresh_one() {
+    let mut app = App::new("saved");
+    app.consent(true);
+    app.core.login_says(Login::Token(token("7")));
+    app.asks().unwrap();
+    app.gets(says(403, r#"{"error":"expired"}"#));
+    // The answer to a question for a saved token, which comes after the 403.
+    app.core.signed_in(Login::Token(token("7")), false);
+    assert!(app.core.needs_token() && app.asks().is_none(), "the fresh one is asked next");
+    app.core.signed_in(Login::Token(token("7")), true);
+    assert_eq!(app.asks().unwrap().0, "/v1/identify");
+}

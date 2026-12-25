@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { connectDwell } from '../src/bridge.ts';
 import { firebaseLogin } from '../src/firebase.ts';
-import { MINUTE, settle, test, token, world } from './fake.ts';
+import { HOUR, MINUTE, settle, test, token, world } from './fake.ts';
 
 test('consent straight after the start: the login is asked at once', async () => {
   const w = world({ login: () => token('7') });
@@ -96,4 +96,23 @@ test('a page behind the bridge follows its own login', async () => {
   who = null; changed(); await w.clock.go(0);
   assert.notEqual(w.store.get('visitor'), first);
   await page.close();
+});
+
+test('a saved token does not count as the fresh one', async () => {
+  const w = world();
+  w.server.answer = a => a.path === '/v1/identify' ? { status: 503 } : undefined;
+  w.dwell.setConsent(true); await settle();
+  w.dwell.identify(token('7')); await settle();
+  await w.dwell.close();
+  const old = token('7'), renewed = `${old}new`;
+  w.server.answer = a => a.path === '/v1/identify' && a.body.token === old ? { status: 403, body: '{"error":"expired"}' } : undefined;
+  await w.clock.go(HOUR);
+  const answers: [boolean, (who: string) => void][] = [];
+  const next = w.again({ login: { token: fresh => new Promise<string>(done => { answers.push([fresh, done]); }) } });
+  await next.flush(); await settle();
+  answers[0]![1](old); await settle();
+  assert.equal(answers.at(-1)![0], true, 'asked for a fresh one');
+  answers.at(-1)![1](renewed); await w.clock.go(0);
+  assert.equal(w.server.of('/v1/identify').at(-1)!.body.token, renewed);
+  assert.equal((await next.status()).messages, 0);
 });

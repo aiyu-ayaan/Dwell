@@ -60,7 +60,7 @@ impl Core {
             let start = Instant::now();
             let says = catch_unwind(AssertUnwindSafe(|| ask(fresh))).unwrap_or(Login::Unknown);
             let says = if start.elapsed() < TIMEOUT { says } else { Login::Unknown };
-            let _ = jobs.send(Box::new(move |core| { core.login.running = false; core.signed_in(says) }));
+            let _ = jobs.send(Box::new(move |core| { core.login.running = false; core.signed_in(says, fresh) }));
         });
         if started.is_err() { self.login.running = false }
         None
@@ -74,11 +74,11 @@ impl Core {
     /// The app, or a page of it, says it without being asked.
     pub fn login_says(&mut self, says: Login) {
         self.login.on = true;
-        self.signed_in(says);
+        self.signed_in(says, true);
     }
 
     /// The cases under `logins` in contract/cases.json.
-    fn signed_in(&mut self, says: Login) {
+    pub(crate) fn signed_in(&mut self, says: Login, fresh: bool) {
         if !self.state.analytics { return }
         let says = match says {
             Login::Unknown => return,
@@ -97,7 +97,8 @@ impl Core {
             return;
         };
         if before == Some(&sub) {
-            if let Some(link) = link && link.stale { (link.token, link.stale) = (token, false); self.dirty = true }
+            // The token of a question for a saved one may be the one that just was too old. The fresh one is asked next.
+            if let Some(link) = link && link.stale && fresh { (link.token, link.stale) = (token, false); self.dirty = true }
             return;
         }
         match refused {
