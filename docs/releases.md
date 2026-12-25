@@ -11,11 +11,7 @@ The server and the three libraries each have their own version. The Rust library
 
 ## Make a release
 
-1. Push a commit to `master` whose subject starts with a marker and the parts it is for. It may be empty:
-
-   ```sh
-   git commit --allow-empty -m "!feat(rust) !beta(web,android): follow the login of the app"
-   ```
+1. Get a commit into `master` whose subject starts with a marker and the parts it is for, for example `!feat(rust) !beta(web,android): follow the login of the app`. `master` takes changes through pull requests, so squash or rebase one with such a commit.
 
 2. The workflow opens the pull request `release/next` with the new versions and changelogs. Edit the changelogs there if they read badly.
 3. Merge it. All checks run, then every part is published, and gets its tag and its release on GitHub.
