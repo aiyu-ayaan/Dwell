@@ -191,7 +191,9 @@ export class Core implements Dwell {
     if (!this.consent) return;
     this.setPerson(sub, false);
     this.out.store.set('refused', null);
-    await this.out.store.put({ id: this.id('visitor'), link: { sub, token, again: false } });
+    const waits = await this.waitingLink();
+    // A retry that waits keeps what was tried already.
+    await this.out.store.put({ id: this.id('visitor'), link: waits?.link.sub === sub ? { ...waits.link, token, stale: false } : { sub, token, again: false } });
     void this.send();
   }
   /** The link of the present visitor, while it waits. */
@@ -368,7 +370,7 @@ export class Core implements Dwell {
   private next() {
     if (this.closed) return;
     const left = this.wait.left();
-    if (left > 0) { this.pauseSending(); this.soon(left); } else if (this.again) this.soon(0);
+    if (left > 0) { this.pauseSending(); this.soon(left); } else if (this.again) { this.pauseSending(); this.soon(0); }
   }
 
   private async round() {

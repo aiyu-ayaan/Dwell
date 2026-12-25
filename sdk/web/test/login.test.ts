@@ -5,7 +5,7 @@ import { MINUTE, settle, test, token, world } from './fake.ts';
 test('consent straight after the start: the login is asked at once', async () => {
   const w = world({ login: () => token('7') });
   w.dwell.setConsent(true);
-  await settle();
+  await w.clock.go(0);
   assert.equal(w.server.of('/v1/identify').length, 1);
 });
 
@@ -35,4 +35,15 @@ test('the problem of a refused sign-in leaves with the person', async () => {
   assert.ok((await w.dwell.status()).problem);
   w.dwell.reset();
   assert.equal((await w.dwell.status()).problem, null);
+});
+
+test('identify again during the retry after a 409 does not make one more visitor', async () => {
+  const w = world(), replies = [409, 503, 409];
+  w.server.answer = a => a.path === '/v1/identify' ? { status: replies[w.server.of('/v1/identify').length - 1] ?? 409 } : undefined;
+  w.dwell.setConsent(true); await settle();
+  w.dwell.identify(token('7')); await settle();
+  w.dwell.identify(token('7')); await w.clock.go(MINUTE);
+  const sent = w.server.of('/v1/identify');
+  assert.equal(new Set(sent.map(s => s.body.visitor)).size, 2);
+  assert.equal((await w.dwell.status()).messages, 0);
 });
