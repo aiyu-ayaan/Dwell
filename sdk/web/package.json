@@ -1,6 +1,6 @@
 {
   "name": "dwell-sdk",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.1",
   "description": "Usage events, remote controls and feedback for a Dwell server that a company hosts itself. For websites, Electron and pages in Tauri.",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/aiyu-ayaan/Dwell.git", "directory": "sdk/web" },
