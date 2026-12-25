@@ -1,7 +1,7 @@
 [package]
 name = "dwell-contract"
 license = "MIT"
-version = "0.0.0"
+version = "0.1.0-alpha.1"
 description = "The request that apps send to a Dwell server, and its answers. Used by the library dwell."
 repository = "https://github.com/aiyu-ayaan/Dwell"
 readme = "README.md"
