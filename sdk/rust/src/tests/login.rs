@@ -289,3 +289,14 @@ fn a_page_hands_in_its_login() {
     for says in ["nobody", "unknown"] { assert_eq!(dwell.call("login", json!([{ "says": says }])), Ok(Value::Null)); }
     for wrong in [json!([]), json!(["nobody"]), json!([{ "says": "token" }]), json!([{ "says": "somebody" }])] { assert!(dwell.call("login", wrong).is_err()); }
 }
+
+#[test]
+fn an_expired_link_sent_before_any_page_spoke_does_not_block_the_fresh_token() {
+    let mut app = App::new("expired");
+    app.consent(true);
+    app.identify("7");
+    app.asks().unwrap();
+    app.gets(says(403, "{\"error\":\"expired\"}"));
+    app.core.login_says(Login::Token(token("7")));
+    assert_eq!(app.asks().unwrap().0, "/v1/identify");
+}
