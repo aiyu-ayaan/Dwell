@@ -128,3 +128,12 @@ test('on a server that renders pages nothing happens', async () => {
     assert.deepEqual([consent, waiting, problem, asked], [false, 0, null, 0]);
   } finally { globalThis.fetch = real; }
 });
+
+test('a page that closes sends the choice, and no events ahead of it', async () => {
+  const { server, page } = site(), one = page();
+  server.answer = a => a.path === '/v1/consent' ? new Promise(() => {}) : undefined;
+  one.dwell.setConsent(true); await settle(); one.dwell.track('a');
+  one.hide();
+  assert.equal(server.of('/v1/consent')[0]!.keepalive, true);
+  assert.equal(server.of('/v1/batch').length, 0);
+});

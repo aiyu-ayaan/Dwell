@@ -393,7 +393,7 @@ export class Core implements Dwell {
     }
   }
 
-  private post(path: string, body: string, keepalive = false) { return ask(this.out, this.server, path, body, REQUEST_SECONDS, { keepalive, signal: path === '/v1/feedback' || path === '/v1/consent' ? undefined : this.cancel.signal }); }
+  private post(path: string, body: string, keepalive = false) { return ask(this.out, this.server, path, body, REQUEST_SECONDS, { keepalive: keepalive || path === '/v1/consent', signal: path === '/v1/feedback' || path === '/v1/consent' ? undefined : this.cancel.signal }); }
 
   private async sendChoice(kept: string, choice: Choice) {
     const { store } = this.out, { agreed, ts, visitor } = choice, install = this.id('install');
@@ -494,7 +494,8 @@ export class Core implements Dwell {
 
   /** The page may be gone in a moment: one request that outlives it, made without waiting for anything. Events stay stored until its answer, and repeats count once. */
   private sendLast() {
-    if (!this.server.base || !this.consent || this.wait.left() > 0) return;
+    // A choice that waits goes first.
+    if (!this.server.base || !this.consent || this.wait.left() > 0 || this.out.store.get('choice')) return;
     const rows = this.sameAge(this.out.store.recent(MAX_LAST - ENVELOPE)).slice(0, this.limit);
     if (!rows.length) return;
     this.flying = new Set(rows.map(row => row.id));
