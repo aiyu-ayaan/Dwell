@@ -18,3 +18,11 @@ test('an app that first comes to the front late still asks the login', async () 
   w.dwell.setInUse(true); await settle();
   assert.equal(asked, before + 1);
 });
+
+test('a number is no sub: the server wants text', async () => {
+  const w = world();
+  w.dwell.setConsent(true); await settle();
+  w.dwell.identify(token(7)); await settle();
+  assert.equal(w.server.of('/v1/identify').length, 0);
+  assert.ok((await w.dwell.status()).problem);
+});

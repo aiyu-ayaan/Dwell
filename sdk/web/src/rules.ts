@@ -58,7 +58,7 @@ export function subject(token: unknown): string | null {
   try {
     const part = String(token).split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/');
     const claims = parse(new TextDecoder().decode(Uint8Array.from(atob(part), c => c.charCodeAt(0))));
-    return isGroup(claims) && ['string', 'number'].includes(typeof claims.sub) && claims.sub !== '' ? String(claims.sub) : null;
+    return isGroup(claims) && typeof claims.sub === 'string' && claims.sub.trim() !== '' ? claims.sub : null;
   } catch { return null; }
 }
 

@@ -196,7 +196,7 @@ test('signing out while events wait: they stay with the person they belong to', 
 test('identify: nothing the second time, a new visitor for somebody else', async () => {
   const w = world();
   w.dwell.setConsent(true); await settle();
-  w.dwell.identify(token(7)); await settle();
+  w.dwell.identify(token('7')); await settle();
   w.dwell.identify(token('7')); w.again().identify(token('7')); await settle();
   assert.equal(w.server.links.length, 1);
   w.dwell.track('a'); w.dwell.identify(token('8')); w.dwell.track('b');
