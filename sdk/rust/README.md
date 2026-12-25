@@ -10,11 +10,11 @@ The library does not fail, does not block and does not need the network. When Dw
 
 ## Install
 
-Not on crates.io yet. It needs Rust 1.89 or newer and, to build the TLS library, a C compiler.
+It needs Rust 1.89 or newer and, to build the TLS library, a C compiler.
 
 ```toml
 [dependencies]
-dwell = { git = "https://github.com/aiyu-ayaan/Dwell" }
+dwell = "0.0.0"
 ```
 
 ## Start

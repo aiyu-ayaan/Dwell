@@ -1,14 +1,17 @@
 [package]
 name = "dwell"
 license = "MIT"
-version.workspace = true
+version = "0.0.0"
+description = "Usage events, remote controls and feedback for a Dwell server that a company hosts itself. For desktop apps in Rust, Tauri among them."
+repository = "https://github.com/aiyu-ayaan/Dwell"
+readme = "README.md"
 edition.workspace = true
-publish.workspace = true
+rust-version = "1.89"
 
 [dependencies]
 base64 = "0.23"
 crc32fast = "1"
-dwell-contract = { path = "../../contract" }
+dwell-contract = { version = "=0.0.0", path = "../../contract" }
 # Given to ureq by hand, because its own feature for it also brings a list of certificates that is not needed.
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }

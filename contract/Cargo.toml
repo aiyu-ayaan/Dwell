@@ -1,9 +1,11 @@
 [package]
 name = "dwell-contract"
 license = "MIT"
-version.workspace = true
+version = "0.0.0"
+description = "The request that apps send to a Dwell server, and its answers. Used by the library dwell."
+repository = "https://github.com/aiyu-ayaan/Dwell"
+readme = "README.md"
 edition.workspace = true
-publish.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
