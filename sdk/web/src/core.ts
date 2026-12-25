@@ -292,7 +292,7 @@ export class Core implements Dwell {
       this.open();
       this.tick();
       if (this.returns) this.wake(); else if (!this.out.pages) this.config.plan();
-      if (this.returns) void this.follower?.ask();
+      void this.follower?.ask();
       this.returns = true;
     } else if (this.inUse) {
       this.inUse = this.opened = false;

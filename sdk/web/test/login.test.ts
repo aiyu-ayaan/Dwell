@@ -8,3 +8,13 @@ test('consent straight after the start: the login is asked at once', async () =>
   await settle();
   assert.equal(w.server.of('/v1/identify').length, 1);
 });
+
+test('an app that first comes to the front late still asks the login', async () => {
+  let asked = 0;
+  const w = world({ login: () => { asked++; return null; } });
+  w.dwell.setConsent(true); await settle();
+  await w.clock.go(6 * MINUTE);
+  const before = asked;
+  w.dwell.setInUse(true); await settle();
+  assert.equal(asked, before + 1);
+});
