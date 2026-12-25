@@ -1,20 +1,88 @@
-# Builds the server image that docker-compose.yml names. Only a tag like v1.2.3 starts it, and only after all checks.
-# "latest" follows full versions, not v1.2.3-beta.1.
+# Releases the server and each library by itself. The rules are in docs/releases.md, the versions in scripts/release.ts.
+#   1. A marker such as "!beta(android): ..." on master opens a pull request with the new version and its changelog.
+#   2. Merging it publishes every part whose version has no tag yet, after all checks. The tag comes last,
+#      so a part that failed stays due: run this workflow again. One part that fails does not stop the others.
 name: Release
 on:
-  push: { tags: ["v[0-9]+.[0-9]+.[0-9]+*"] }
+  push: { branches: [master] }
+  workflow_dispatch:
 
 permissions: { contents: read }
 concurrency: { group: release, cancel-in-progress: false }
-env: { IMAGE: ghcr.io/aiyu-ayaan/dwell-server }
+env:
+  IMAGE: ghcr.io/aiyu-ayaan/dwell-server
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
+  plan:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs: { due: "${{ steps.plan.outputs.due }}", asked: "${{ steps.plan.outputs.asked }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - run: node scripts/release.ts check
+      - id: plan
+        run: node scripts/release.ts plan
+      # Before half an hour of checks, not after.
+      - name: The secrets that this release needs
+        env:
+          DUE: ${{ steps.plan.outputs.due }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          missing=
+          need() {
+            jq -e --arg part "$1" 'has($part)' <<<"$DUE" >/dev/null || return 0
+            shift
+            for name; do [ -n "${!name}" ] || missing+=" $name"; done
+          }
+          need rust CARGO_REGISTRY_TOKEN
+          need web NPM_TOKEN
+          need android MAVEN_CENTRAL_USERNAME MAVEN_CENTRAL_PASSWORD SIGNING_KEY SIGNING_PASSWORD
+          [ -z "$missing" ] || { echo "::error::Missing secrets:$missing. See docs/releases.md"; exit 1; }
+
+  pull-request:
+    needs: plan
+    if: needs.plan.outputs.asked != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write, pull-requests: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      # The branch belongs to this job alone, so it is always written anew.
+      - env: { ASKED: "${{ needs.plan.outputs.asked }}" }
+        run: |
+          node scripts/release.ts bump > "$RUNNER_TEMP/body.md"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c release/next
+          git add -A
+          git commit -m "chore(release): $ASKED"
+          git push --force origin release/next
+          number=$(gh pr list --head release/next --base master --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then gh pr edit "$number" --title "chore(release): $ASKED" --body-file "$RUNNER_TEMP/body.md"
+          else gh pr create --head release/next --base master --title "chore(release): $ASKED" --body-file "$RUNNER_TEMP/body.md"; fi
+
   checks:
+    needs: plan
+    if: needs.plan.outputs.due != '{}'
     uses: ./.github/workflows/ci.yml
 
   # Each on a machine of its own kind. Rust under an emulator would take hours. No cache: a release is built from its files only.
-  build:
-    needs: checks
+  image:
+    needs: [plan, checks]
+    if: fromJSON(needs.plan.outputs.due).server
     strategy:
       matrix: { include: [{ arch: amd64, machine: ubuntu-latest }, { arch: arm64, machine: ubuntu-24.04-arm }] }
     runs-on: ${{ matrix.machine }}
@@ -28,7 +96,9 @@ jobs:
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
       - id: about # the labels, "source" among them
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with: { images: "${{ env.IMAGE }}" }
+        with:
+          images: ${{ env.IMAGE }}
+          labels: org.opencontainers.image.version=${{ fromJSON(needs.plan.outputs.due).server }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -45,22 +115,97 @@ jobs:
         with: { name: "digest-${{ matrix.arch }}", path: digests, if-no-files-found: error, retention-days: 1 }
 
   # The two get their names only now, so nobody finds a version with one of them.
-  publish:
-    needs: build
+  server:
+    needs: [plan, image]
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: { packages: write }
+    permissions: { contents: write, packages: write }
+    env: { VERSION: "${{ fromJSON(needs.plan.outputs.due).server }}" }
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: digests, pattern: digest-*, merge-multiple: true }
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
-      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with: { images: "${{ env.IMAGE }}", tags: "type=semver,pattern={{version}}" }
       - working-directory: digests
         run: |
-          mapfile -t tags < <(jq -r '.tags[]' <<<"$DOCKER_METADATA_OUTPUT_JSON")
+          case $VERSION in *-alpha.*) channel=alpha ;; *-beta.*) channel=beta ;; *) channel=latest ;; esac
           digests=(*)
-          docker buildx imagetools create "${tags[@]/#/--tag=}" "${digests[@]/#/$IMAGE@sha256:}"
-          docker buildx imagetools inspect "${tags[0]}"
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" --tag "$IMAGE:$channel" "${digests[@]/#/$IMAGE@sha256:}"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+      - run: node scripts/release.ts tag server
+
+  rust:
+    needs: [plan, checks]
+    if: fromJSON(needs.plan.outputs.due).rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: write }
+    env: { VERSION: "${{ fromJSON(needs.plan.outputs.due).rust }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      # The contract first, because the library needs it. After a failure one of them may be there already.
+      - env: { CARGO_REGISTRY_TOKEN: "${{ secrets.CARGO_REGISTRY_TOKEN }}" }
+        run: |
+          for crate in dwell-contract dwell; do
+            if curl -sf "https://index.crates.io/dw/el/$crate" | grep -F "\"vers\":\"$VERSION\"" >/dev/null; then echo "$crate $VERSION is there already"
+            else cargo publish --locked -p "$crate"; fi
+          done
+      - run: node scripts/release.ts tag rust
+
+  web:
+    needs: [plan, checks]
+    if: fromJSON(needs.plan.outputs.due).web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: write, id-token: write } # id-token: npm shows which commit and workflow made the package
+    env: { VERSION: "${{ fromJSON(needs.plan.outputs.due).web }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: { package_json_file: sdk/web/package.json }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26, registry-url: "https://registry.npmjs.org" }
+      - working-directory: sdk/web
+        run: pnpm install --frozen-lockfile && pnpm pack --out "$RUNNER_TEMP/dwell-sdk.tgz"
+      # npm and not pnpm, only here: it sends the packed file with the proof of where it was built.
+      - env: { NODE_AUTH_TOKEN: "${{ secrets.NPM_TOKEN }}" }
+        run: |
+          case $VERSION in *-alpha.*) channel=alpha ;; *-beta.*) channel=beta ;; *) channel=latest ;; esac
+          if [ -n "$(npm view "dwell-sdk@$VERSION" version 2>/dev/null)" ]; then echo "dwell-sdk $VERSION is there already"
+          else npm publish "$RUNNER_TEMP/dwell-sdk.tgz" --access public --provenance --tag "$channel"; fi
+      - run: node scripts/release.ts tag web
+
+  android:
+    needs: [plan, checks]
+    if: fromJSON(needs.plan.outputs.due).android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: { contents: write }
+    env: { VERSION: "${{ fromJSON(needs.plan.outputs.due).android }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: 25 }
+      - working-directory: sdk/android
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if curl -sfo /dev/null "https://repo1.maven.org/maven2/io/github/aiyu-ayaan/dwell-feedback/$VERSION/dwell-feedback-$VERSION.pom"; then echo "$VERSION is there already"
+          else ./gradlew publishToMavenCentral --no-daemon --no-configuration-cache; fi
+      - run: node scripts/release.ts tag android

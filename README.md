@@ -30,7 +30,7 @@ Dwell is an open-source admin app that a product company hosts itself to underst
 
 **Self-hosted, privacy-first, and built for real outages.** Product apps buffer events locally when Dwell is unreachable, `intake` persists accepted batches to a durable Valkey stream before returning a receipt, `writer` streams batches into ClickHouse, and `admin` serves live WebSocket-backed dashboards, remote controls, and feedback triage behind `nginx`.
 
-> **Current status:** `dwell-server` (single Rust binary running `migrate`, `create-app`, `invite-owner`, `create-owner`, `intake`, `writer`, and `admin`), the 19-page Astro + Svelte 5 admin app, client libraries for [Rust](sdk/rust), the [web, Electron and Tauri](sdk/web) and [Android](sdk/android), and the full Docker Compose + `nginx` stack are implemented and verified. The libraries are not on crates.io, npm or Maven Central yet. External integrations and push/inbox notifications are tracked in [`development/TODO.md`](development/TODO.md).
+> **Current status:** `dwell-server` (single Rust binary running `migrate`, `create-app`, `invite-owner`, `create-owner`, `intake`, `writer`, and `admin`), the 19-page Astro + Svelte 5 admin app, client libraries for [Rust](sdk/rust), the [web, Electron and Tauri](sdk/web) and [Android](sdk/android), and the full Docker Compose + `nginx` stack are implemented and verified. The first versions of the libraries are not published yet; how releases are made is in [docs/releases.md](docs/releases.md). External integrations and push/inbox notifications are tracked in [`development/TODO.md`](development/TODO.md).
 
 ## Highlights
 
@@ -100,7 +100,7 @@ Measured on one laptop with made-up events. All numbers and the method are in [d
 - **One person on several devices** counts once when your app calls `identify` with the ID token of its login service (Firebase, Auth0, Keycloak or another with OpenID Connect) or a token that your backend signs, and `reset` at sign-out. An app without sign-in skips both, and each install counts as one person.
 - **Planned:** the libraries notice sign-in and sign-out by themselves, so your app needs no such code ([#25](https://github.com/aiyu-ayaan/Dwell/issues/25)). This is not built yet.
 
-The libraries are not published to crates.io, npm or Maven Central, so for now they are used from this repository. Tried so far: automated tests, headless Chrome, Electron on Linux and an Android emulator. Not yet tried: Windows, macOS, Firefox, Safari, a real phone and a real Tauri app.
+Tried so far: automated tests, headless Chrome, Electron on Linux and an Android emulator. Not yet tried: Windows, macOS, Firefox, Safari, a real phone and a real Tauri app.
 
 ## Quick start
 

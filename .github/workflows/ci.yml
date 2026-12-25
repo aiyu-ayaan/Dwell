@@ -7,7 +7,7 @@ on:
   workflow_call: # release.yml
 
 permissions: { contents: read }
-concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
   server:
@@ -33,6 +33,16 @@ jobs:
       - run: cargo test --workspace --exclude dwell
       - if: failure()
         run: docker compose -f docker-compose.local.db.yml logs --tail 50
+
+  release-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - run: node scripts/release.ts check
 
   admin:
     runs-on: ubuntu-latest

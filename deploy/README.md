@@ -129,7 +129,7 @@ docker compose up -d --wait --force-recreate --no-deps nginx clickhouse   # they
 
 Apps keep their events while the services are replaced. To choose the version yourself, set `DWELL_IMAGE=ghcr.io/aiyu-ayaan/dwell-server:<version>` in `.env`. There is no way back to an older version with the new tables: go back to the older files and image, then restore the backup from before.
 
-A tag like `v1.2.3` on GitHub builds and publishes the image, after all checks: [release.yml](../.github/workflows/release.yml). `latest` is the newest full version. The image holds the server and the admin app, not the location database: that comes from `server/data/` on the server.
+Versions of the server have tags like `server-v1.2.3` on GitHub, apart from those of the libraries: [docs/releases.md](../docs/releases.md). The image has the names `1.2.3` and `latest`. An alpha or beta has `alpha` or `beta` instead of `latest`, so before the first full version choose one of those. The image holds the server and the admin app, not the location database: that comes from `server/data/` on the server.
 
 ## Settings of the program
 
