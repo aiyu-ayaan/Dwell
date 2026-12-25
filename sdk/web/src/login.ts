@@ -36,11 +36,12 @@ export class Follower {
     if (this.asking) return;
     this.asking = true;
     try {
-      while (this.wanted && !this.stopped && await this.around.may()) {
+      // Cleared before may(): a yes that comes while it is checked is asked about next.
+      while (this.wanted && !this.stopped) {
         this.wanted = false;
-        await this.around.says(await this.answer(await this.around.fresh()));
+        if (await this.around.may()) await this.around.says(await this.answer(await this.around.fresh()));
       }
-    } catch { /* the storage or the bridge failed, so the next question tries again */ } finally { this.asking = this.wanted = false; }
+    } catch { this.wanted = false; /* the storage or the bridge failed, so the next question tries again */ } finally { this.asking = false; }
     this.stopWaiting?.();
     if (!this.stopped) this.stopWaiting = this.around.later(EVERY, () => { if (this.around.using()) void this.ask(); });
   }
