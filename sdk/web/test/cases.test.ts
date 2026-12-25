@@ -1,10 +1,12 @@
 // The cases that every library runs, through the whole client: a call goes in, a request comes out, and the answer shows in what is kept.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { type SignedIn } from '../src/login.ts';
 import { type FakeServer, type World, SECOND, settle, test, token, world } from './fake.ts';
 
 interface AnswerCase { case: string; status: number; headers?: Record<string, string>; body: string; do: string; seconds?: number; dropped?: number; values?: unknown; etag?: string }
 const cases = JSON.parse(readFileSync(new URL('../../../contract/cases.json', import.meta.url), 'utf8')) as {
+  consent_answers: (AnswerCase & { refused?: string[] })[]; logins: { case: string; before: string | null; refused?: string; says: string; do: string }[];
   batch_answers: AnswerCase[]; identify_answers: AnswerCase[]; feedback_answers: AnswerCase[]; config_answers: AnswerCase[];
   config_reads: { values: Record<string, unknown>; reads: { key: string; as: string; default: any; gives: unknown }[] }; // any: each kind of read has its own type
   events: { case: string; name?: string; name_repeat?: [string, number]; props?: Record<string, unknown>; prop_repeat?: [string, number]; prop_nested?: number; good: boolean }[];
@@ -19,7 +21,7 @@ function once(server: FakeServer, path: string, c: AnswerCase) {
     if (done || a.path !== path) return;
     done = true;
     if (c.status === 0) throw new TypeError('no network');
-    const body = c.body.replace('$batch', a.body.batch).replace('$event', a.body.events?.[0].event_id).replace('$visitor', a.body.visitor).replace('$id', a.body.id);
+    const body = c.body.replace('$batch', a.body.batch).replace('$event', a.body.events?.[0].event_id).replace('$visitor', a.body.visitor).replace('$id', a.body.id).replace('$install', a.body.install);
     return { status: c.status, headers: c.headers, body };
   };
 }
@@ -74,6 +76,61 @@ for (const c of cases.identify_answers) test(`identify: ${c.case}`, async () => 
   } else {
     assert.equal(sent.length, 1); assert.equal(messages, 1);
     await nextAfter(w, '/v1/identify', c.do === 'wait' ? c.seconds! : 5);
+  }
+});
+
+/** An app with a login. `say` changes who is signed in, as the login service would. */
+function withLogin() {
+  let who: SignedIn, changed = () => {};
+  const w = world({ login: { token: () => who, onChange: f => { changed = f; } } });
+  return { ...w, say: async (name: string) => { who = name === 'nobody' ? null : name === 'unknown' ? undefined : name === 'not a token' ? name : token(name); changed(); await settle(); } };
+}
+
+test('a login is asked once for a fresh token', async () => {
+  for (const c of cases.identify_answers.filter(c => c.do === 'fresh' || c.do === 'drop')) {
+    const w = withLogin();
+    w.server.answer = a => a.path === '/v1/identify' ? { status: c.status, body: c.body } : undefined;
+    w.dwell.setConsent(true); await settle();
+    await w.say('7');
+    // Too old: a fresh one is asked for at once. Anything else drops the link.
+    assert.equal(w.server.of('/v1/identify').length, c.do === 'fresh' ? 2 : 1, c.case);
+    const { messages, needsToken, problem } = await w.dwell.status();
+    assert.deepEqual([messages, needsToken, !!problem], [0, false, true], c.case);
+    await w.say('7');
+    assert.equal(w.server.of('/v1/identify').length, c.do === 'fresh' ? 2 : 1, `not the same person again: ${c.case}`);
+  }
+});
+
+for (const c of cases.logins) test(`login: ${c.case}`, async () => {
+  const w = withLogin();
+  w.dwell.setConsent(true); await settle();
+  for (const [sub, refuse] of [[c.before, false], [c.refused, true]] as const) {
+    if (!sub) continue;
+    w.server.answer = a => refuse && a.path === '/v1/identify' ? { status: 403, body: '{}' } : undefined;
+    await w.say(sub);
+  }
+  w.server.answer = undefined;
+  const before = w.store.get('visitor'), links = w.server.of('/v1/identify').length;
+  await w.say(c.says);
+  const sent = w.server.of('/v1/identify').slice(links), after = w.store.get('visitor');
+  assert.equal(sent.length, c.do === 'link' || c.do === 'new_visitor_and_link' ? 1 : 0);
+  if (c.do === 'nothing') assert.equal(after, before);
+  if (c.do.startsWith('new_visitor')) assert.notEqual(after, before);
+  if (sent.length) assert.equal(sent[0]!.body.visitor, after);
+});
+
+for (const c of cases.consent_answers) test(`consent: ${c.case}`, async () => {
+  const w = world();
+  once(w.server, '/v1/consent', c);
+  w.dwell.setConsent(true); w.dwell.track('a');
+  await settle();
+  const { messages, problem, consent, refusedElsewhere } = await w.dwell.status(), no = !!c.refused?.includes('analytics');
+  assert.equal(w.server.of('/v1/consent').length, 1);
+  if (c.do === 'delete') assert.deepEqual([messages, problem, consent, refusedElsewhere], [0, null, !no, no]);
+  else if (c.do === 'drop') assert.deepEqual([messages, !!problem, consent], [0, true, true]);
+  else {
+    assert.deepEqual([messages, consent], [1, true]);
+    await nextAfter(w, '/v1/consent', c.do === 'wait' ? c.seconds! : 5);
   }
 });
 
