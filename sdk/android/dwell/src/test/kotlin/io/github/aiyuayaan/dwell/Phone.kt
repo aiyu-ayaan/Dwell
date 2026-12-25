@@ -48,10 +48,10 @@ class Phone(val folder: File, val server: TinyServer = TinyServer()) {
         }
     }
 
-    internal fun client(settings: ControlSettings = ControlSettings(), key: String = "app_1", url: String = server.url): Client = worker().also {
+    internal fun client(settings: ControlSettings = ControlSettings(), key: String = "app_1", url: String = server.url, login: DwellLogin? = null): Client = worker().also {
         controls.ask = it::refresh
         controls.begin(settings)
-        it.begin(DwellConfig(url, key, settings))
+        it.begin(DwellConfig(url, key, settings, login))
     }
 
     /** A process that the system started only to send. */

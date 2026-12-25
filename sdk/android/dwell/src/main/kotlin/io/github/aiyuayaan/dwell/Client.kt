@@ -192,7 +192,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
     private fun link(person: String, token: String) {
         val waiting = store.link(visitor)
         if (waiting != null) store.delete(waiting)
-        store["refused"] = ""
+        store["refused_sub"] = ""
         store["refused_gone"] = ""
         store["stale"] = ""
         store.addFirst(Ask.LINK, visitor, person, token, waiting?.tries ?: 0)
@@ -216,7 +216,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         store.change {
             val waiting = store.link(visitor)
             val before = waiting?.person ?: store["person"].ifEmpty { null }
-            val refused = store["refused"]
+            val refused = store["refused_sub"]
             if (token == null || person == null) {
                 // Also after a refused sign-in: what that person did must not go to the next one.
                 if (before != null || refused.isNotEmpty()) newVisitor()
@@ -409,7 +409,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         store["visitor"] = uuid4()
         store["session"] = ""
         store["person"] = ""
-        for (name in listOf("refused", "refused_gone", "stale", "tried", "elsewhere")) store[name] = ""
+        for (name in listOf("refused_sub", "refused_gone", "stale", "tried", "elsewhere")) store[name] = ""
         linkProblem = null
         opened = false
     }
@@ -551,7 +551,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
                     else {
                         linkProblem = "The sign-in token was refused. A new one is needed."
                         if (current) {
-                            store["refused"] = row.person
+                            store["refused_sub"] = row.person
                             store["refused_gone"] = if (because(answer, "deleted")) "yes" else ""
                             store["stale"] = ""
                             // Too old, and no login to ask yet: a later one may still bring a fresh token.
@@ -567,7 +567,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
                     store.addFirst(Ask.LINK, visitor, row.person, row.text, 1)
                 } else {
                     if (current) {
-                        store["refused"] = row.person
+                        store["refused_sub"] = row.person
                         retry = false
                     }
                     linkProblem = "This visitor already belongs to somebody else."
@@ -592,7 +592,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
                     val person = store["person"]
                     store.change {
                         newVisitor()
-                        if (person.isNotEmpty()) { store["refused"] = person; store["refused_gone"] = "yes" }
+                        if (person.isNotEmpty()) { store["refused_sub"] = person; store["refused_gone"] = "yes" }
                     }
                 } else if (verdict.receipt.lists("refused_visitors", visitor) && store["choice"].isEmpty()) refuseElsewhere()
                 // A choice that still waits is newer than a refusal in this receipt, and its own answer decides.
