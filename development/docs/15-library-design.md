@@ -33,7 +33,7 @@ Names follow the habit of each language (`set_consent`, `setConsent`). Nothing t
   - Without consent it does nothing. The app calls it again after consent.
   - The link is remembered as done only after the server's answer.
 - **409:** if the visitor in the link is still the current one, a new visitor starts and the link is sent again with it. If not, the link is dropped. A second 409 for the same link drops it.
-- **403:** the link is dropped and `status` says that a new token is needed. Since 2026-12-25 the answer also says why (`expired`, `refused`, `off`, `deleted`, see the [contract](../../contract/README.md#say-who-signed-in)). The libraries do not use the word yet (#25).
+- **403:** the link is dropped and `status` says that a new token is needed. Since 2026-12-25 the answer also says why (`expired`, `refused`, `off`, `deleted`, see the [contract](../../contract/README.md#say-who-signed-in)). `expired` is `fresh` below, and after `deleted` the library does not try this person again (#25).
 
 ### Following the app's own login (#25)
 
@@ -76,6 +76,8 @@ The server part is described in the [contract](../../contract/README.md#say-what
 - A no from elsewhere stays until the next `set_consent(true)` here, or until another person signs in: before `reset`, the choice was that of the person who left. What the device itself had said counts again after `reset`.
 - `deleted_visitors` with the present visitor: a new visitor and session start, as in `reset`. No sign-in is sent again by itself.
 - A library must not start recording because a list is empty or missing. Only a yes on this device does that.
+- A token from a question for a saved one never replaces an expired one. Only a fresh one does.
+- A server without `/v1/consent` holds back everything behind the choice, so the server is updated before the app.
 
 ## Events the library sends itself
 
@@ -244,4 +246,4 @@ Until somebody agrees, nothing is recorded, and Overview and Reports stay empty 
 
 ## Not in the first version
 
-Surveys with questions made in the admin app, the inbox and push, and the live connection: the server has no request for them yet. Sending consent to the server: the server is ready, see [above](#consent-and-deletion-for-the-next-version). Page views are not recorded by themselves, because addresses of pages can hold secrets; the app calls `track`.
+Surveys with questions made in the admin app, the inbox and push, and the live connection: the server has no request for them yet. Page views are not recorded by themselves, because addresses of pages can hold secrets; the app calls `track`.

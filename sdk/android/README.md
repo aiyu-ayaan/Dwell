@@ -69,6 +69,8 @@ Dwell.track("document_exported", mapOf("format" to "pdf", "pages" to 12))
 - `track` gives the event its ID and time and returns. A thread of the library saves it a moment later, so a process that is killed in that same moment can lose its last events.
 - The library itself sends `app_opened`, `app_active` (every 4 minutes while an activity is on the screen), `app_closed` and `events_dropped`. They make the number of visits and the typical time right. Turning the phone is not leaving the app.
 
+**Update the Dwell server before the app.** A server without `/v1/consent` answers this library's choice about consent with an error. The choice goes first, so everything else waits until the server is updated.
+
 ## Sign-in and sign-out
 
 Tell the library how to find out who is signed in, and call neither `identify` nor `reset`:

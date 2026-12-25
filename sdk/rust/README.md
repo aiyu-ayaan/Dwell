@@ -6,6 +6,8 @@ MIT. For desktop programs, and for the Rust side of Tauri apps. It sends events,
 
 The library does not fail, does not block and does not need the network. When Dwell is down, events wait on the device.
 
+**Update the Dwell server before the app.** A server without `/v1/consent` answers this library's choice about consent with an error. The choice goes first, so everything else waits until the server is updated.
+
 ## Install
 
 Not on crates.io yet. It needs Rust 1.89 or newer and, to build the TLS library, a C compiler.

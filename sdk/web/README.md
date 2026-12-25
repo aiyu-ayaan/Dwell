@@ -57,6 +57,8 @@ dwell.track('document_exported', { format: 'pdf', pages: 12 });
 - Never send names, email addresses or passwords. Page addresses can hold secrets, so page views are not recorded by themselves.
 - The library itself sends `app_opened`, `app_active` (every 4 minutes while somebody is there), `app_closed` and `events_dropped`. They make the number of visits and the typical time right. Coming back within 10 seconds, or from another tab of the same website, is not opening it again.
 
+**Update the Dwell server before the app.** A server without `/v1/consent` answers this library's choice about consent with an error. The choice goes first, so everything else waits until the server is updated.
+
 ## Sign-in and sign-out
 
 Tell the library how to find out who is signed in, and call neither `identify` nor `reset`:
