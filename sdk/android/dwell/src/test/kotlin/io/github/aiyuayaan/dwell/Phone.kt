@@ -84,3 +84,12 @@ fun token(sub: String, extra: String = ""): String {
     fun part(text: String) = Base64.encodeToString(text.toByteArray(), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
     return "${part("""{"alg":"HS256"}""")}.${part("""{"sub":"$sub","exp":4102444800}""")}.sign$extra"
 }
+
+/** Says yes while Dwell is well, so that the choice has left before the test begins. */
+internal fun Client.agree(server: TinyServer) {
+    val answer = server.answer
+    server.answer = ::receipt
+    setConsent(true)
+    server.answer = answer
+    server.requests.removeAll { it.path == "/v1/consent" }
+}

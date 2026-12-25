@@ -23,7 +23,7 @@ class OutageTest {
     private val server = TinyServer()
     private val phone by lazy { Phone(folder.root, server) }
 
-    private fun agreed(settings: ControlSettings = ControlSettings()) = phone.client(settings).also { it.setConsent(true) }
+    private fun agreed(settings: ControlSettings = ControlSettings()) = phone.client(settings).also { it.agree(server) }
     private fun Client.track(name: String) = track(name, emptyMap())
     private fun ids() = server.batches().flatMap { b -> b.events.map { it.getString("event_id") } }
 
@@ -212,7 +212,7 @@ class OutageTest {
     @Test fun a_refused_key_waits_a_day_but_not_for_a_new_key() {
         server.answer = { if (it.headers["x-app-key"] == "old") Reply(401) else receipt(it) }
         val client = phone.client(key = "old")
-        client.setConsent(true)
+        client.agree(server)
         client.track("x")
         client.flush()
         phone.pass(20 * 60 * MINUTE)
@@ -302,7 +302,7 @@ class OutageTest {
         server.answer = ::receipt
         server.requests.clear()
         client.networkIsBack()
-        assertEquals(listOf("/v1/feedback"), server.requests.map { it.path }.filter { it != "/v1/config" })
+        assertEquals(listOf("/v1/consent", "/v1/feedback"), server.requests.map { it.path }.filter { it != "/v1/config" })
         // The answer outlives the process, and saying yes again starts with new events.
         val after = phone.client()
         after.track("z")
@@ -330,7 +330,8 @@ class OutageTest {
         phone.pass(60 * MINUTE)
         assertTrue(server.batches().isEmpty())
         after.setConsent(true)
-        assertEquals("only what came after the new yes", 1, after.status.waiting)
+        phone.pass(60 * MINUTE)
+        assertEquals("only what came after the new yes", listOf("app_opened"), server.batches().flatMap { it.names }.filter { it != "app_active" })
     }
 
     @Test fun a_refusal_in_another_process_wins() {

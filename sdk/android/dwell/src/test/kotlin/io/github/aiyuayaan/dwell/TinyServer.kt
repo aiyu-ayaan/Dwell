@@ -57,6 +57,7 @@ class TinyServer(@Volatile var answer: (Request) -> Reply? = ::receipt) : AutoCl
 /** What a healthy Dwell answers. */
 fun receipt(r: Request): Reply = when (r.path) {
     "/v1/batch" -> Reply(200, """{"batch":"${r.json.getString("batch")}","accepted":${r.events.size},"refused":[]}""")
+    "/v1/consent" -> Reply(200, """{"install":"${r.json.getString("install")}","refused_purposes":[]}""")
     "/v1/identify" -> Reply(200, """{"visitor":"${r.json.getString("visitor")}"}""")
     "/v1/feedback" -> Reply(200, """{"id":"${r.json.getString("id")}"}""")
     else -> Reply(200, """{"values":{}}""", mapOf("etag" to "\"none\""))

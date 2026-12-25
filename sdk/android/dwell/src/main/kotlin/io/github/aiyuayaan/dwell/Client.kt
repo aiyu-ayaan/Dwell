@@ -14,6 +14,8 @@ private const val SEND_AT = 20
 private const val MOST_EVENTS = 500
 private const val MOST_BYTES = 900_000
 private const val SECONDS = 30
+private const val ASK_EVERY = 5 * 60_000L
+private const val ASK_LASTS = 10_000L
 
 /** Everything behind [Dwell]. State is touched only on `env.loop`. */
 internal class Client(private val env: Env, private val controls: DwellControls) {
@@ -44,9 +46,24 @@ internal class Client(private val env: Env, private val controls: DwellControls)
     private var sendProblem: String? = null
     private var linkProblem: String? = null
     private var trouble: String? = null
+    private var choiceProblem: String? = null
+    private var loginProblem: String? = null
+
+    /** The login of the app. With it, `identify` and `reset` do nothing. */
+    private var login: DwellLogin? = null
+    /** Ask at the next turn. */
+    private var wanted = true
+    private var askedAt: Long? = null
+    /** Until when the answer of the running question counts, null when none runs. */
+    private var deadline: Long? = null
+    private var question = 0
+    /** Somebody the server refused may be tried once more after a start. */
+    private var retry = true
 
     private val refusal = Refusal(env.folder)
-    private val consent get() = store["consent"] == "yes" && !refusal.said
+    private val agreed get() = store["consent"] == "yes" && !refusal.said
+    /** Also no when the person said no on another device. */
+    private val consent get() = agreed && store["elsewhere"].isEmpty()
     /** The app gave an answer in this process, so its place between the events is still to come. */
     @Volatile private var answered = false
     private val visitor get() = store["visitor"]
@@ -61,9 +78,9 @@ internal class Client(private val env: Env, private val controls: DwellControls)
                     if (!isId(visitor)) newVisitor()
                     if (!isId(store["session"])) store["session"] = ""
                 }
+                pause = Pause(env, store, "pause")
                 // A process that was killed in the moment after its "yes".
                 if (refusal.before) afterNo(if (answered) "no" else "yes")
-                pause = Pause(env, store, "pause")
                 if (waiting()) sendAt = 0
             }
         }
@@ -79,6 +96,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
             pause.over()
             store.change { store["controls_pause"] = ""; store["url"] = url.orEmpty(); store["key"] = config.appKey }
         }
+        login = config.login
         asker = Asker(env, store, controls, config, ::act).also { it.front = front }
     }
 
@@ -89,11 +107,38 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         act {
             if (refusal.before) afterNo("no")
             // Here a "yes" that was called just before a "no" finds the "no" already.
-            if (!analytics) withdraw() else if (!consent && !refusal.said) {
-                store.change { store["consent"] = "yes" }
-                if (front) record("app_opened", "{}", at)
+            if (analytics && refusal.said) return@act
+            // The same answer again is not sent. An app may say it at each start, and that must not undo a no from another device.
+            val news = store["said"] != (if (analytics) "yes" else "no") || analytics && store["elsewhere"].isNotEmpty()
+            store.change {
+                if (news) choose(analytics, at)
+                store["elsewhere"] = ""
             }
+            if (!analytics) withdraw() else if (!agreed || news) {
+                val was = store["consent"] == "yes"
+                store.change { store["consent"] = "yes" }
+                if (front && (!was || store["session"].isEmpty())) record("app_opened", "{}", at)
+            }
+            wanted = analytics
         }
+    }
+
+    /** Kept until the server has it, also after a no. */
+    private fun choose(agreed: Boolean, at: Moment) {
+        store["said"] = if (agreed) "yes" else "no"
+        store["choice"] = JSONObject().put("agreed", agreed).put("ts", at.wall).put("clock", at.clock).put("run", env.run)
+            // Only when the server knows who this visitor is.
+            .put("visitor", if (store["person"].isNotEmpty()) visitor else JSONObject.NULL).toString()
+        sendAt = env.now().clock
+        if (!front) env.work(ExistingWorkPolicy.KEEP, pause.left())
+    }
+
+    /** Like a no on this device, but nobody said it here, so it is not sent. It counts until a yes here or until another person. */
+    private fun refuseElsewhere() {
+        if (!consent) return
+        store.change { store["elsewhere"] = "yes"; store["session"] = ""; store.deleteEventsAndLinks() }
+        store.forgetDisk()
+        opened = false
     }
 
     /** The trace goes last, so that a kill in between deletes again. */
@@ -103,7 +148,10 @@ internal class Client(private val env: Env, private val controls: DwellControls)
     }
 
     private fun withdraw(answer: String = "no") {
-        store.change { store["consent"] = answer; store["session"] = ""; store.deleteEventsAndLinks() }
+        store.change {
+            // Another process heard the no and may have ended before it could send it, or this one was killed in between.
+            if (store["said"] == "yes") choose(false, env.now())
+            store["consent"] = answer; store["session"] = ""; store.deleteEventsAndLinks() }
         store.forgetDisk()
         opened = false
     }
@@ -116,6 +164,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
     }
 
     fun identify(token: String) = act {
+        if (login != null) return@act ignored()
         if (!consent) return@act
         val person = person(token)
         if (person == null) {
@@ -124,17 +173,95 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         }
         if (store["person"] == person) return@act
         store.change {
-            val waiting = store.link(visitor)
-            if (store["person"].isNotEmpty() || waiting != null && waiting.person != person) newVisitor()
-            else if (waiting != null) store.delete(waiting)
-            store.addFirst(Ask.LINK, visitor, person, token)
+            if (store["person"].isNotEmpty() || store.link(visitor).let { it != null && it.person != person }) newVisitor()
+            link(person, token)
         }
-        sendAt = env.now().clock
     }
 
     fun reset() = act {
+        if (login != null) return@act ignored()
         store.change { newVisitor() }
         store.forgetDisk()
+    }
+
+    fun loginChanged() = act { wanted = true }
+
+    private fun ignored() { loginProblem = "identify and reset do nothing, because the library follows the login of the app." }
+
+    /** A link that waits for the same person keeps what was tried already. */
+    private fun link(person: String, token: String) {
+        val waiting = store.link(visitor)
+        if (waiting != null) store.delete(waiting)
+        store["refused"] = ""
+        store["refused_gone"] = ""
+        store["stale"] = ""
+        store.addFirst(Ask.LINK, visitor, person, token, waiting?.tries ?: 0)
+        sendAt = env.now().clock
+    }
+
+    /** The cases under `logins` in contract/cases.json. */
+    private fun signedIn(who: DwellWho) {
+        if (!agreed) return
+        val token = when (who) {
+            DwellWho.Unknown -> return
+            DwellWho.Nobody -> null
+            is DwellWho.Token -> who.token
+        }
+        val person = token?.let(::person)
+        if (token != null && person == null) {
+            loginProblem = "The token of the login does not say who signed in."
+            return
+        }
+        loginProblem = null
+        store.change {
+            val waiting = store.link(visitor)
+            val before = waiting?.person ?: store["person"].ifEmpty { null }
+            val refused = store["refused"]
+            if (token == null || person == null) {
+                // Also after a refused sign-in: what that person did must not go to the next one.
+                if (before != null || refused.isNotEmpty()) newVisitor()
+                return@change
+            }
+            if (before == person) {
+                if (waiting != null && store["stale"] == visitor) link(person, token)
+                return@change
+            }
+            if (before == null && refused == person) {
+                if (store["refused_gone"].isNotEmpty() || !retry) return@change
+            } else if (before != null || refused.isNotEmpty()) newVisitor()
+            if (consent) link(person, token)
+        }
+    }
+
+    /** One question at a time, never without consent. Gives the milliseconds until the next look. */
+    private fun askLogin(now: Moment): Long? {
+        val login = login ?: return null
+        if (!agreed) return null
+        deadline?.let {
+            if (now.clock < it) return it - now.clock
+            deadline = null
+        }
+        val due = if (wanted) now.clock else if (front) (askedAt ?: 0) + ASK_EVERY else return null
+        if (due > now.clock) return due - now.clock
+        wanted = false
+        askedAt = now.clock
+        deadline = now.clock + ASK_LASTS
+        val asked = ++question
+        val fresh = store["stale"] == visitor
+        fun done(who: DwellWho) = act {
+            // A second or late answer does not count.
+            if (asked != question || deadline == null) return@act
+            deadline = null
+            signedIn(who)
+        }
+        env.net.execute {
+            try {
+                login.ask(fresh, ::done)
+            } catch (_: Exception) {
+                done(DwellWho.Unknown)
+            }
+        }
+        return ASK_LASTS
     }
 
     fun feedback(kind: FeedbackKind, score: Int?, message: String): Boolean {
@@ -171,6 +298,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
             asker?.front = true
             pause.endEarly()
             asker?.pause?.endEarly()
+            wanted = true
             // Somebody who only looked at a message did not open the app again.
             if (consent && alive(at) && store["last_run"] == env.run && at.clock - (store["closed"].toLongOrNull() ?: Long.MIN_VALUE / 2) < SAME_LOOK) opened = true
             if (consent && !(opened && alive(at))) record("app_opened", "{}", at)
@@ -238,7 +366,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         status = status.copy(problem = trouble)
     }
 
-    private fun waiting() = store.events > 0 || store.first() != null
+    private fun waiting() = store.events > 0 || store["choice"].isNotEmpty() || store.first(store["stale"]) != null
 
     /** Does what is due and sets the clock for the next time. */
     private fun turn() {
@@ -249,6 +377,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         if (front && consent && now.clock - store.number("last_clock") >= ACTIVE_EVERY) record(if (alive(now)) "app_active" else "app_opened", "{}", now)
         if (!sending && sendAt.let { it != null && it <= now.clock } && pause.left() == 0L && store["url"].isNotEmpty()) send()
         val ask = asker?.turn()
+        val who = askLogin(now)
         if (!sending && drains.isNotEmpty()) {
             val wait = if (waiting() && store["url"].isNotEmpty()) pause.left().coerceAtLeast(1) else null
             drains.forEach { it(wait) }
@@ -256,13 +385,16 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         }
         status = DwellStatus(
             store.events, DwellDropped(store.number(Store.FULL), store.number(Store.REFUSED), store.number(Store.INVALID)),
-            store.number("sent").takeIf { it > 0 }, addressProblem ?: linkProblem ?: sendProblem ?: trouble, store.inMemory,
+            store.number("sent").takeIf { it > 0 }, addressProblem ?: choiceProblem ?: linkProblem ?: sendProblem ?: loginProblem ?: trouble, store.inMemory,
+            consent, store["elsewhere"].isNotEmpty(), store["stale"] == visitor && store.link(visitor) != null,
+            (if (store["choice"].isEmpty()) 0 else 1) + store.messages(),
         )
         cancelTimer()
         val next = listOfNotNull(
             if (front && consent) store.number("last_clock") + ACTIVE_EVERY - now.clock else null,
             if (!sending && store["url"].isNotEmpty()) sendAt?.let { maxOf(it - now.clock, pause.left()) } else null,
             ask,
+            who,
         ).minOrNull()
         cancelTimer = if (next != null) env.loop.later(next.coerceAtLeast(1)) { guarded(::turn) } else ({})
     }
@@ -277,6 +409,8 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         store["visitor"] = uuid4()
         store["session"] = ""
         store["person"] = ""
+        for (name in listOf("refused", "refused_gone", "stale", "tried", "elsewhere")) store[name] = ""
+        linkProblem = null
         opened = false
     }
 
@@ -318,11 +452,21 @@ internal class Client(private val env: Env, private val controls: DwellControls)
     }
 
     private fun send() {
-        val first = store.change { store.first() }
+        // First, and also after a no.
+        val choice = store["choice"]
+        if (choice.isNotEmpty()) {
+            val kept = parse(choice)
+            if (kept == null) store.change { store["choice"] = "" } else return sendChoice(choice, kept)
+        }
+        val first = store.change { store.first(store["stale"]) }
         if (first != null) {
             val body = if (first.ask == Ask.FEEDBACK) first.text else JSONObject().put("install", store["install"]).put("visitor", first.id)
                 .put("platform", "android").put("token", first.text).toString()
-            return request(first.ask, first.id, body, 1) { answered(first, it) }
+            return request(first.ask, first.id, body, 1) { verdict, answer -> answered(first, verdict, answer) }
+        }
+        if (!consent) {
+            sendAt = null
+            return
         }
         val events = store.change { store.batch(env.run, most, MOST_BYTES) }
         if (events.isEmpty()) {
@@ -335,10 +479,32 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         val sentAt = if (oldest.run == env.run) oldest.ts + now.clock - oldest.clock else now.wall
         val batch = uuid7(now.wall)
         val body = """{"batch":"$batch","sent_at":$sentAt,"install":"${store["install"]}","platform":"android","events":[${events.joinToString(",") { it.body }}]}"""
-        request(Ask.BATCH, batch, body, events.size) { answered(events, it) }
+        request(Ask.BATCH, batch, body, events.size) { verdict, _ -> answered(events, verdict) }
     }
 
-    private fun request(ask: Ask, id: String, body: String, size: Int, answered: (Do) -> Unit) {
+    private fun sendChoice(text: String, choice: JSONObject) {
+        val now = env.now()
+        val ts = choice.optLong("ts")
+        val visitorThen = choice.opt("visitor") as? String
+        val body = JSONObject().put("install", store["install"]).put("visitor", visitorThen ?: JSONObject.NULL).put("platform", "android")
+            .put("sent_at", if (choice.optString("run") == env.run) ts + now.clock - choice.optLong("clock") else now.wall)
+            .put("choices", JSONArray().put(JSONObject().put("purpose", "analytics").put("agreed", choice.optBoolean("agreed")).put("at", ts)))
+        val install = store["install"]
+        request(Ask.CONSENT, install, body.toString(), 1) { verdict, _ ->
+            // Somebody chose again meanwhile. That one comes next, and its answer counts.
+            if (store["choice"] == text && (verdict is Do.Delete || verdict == Do.Drop)) {
+                store.change { store["choice"] = "" }
+                if (verdict is Do.Delete) {
+                    choiceProblem = null
+                    store.change { store["sent"] = "${env.now().wall}" }
+                    // After a no here it is refused anyway, and that is no news from elsewhere.
+                    if (choice.optBoolean("agreed") && verdict.receipt.lists("refused_purposes", "analytics") && (visitorThen == null || visitorThen == visitor)) refuseElsewhere()
+                } else choiceProblem = "Dwell refused the answer about consent."
+            }
+        }
+    }
+
+    private fun request(ask: Ask, id: String, body: String, size: Int, answered: (Do, Answer) -> Unit) {
         sending = true
         val url = store["url"] + ask.path
         val key = store["key"]
@@ -352,13 +518,13 @@ internal class Client(private val env: Env, private val controls: DwellControls)
                     Do.BackOff -> { sendProblem = words(answer); pause.failed() }
                     else -> { sendProblem = null; pause.over() }
                 }
-                answered(verdict)
+                answered(verdict, answer)
                 sendAt = if (waiting()) env.now().clock else null
             }
         }
     }
 
-    private fun answered(row: First, verdict: Do) = store.change {
+    private fun answered(row: First, verdict: Do, answer: Answer) = store.change {
         // It is gone when consent was withdrawn or a newer token took its place.
         if (!store.has(row)) return@change
         val current = row.id == visitor
@@ -368,20 +534,44 @@ internal class Client(private val env: Env, private val controls: DwellControls)
                 store["sent"] = "${env.now().wall}"
                 if (row.ask == Ask.LINK) {
                     linkProblem = null
-                    if (current) store["person"] = row.person
+                    if (current) {
+                        store["person"] = row.person
+                        if (verdict.receipt.lists("refused_purposes", "analytics")) refuseElsewhere()
+                    }
                 }
             }
-            Do.Drop -> {
-                store.delete(row)
-                if (row.ask == Ask.LINK) linkProblem = "The sign-in token was refused. A new one is needed."
-                else sendProblem = "Dwell refused a piece of feedback."
+            Do.Fresh, Do.Drop -> {
+                if (verdict == Do.Fresh && current && login != null && store["tried"] != visitor) {
+                    store["tried"] = visitor
+                    store["stale"] = visitor
+                    wanted = true
+                } else {
+                    store.delete(row)
+                    if (row.ask != Ask.LINK) sendProblem = "Dwell refused a piece of feedback."
+                    else {
+                        linkProblem = "The sign-in token was refused. A new one is needed."
+                        if (current) {
+                            store["refused"] = row.person
+                            store["refused_gone"] = if (because(answer, "deleted")) "yes" else ""
+                            store["stale"] = ""
+                            // Too old, and no login to ask yet: a later one may still bring a fresh token.
+                            if (verdict == Do.Drop || login != null) retry = false
+                        }
+                    }
+                }
             }
             Do.NewVisitor -> {
                 store.delete(row)
                 if (current && row.tries == 0) {
                     newVisitor()
                     store.addFirst(Ask.LINK, visitor, row.person, row.text, 1)
-                } else linkProblem = "This visitor already belongs to somebody else."
+                } else {
+                    if (current) {
+                        store["refused"] = row.person
+                        retry = false
+                    }
+                    linkProblem = "This visitor already belongs to somebody else."
+                }
             }
             else -> {}
         }
@@ -398,6 +588,14 @@ internal class Client(private val env: Env, private val controls: DwellControls)
                     store.delete(events)
                     store["sent"] = "${env.now().wall}"
                 }
+                if (verdict.receipt.lists("deleted_visitors", visitor)) {
+                    val person = store["person"]
+                    store.change {
+                        newVisitor()
+                        if (person.isNotEmpty()) { store["refused"] = person; store["refused_gone"] = "yes" }
+                    }
+                } else if (verdict.receipt.lists("refused_visitors", visitor) && store["choice"].isEmpty()) refuseElsewhere()
+                // A choice that still waits is newer than a refusal in this receipt, and its own answer decides.
                 reportDropped()
             }
             Do.Split -> most = events.size / 2

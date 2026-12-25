@@ -28,8 +28,14 @@ import kotlin.concurrent.thread
 /**
  * @property url where your Dwell takes in data, best a domain of your own. It must begin with `https://`
  * @property appKey the key of this app from the admin app. It is public
+ * @property login how to find out who is signed in. With it, the app calls neither `identify` nor `reset`
  */
-public class DwellConfig(public val url: String, public val appKey: String, public val controls: ControlSettings = ControlSettings())
+public class DwellConfig(
+    public val url: String,
+    public val appKey: String,
+    public val controls: ControlSettings = ControlSettings(),
+    public val login: DwellLogin? = null,
+)
 
 public enum class FeedbackKind { PROBLEM, IDEA, RATING, OTHER }
 
@@ -43,6 +49,10 @@ public data class DwellDropped(val full: Long = 0, val refused: Long = 0, val in
  * @property lastSent when Dwell last took something, in milliseconds since 1970
  * @property problem the last problem in words, null when all is well
  * @property inMemory the storage of the device cannot be used, so waiting events are lost when the process ends
+ * @property consent whether anything is recorded
+ * @property refusedElsewhere the person said no on another device, so nothing is recorded here either. The app may ask again
+ * @property needsToken the token of the login was too old, and a fresh one is asked for
+ * @property messages choices about consent, sign-in links and feedback that wait on the device
  */
 public data class DwellStatus(
     val waiting: Int = 0,
@@ -50,6 +60,10 @@ public data class DwellStatus(
     val lastSent: Long? = null,
     val problem: String? = null,
     val inMemory: Boolean = false,
+    val consent: Boolean = false,
+    val refusedElsewhere: Boolean = false,
+    val needsToken: Boolean = false,
+    val messages: Int = 0,
 )
 
 /** Sends usage, feedback and sign-ins to your Dwell and reads its controls. Nothing here throws, waits for the network, or does anything before [start]. */
@@ -83,7 +97,7 @@ public object Dwell {
         }
     }
 
-    /** Asks for nothing: the app asks the person and says the answer here. It is remembered. Before the first `true` no event is kept. `false` deletes what waits, and counts from any process of the app. */
+    /** Asks for nothing: the app asks the person and says the answer here. It is remembered and sent to Dwell: a no of somebody who is signed in counts on all their devices. Before the first `true` no event is kept. `false` deletes what waits, and counts from any process of the app. */
     @JvmStatic public fun setConsent(analytics: Boolean) {
         running()?.setConsent(analytics)
         if (!analytics) elsewhere?.set(true)
@@ -94,6 +108,9 @@ public object Dwell {
 
     /** After a sign-in, with the token that your backend signed. May be called at each start. Without consent it does nothing, so call it again after consent. */
     @JvmStatic public fun identify(token: String) { running()?.identify(token) }
+
+    /** With `login` in the config: somebody signed in or out. Without this call a change is noticed within 5 minutes of use. */
+    @JvmStatic public fun loginChanged() { running()?.loginChanged() }
 
     /** At sign-out, so that the next person on this device is somebody else. */
     @JvmStatic public fun reset() { running()?.reset() }
