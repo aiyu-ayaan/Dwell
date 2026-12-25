@@ -231,6 +231,7 @@ export class Core implements Dwell {
   private newVisitor() {
     const { store } = this.out, elsewhere = store.get('elsewhere');
     for (const key of ['visitor', 'session', 'person', 'refused', 'elsewhere']) store.set(key, null);
+    delete this.trouble.identify;
     if (elsewhere) this.consentChanged(); // that no was of the person who left
   }
   reset() { if (this.follows) this.ignored(); else this.newVisitor(); }

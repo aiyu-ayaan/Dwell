@@ -26,3 +26,13 @@ test('a number is no sub: the server wants text', async () => {
   assert.equal(w.server.of('/v1/identify').length, 0);
   assert.ok((await w.dwell.status()).problem);
 });
+
+test('the problem of a refused sign-in leaves with the person', async () => {
+  const w = world();
+  w.server.answer = a => a.path === '/v1/identify' ? { status: 403, body: '{}' } : undefined;
+  w.dwell.setConsent(true); await settle();
+  w.dwell.identify(token('7')); await settle();
+  assert.ok((await w.dwell.status()).problem);
+  w.dwell.reset();
+  assert.equal((await w.dwell.status()).problem, null);
+});
