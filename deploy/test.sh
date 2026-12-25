@@ -65,9 +65,10 @@ link=$(dc run --rm -T migrate invite-owner $tester 2>/dev/null)
 password=$(uuidgen)
 [ "$(status $url/api/me)" = 401 ] || fail "the admin API is open"
 for page in / /index.html /settings/; do [ "$(status $url$page)" = 303 ] || fail "$page opens without a session"; done
-api $url/sign-in/ | grep -q 'Sign in, Dwell' || fail "no sign-in page"; echo "ok: without a session only the sign-in page opens"
 [ "$(status -d '{"token":"'"${link#*#}"'","name":"Test","password":"'$password'"}' $url/api/invites/accept)" = 204 ] || fail "invite"
 [ "$(status -X POST $url/api/sign-out)" = 204 ] && [ "$(status $url/api/me)" = 401 ] || fail "sign-out"
+# Only now: while nobody is in the team, the sign-in page sends on to the sign-up of the first person.
+api $url/sign-in/ | grep -q 'Sign in, Dwell' || fail "no sign-in page"; echo "ok: without a session the sign-in page opens"
 [ "$(status -d '{"email":"'$tester'","password":"'$password'"}' $url/api/sign-in)" = 204 ] || fail "sign-in"
 [ "$(status $url/)" = 200 ] || fail "no page after sign-in"
 made=$(api -d '{"name":"Made in the API","platforms":["web"]}' $url/api/apps); key=$(grep -o 'app_[0-9a-f]*' <<<"$made"); id2=$(grep -o '"id":[0-9]*' <<<"$made"); id2=${id2#*:}
