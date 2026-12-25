@@ -1,13 +1,12 @@
 plugins {
     alias(libs.plugins.android.library)
-    `maven-publish`
+    alias(libs.plugins.maven.publish)
 }
 
 android {
     namespace = "io.github.aiyuayaan.dwell"
     // What WorkManager asks of an app, and not the newest that this is compiled with.
     defaultConfig.aarMetadata.minCompileSdk = 35
-    publishing.singleVariant("release") { withSourcesJar() }
 }
 
 dependencies {
@@ -25,5 +24,3 @@ tasks.withType<Test>().configureEach {
     // Java, unlike Android, sends a POST again by itself when the connection was cut.
     systemProperty("sun.net.http.retryPost", "false")
 }
-
-afterEvaluate { publishing.publications.register<MavenPublication>("release") { from(components["release"]) } }

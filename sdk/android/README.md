@@ -4,20 +4,14 @@ MIT. Kotlin library that counts what people do in your app, reads remote control
 
 **Nothing is recorded before `Dwell.setConsent(true)`.** Until somebody agrees, Overview and Reports stay empty for that person, and nothing is kept for later. Without `login` in the config, call `Dwell.identify` again after the consent if somebody is signed in, because before it did nothing. Controls and feedback work without consent.
 
-**Not on Maven Central yet.** Build it here once, and your own computer has it:
-
-```sh
-./gradlew publishToMavenLocal          # in sdk/android
-```
-
 ```kotlin
 // settings.gradle.kts of your app
-dependencyResolutionManagement { repositories { google(); mavenCentral(); mavenLocal() } }
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 
 // build.gradle.kts of your app
 dependencies {
-    implementation("io.github.aiyu-ayaan:dwell:0.1.0")
-    implementation("io.github.aiyu-ayaan:dwell-feedback:0.1.0")   // only for the ready dialog, needs Compose
+    implementation("io.github.aiyu-ayaan:dwell:0.0.0")
+    implementation("io.github.aiyu-ayaan:dwell-feedback:0.0.0")   // only for the ready dialog, needs Compose
 }
 ```
 
