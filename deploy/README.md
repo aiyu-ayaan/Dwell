@@ -79,7 +79,7 @@ Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing d
 claude mcp add --transport http dwell https://your.domain/mcp --header "Authorization: Bearer dwell_agent_..."
 ```
 
-A token reads, or reads and changes, and never more than its member. It ends when it is removed, when the member is removed, and when their password or second factor changes. Agents get no tools for single people's data, the team, sign-in or privacy settings, new keys or deleting apps. What an agent reads, including feedback that users wrote, goes to the company that runs the agent.
+A token reads, or reads and changes, and never more than its member. It ends when it is removed, when the member is removed, and when their password or second factor changes. Agents can make an app and check its connection. They get no tools for single people's data, the team, sign-in or privacy settings, more keys for an app or deleting apps. What an agent reads, including feedback that users wrote, goes to the company that runs the agent.
 
 ## Backups
 

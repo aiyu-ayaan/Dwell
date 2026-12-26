@@ -177,7 +177,7 @@ The admin app and running apps get changes over a WebSocket. Events still travel
 
 ## AI agents and connecting apps (26.12.2026, not released)
 
-- `POST /mcp` in `admin`: stateless streamable HTTP with a member's agent token. Tools call the admin routes as that member.
+- `POST /mcp` in `admin`: stateless streamable HTTP with a member's agent token. Tools call the admin routes as that member, and can make an app and check its connection. The guide topic `onboarding` is the whole setup step by step.
 - `GET /api/apps/{id}/connect-file` gives `dwell-services.json`.
 - Switch `app.only_listed_builds`, off by default. Then `platform: android` needs `x-dwell-pass`, other requests must name a platform of the app, and a refusal is 503 with `retry-after` and `x-dwell-challenge`. A consent that only says no needs no pass.
 - `POST /v1/attest` checks the Key Attestation chain (Google's roots are bundled) and gives a pass for 6 hours. `admin` reads Google's revocation list every hour into `revoked_key`, because `intake` cannot reach out.

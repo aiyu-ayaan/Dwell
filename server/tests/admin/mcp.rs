@@ -31,7 +31,7 @@ async fn an_agent_does_what_its_token_and_its_member_allow() {
 
     assert!(!listed(&s, &reader).await.contains(&"create_control".into()));
     assert!(listed(&s, &writer).await.contains(&"create_control".into()));
-    for topic in ["overview", "controls", "metrics", "web", "android", "rust", "api"] { assert!(call(&s, &reader, "guide", json!({ "topic": topic })).await.0, "{topic}"); }
+    for topic in ["overview", "onboarding", "controls", "metrics", "web", "android", "rust", "api"] { assert!(call(&s, &reader, "guide", json!({ "topic": topic })).await.0, "{topic}"); }
 
     let control = json!({ "app": app, "key": "dark", "kind": "switch", "name": "Dark", "value": false });
     // A reading token cannot change, also when it calls a tool it was not shown.
@@ -55,6 +55,15 @@ async fn an_agent_does_what_its_token_and_its_member_allow() {
     let file = call(&s, &reader, "get_connect_file", json!({ "app": app })).await;
     let file: Value = serde_json::from_str(&file.1).unwrap();
     assert!(file["url"] == URL && file["appKey"].as_str().unwrap().starts_with("app_"), "{file}");
+
+    let new = json!({ "name": "Notes", "platforms": ["android", "web"], "time_zone": "Europe/Berlin" });
+    assert!(!call(&s, &reader, "create_app", new.clone()).await.0);
+    let made = call(&s, &writer, "create_app", new).await;
+    let made: Value = serde_json::from_str(&made.1).unwrap();
+    let state = call(&s, &reader, "check_connection", json!({ "app": made["id"] })).await;
+    let state: Value = serde_json::from_str(&state.1).unwrap();
+    assert_eq!((state["connected"].clone(), state["missing"].clone()), (json!([]), json!(["web", "android"])), "{state}");
+    assert!(!call(&s, &reader, "check_connection", json!({ "app": 999999 })).await.0);
 
     // Removing the token ends it.
     let id = owner.get("/api/me/agents").await[0]["id"].as_i64().unwrap();
