@@ -55,7 +55,8 @@
 <section class="card"><header class="line"><div><h2>Keys</h2><p class="soft small">A key is inside the app. It can send numbers and feedback, and never read them.</p></div>{#if mayChange}<button class="button" onclick={add}>Make another key</button>{/if}</header>
   {#if error}<p class="bad" role="alert">{error}</p>{/if}
   {#if keys}<ul class="rows">{#each keys as k (k.key)}<li><Secret label="Made {when(k.created_at)}" value={k.key} />{#if mayChange}<button class="button danger" onclick={() => revoke(k)}>Switch off</button>{/if}</li>{:else}<li class="soft">No key. This app cannot send anything.</li>{/each}</ul>{/if}
-  <footer class="line"><a href="/add/?connect={edited.id}">Instructions for your developer</a>{#if keys?.length}<button type="button" class="button" onclick={file}>Download dwell-services.json</button>{/if}</footer></section>
+  {#if keys?.length}<div class="actions"><button type="button" class="button" onclick={file}>Download dwell-services.json</button></div>{/if}
+  <footer><a href="/add/?connect={edited.id}">Instructions for your developer</a></footer></section>
 {#if edited.platforms.includes('android')}<section class="card"><header><h2>Android builds</h2></header><AndroidBuilds app={edited} /></section>{/if}
 <SignIns app={edited} {reload} />
 <Privacy app={edited} />
