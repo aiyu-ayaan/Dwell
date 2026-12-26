@@ -10,6 +10,8 @@
   import Icon from './Icon.svelte';
   import IconInput from './IconInput.svelte';
   import Secret from './Secret.svelte';
+  import AndroidBuilds from './AndroidBuilds.svelte';
+  import { download } from '../lib/csv';
   import Privacy from './Privacy.svelte';
   import SignIns from './SignIns.svelte';
   let { edited, owner, reload }: Context & { edited: App } = $props();
@@ -29,6 +31,7 @@
     try { await api('PUT', `/apps/${edited.id}`, { ...form, name: form.name.trim() }); await reload(); form = start(); note('Saved'); } catch (e) { problem = message(e); }
     busy = false;
   }
+  async function file() { try { download('dwell-services.json', JSON.stringify(await api('GET', `/apps/${edited.id}/connect-file`), null, 2), 'application/json'); error = ''; } catch (e) { error = message(e); } }
   async function add() { try { await api('POST', `/apps/${edited.id}/keys`); await load(); note('New key made. It works in about 10 seconds'); } catch (e) { error = message(e); } }
   const revoke = (k: Key) => confirm.show({ title: 'Switch this key off?', type: k.key.slice(-6), yes: 'Switch this key off', text: `Every installed version of ${edited.name} with the key that ends in ${k.key.slice(-6)} stops sending and gets no more changes to controls, until it gets an update with another key.`, act: async () => { await api('DELETE', `/apps/${edited.id}/keys/${k.key}`); await load(); note('The key is off'); } });
 </script>
@@ -52,7 +55,8 @@
 <section class="card"><header class="line"><div><h2>Keys</h2><p class="soft small">A key is inside the app. It can send numbers and feedback, and never read them.</p></div>{#if mayChange}<button class="button" onclick={add}>Make another key</button>{/if}</header>
   {#if error}<p class="bad" role="alert">{error}</p>{/if}
   {#if keys}<ul class="rows">{#each keys as k (k.key)}<li><Secret label="Made {when(k.created_at)}" value={k.key} />{#if mayChange}<button class="button danger" onclick={() => revoke(k)}>Switch off</button>{/if}</li>{:else}<li class="soft">No key. This app cannot send anything.</li>{/each}</ul>{/if}
-  <footer><a href="/add/?connect={edited.id}">Instructions for your developer</a></footer></section>
+  <footer class="line"><a href="/add/?connect={edited.id}">Instructions for your developer</a>{#if keys?.length}<button type="button" class="button" onclick={file}>Download dwell-services.json</button>{/if}</footer></section>
+{#if edited.platforms.includes('android')}<section class="card"><header><h2>Android builds</h2></header><AndroidBuilds app={edited} /></section>{/if}
 <SignIns app={edited} {reload} />
 <Privacy app={edited} />
 {#if owner}<section class="card danger-zone"><header><h2>Delete this app</h2></header><div class="line"><p class="soft">All its numbers, feedback and controls are deleted for the whole team. It cannot be undone.</p><button class="button danger" onclick={() => deleteApp(edited, confirm, () => location.assign('/settings/'))}>Delete {edited.name}</button></div></section>{/if}

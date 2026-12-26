@@ -10,6 +10,7 @@ export type App = { id: number; name: string; time_zone: string; platforms: Plat
 export type Access = { role: Role | null; apps: Record<string, Role> };
 export type Member = Access & { id: number; name: string; email: string; must_change_password: boolean };
 export type TeamMember = Member & { second_factor: boolean };
+export type Build = { package: string; sha256: string; allowed: boolean; last_seen: string | null };
 export type Agent = { id: number; name: string; can_change: boolean; created_at: string; last_used: string | null };
 export type Me = { member: Member; has_password: boolean; providers: number[]; second_factor: boolean; /** How many are left. */ recovery_codes: number };
 /** `path` draws the dark dots, one unit each, on a square of `size`. */
