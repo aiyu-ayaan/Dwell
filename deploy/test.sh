@@ -113,6 +113,9 @@ dc rm -sf intake admin >/dev/null 2>&1; dc up -d --no-deps admin 2>/dev/null; dc
 for _ in $(seq 40); do code=$(post); [[ $code = 200 || $code = 503 ]] || fail "apps got $code while services were replaced"; sleep 0.25; done
 [ "$code" = 200 ] || fail "no intake after replacing it"; echo "ok: services replaced, apps wait and nothing worse"
 
+curl -s -m 20 -o /dev/null -H "x-app-key: $key" -H 'x-android-package: a.b' -H "x-android-cert: $(printf 'ab%.0s' $(seq 32))" -H 'content-type: application/json' -d '{"install":"'$(uuidgen)'","platform":"android","version":"1"}' $url/v1/config
+for _ in $(seq 40); do builds=$(api $url/api/apps/$id2/android-builds); grep -q '"a.b"' <<<"$builds" && break; sleep 0.5; done
+grep -q '"allowed":false' <<<"$builds" || fail "an unknown Android build is not shown: $builds"; echo "ok: an unknown Android build is shown, not refused"
 agent=$(api -d '{"name":"Test"}' $url/api/me/agents | grep -o 'dwell_agent_[^"]*')
 mcp() { curl -s -m 20 -H "authorization: Bearer $1" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_apps"}}' $url/mcp; }
 mcp "$agent" | grep -q 'Made in the API' || fail "an agent cannot list the apps"
