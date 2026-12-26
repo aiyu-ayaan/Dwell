@@ -73,7 +73,7 @@ Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing d
 
 ## AI agents
 
-`/mcp` is an MCP server (streamable HTTP). A member makes a token in Settings, AI agents, and adds it to the agent:
+`/mcp` is an MCP server (streamable HTTP). A member makes a token in Settings, AI agents, and adds it to the agent. The screen shows the setup for Claude Code, GitHub Copilot (VS Code and CLI), Antigravity, Cursor and Codex; any other client of streamable HTTP takes the address and the header. For Claude Code:
 
 ```bash
 claude mcp add --transport http dwell https://your.domain/mcp --header "Authorization: Bearer dwell_agent_..."
