@@ -1,6 +1,5 @@
 package io.github.aiyuayaan.dwell
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
@@ -21,7 +20,6 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.Locale
@@ -163,8 +161,6 @@ public object Dwell {
         val handler = Handler(Looper.getMainLooper())
         val main = Executor { handler.post(it) }
         config.main = main
-        // Read once, on the thread that sends first.
-        val signed = lazy { signedBy(app) }
         return Env(
             folder = { folder(app) },
             now = { Moment(System.currentTimeMillis(), SystemClock.elapsedRealtime()) },
@@ -187,7 +183,7 @@ public object Dwell {
             },
             system = Build.VERSION.RELEASE.takeIf { it.all { c -> c.isDigit() || c == '.' } }.orEmpty(),
             language = { Locale.getDefault().toLanguageTag() },
-            signed = { signed.value },
+            chain = ::attestedChain,
         )
     }
 
@@ -210,24 +206,6 @@ public object Dwell {
 }
 
 private const val FILE = "dwell-services.json"
-
-/**
- * The package and the SHA-256 of the certificate it is signed with, so that the admin app can show builds it does not know.
- * Empty when the phone does not say. Anyone can make up these headers, so Dwell never refuses anything because of them.
- */
-@Suppress("DEPRECATION") // The old way is the only one before Android 9.
-@SuppressLint("PackageManagerGetSignatures")
-internal fun signedBy(app: Context): Map<String, String> = try {
-    val pm = app.packageManager
-    val certificates = if (Build.VERSION.SDK_INT >= 28) pm.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.apkContentsSigners
-    else pm.getPackageInfo(app.packageName, PackageManager.GET_SIGNATURES).signatures
-    certificates?.firstOrNull()?.let { certificate ->
-        val hash = MessageDigest.getInstance("SHA-256").digest(certificate.toByteArray()).joinToString("") { "%02x".format(Locale.ROOT, it) }
-        mapOf("x-android-package" to app.packageName, "x-android-cert" to hash)
-    }.orEmpty()
-} catch (_: Exception) {
-    emptyMap()
-}
 
 /** Null when it is not the file. */
 internal fun fromFile(text: String, controls: ControlSettings, login: DwellLogin?): DwellConfig? = try {

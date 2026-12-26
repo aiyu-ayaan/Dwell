@@ -1,4 +1,4 @@
-//! The Android builds of an app that the team allowed, and others that were seen. See builds.rs.
+//! The Android builds of an app: whether only they are accepted, which are allowed, and which others proved themselves. See builds.rs.
 use super::{Admin, access::{Member, Permission}, audit, error::Error};
 use crate::builds;
 use axum::{Json, extract::{Path, State}, http::StatusCode};
@@ -11,7 +11,21 @@ type Row = (String, String, bool, Option<chrono::DateTime<chrono::Utc>>);
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>) -> Result<Json<Value>, Error> {
     member.require_in(Permission::ReadApp, app)?;
     let rows: Vec<Row> = sqlx::query_as("SELECT package, sha256, allowed_at IS NOT NULL, last_seen FROM android_build WHERE app_id = $1 ORDER BY allowed_at IS NULL, package, last_seen DESC").bind(app).fetch_all(&admin.pg).await?;
-    Ok(Json(rows.into_iter().map(|(package, sha256, allowed, seen)| json!({ "package": package, "sha256": sha256, "allowed": allowed, "last_seen": seen.map(|t| t.to_rfc3339()) })).collect()))
+    let only_listed: bool = sqlx::query_scalar("SELECT only_listed_builds FROM app WHERE id = $1").bind(app).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
+    let builds: Vec<Value> = rows.into_iter().map(|(package, sha256, allowed, seen)| json!({ "package": package, "sha256": sha256, "allowed": allowed, "last_seen": seen.map(|t| t.to_rfc3339()) })).collect();
+    Ok(Json(json!({ "only_listed": only_listed, "builds": builds })))
+}
+
+#[derive(Deserialize)]
+pub struct Rule { only_listed: bool }
+
+pub async fn require(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>, Json(rule): Json<Rule>) -> Result<StatusCode, Error> {
+    member.require_in(Permission::ChangeApp, app)?;
+    let mut tx = admin.pg.begin().await?;
+    if sqlx::query("UPDATE app SET only_listed_builds = $2 WHERE id = $1").bind(app).bind(rule.only_listed).execute(&mut *tx).await?.rows_affected() == 0 { return Err(Error::NotFound) }
+    audit(&mut *tx, member.id, Some(app), if rule.only_listed { "build.require" } else { "build.unrequire" }, json!({})).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

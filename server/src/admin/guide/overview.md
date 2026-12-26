@@ -15,7 +15,7 @@ Dwell is an analytics and remote control app that a company hosts itself. Its te
 
 1. `list_apps` first. Almost every tool needs an app ID.
 2. Before you add an event or control to an app's code, look at `list_events` and `list_controls`, so that a name is not made twice.
-3. To add Dwell to an app, save the result of `get_connect_file` as `dwell-services.json` and read the topic for its platform. An app must start and work when Dwell cannot be reached, so every control needs a value built into the app.
+3. To add Dwell to an app, save the result of `get_connect_file` as `dwell-services.json` and read the topic for its platform. An Android app can accept only listed builds (`list_android_builds`). An app must start and work when Dwell cannot be reached, so every control needs a value built into the app.
 4. Never add numbers of days, platforms or apps to get people: each person counts once, so ask for the report you want. What each number means: topic "metrics".
 
 ## What this connection cannot do

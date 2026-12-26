@@ -1,7 +1,7 @@
-//! Which Android build sent a request: its package and the SHA-256 of its signing certificate. Only to warn the team.
+//! Android builds of an app: the package and the SHA-256 of the signing certificate. What is seen here was proven by the phone, see attest.rs.
 use sqlx::PgPool;
 
-/// An app keeps so many builds that nobody allowed. More can only be made up.
+/// An app keeps so many builds that nobody allowed. Anyone can sign an app of their own and send it here.
 const MOST_UNKNOWN: i64 = 20;
 
 pub fn package(text: &str) -> bool { (1..=150).contains(&text.len()) && text.contains('.') && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_') }
@@ -27,7 +27,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_a_phone_or_a_person_writes_is_checked() {
+    fn what_a_person_writes_is_checked() {
         let plain = "ab".repeat(32);
         assert_eq!(sha256(&["AB"; 32].join(":")), Some(plain.clone()));
         assert_eq!(sha256(&plain), Some(plain));

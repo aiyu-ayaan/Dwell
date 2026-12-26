@@ -90,7 +90,7 @@ fn api() -> Router<Arc<Admin>> {
         .route("/api/apps/{id}", put(apps::change).delete(apps::remove))
         .route("/api/apps/{id}/size", get(apps::size))
         .route("/api/apps/{id}/keys", get(apps::keys).post(apps::add_key))
-        .route("/api/apps/{id}/android-builds", get(builds::list).post(builds::allow))
+        .route("/api/apps/{id}/android-builds", get(builds::list).post(builds::allow).put(builds::require))
         .route("/api/apps/{id}/android-builds/{package}/{sha256}", delete(builds::remove))
         .route("/api/apps/{id}/connect-file", get(apps::connect_file))
         .route("/api/apps/{id}/keys/{key}", delete(apps::revoke_key))

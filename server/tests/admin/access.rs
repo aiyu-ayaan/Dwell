@@ -27,6 +27,7 @@ async fn every_route_with_every_role() {
         (get.clone(), format!("/api/apps/{two}/keys"), none.clone(), [401, 404, 200, 200, 200]),
         (get.clone(), format!("/api/apps/{two}/android-builds"), none.clone(), [401, 404, 200, 200, 200]),
         (post.clone(), format!("/api/apps/{two}/android-builds"), json!({ "package": "a.b", "sha256": "ab".repeat(32) }), [401, 404, 403, 204, 204]),
+        (put.clone(), format!("/api/apps/{two}/android-builds"), json!({ "only_listed": false }), [401, 404, 403, 204, 204]),
         (delete.clone(), format!("/api/apps/{two}/android-builds/a.b/{}", "cd".repeat(32)), none.clone(), [401, 404, 403, 404, 404]),
         (get.clone(), format!("/api/apps/{two}/connect-file"), none.clone(), [401, 404, 200, 200, 200]),
         (post.clone(), format!("/api/apps/{one}/keys"), none.clone(), [401, 201, 403, 201, 201]),

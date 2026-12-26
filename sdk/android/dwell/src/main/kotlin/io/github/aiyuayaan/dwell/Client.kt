@@ -524,10 +524,10 @@ internal class Client(private val env: Env, private val controls: DwellControls)
 
     private fun request(ask: Ask, id: String, body: String, size: Int, answered: (Do, Answer) -> Unit) {
         sending = true
-        val url = store["url"] + ask.path
+        val base = store["url"]
         val key = store["key"]
         env.net.execute {
-            val answer = post(url, key, body, "", SECONDS, env.loop::later, env.signed())
+            val answer = env.proof.send(base, ask.path, key, body, "", SECONDS, env.loop::later)
             act {
                 sending = false
                 val verdict = judge(ask, id, answer).let { if (it == Do.Split && size == 1) Do.BackOff else it }

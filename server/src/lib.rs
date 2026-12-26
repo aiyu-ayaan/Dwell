@@ -1,6 +1,7 @@
 //! Dwell server: one program, started once for each service. See main.rs for the commands.
 pub mod admin;
 pub mod apps;
+pub mod attest;
 pub mod builds;
 pub mod clickhouse;
 pub mod consent;

@@ -14,6 +14,7 @@ fn good(f: &Feedback) -> bool {
 /// The answer names the feedback, like the receipt of a batch. Only then may the device forget it.
 pub async fn save(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(f): Json<Feedback>) -> Response {
     let app = match intake.app(&headers) { Ok(app) => app, Err(answer) => return answer };
+    if let Err(answer) = intake.proven(&app, f.platform, &headers) { return answer }
     if !good(&f) { return StatusCode::UNPROCESSABLE_ENTITY.into_response() }
     let country = intake.place(peer, &headers, &app).country.unwrap_or_default();
     let kind = match f.kind { FeedbackKind::Problem => "problem", FeedbackKind::Idea => "idea", FeedbackKind::Rating => "rating", FeedbackKind::Other => "other" };

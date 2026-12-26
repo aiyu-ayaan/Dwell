@@ -36,9 +36,11 @@ internal class Env(
     val language: () -> String,
     val random: () -> Double = Math::random,
     val maxBytes: Long = MOST_BYTES_KEPT,
-    /** Headers that say which build this is. */
-    val signed: () -> Map<String, String> = { emptyMap() },
-)
+    /** The certificates of a new hardware key that was made with this challenge. */
+    chain: (ByteArray) -> List<ByteArray> = { emptyList() },
+) {
+    val proof = Proof(chain) { now().clock }
+}
 
 /**
  * "No" is a file of its own, written before `setConsent` returns, so that it survives a kill in the next moment and counts from any process of the app.
