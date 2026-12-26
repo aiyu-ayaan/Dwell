@@ -71,7 +71,7 @@ for page in / /index.html /settings/; do [ "$(status $url$page)" = 303 ] || fail
 api $url/sign-in/ | grep -q 'Sign in, Dwell' || fail "no sign-in page"; echo "ok: without a session the sign-in page opens"
 [ "$(status -d '{"email":"'$tester'","password":"'$password'"}' $url/api/sign-in)" = 204 ] || fail "sign-in"
 [ "$(status $url/)" = 200 ] || fail "no page after sign-in"
-made=$(api -d '{"name":"Made in the API","platforms":["web"]}' $url/api/apps); key=$(grep -o 'app_[0-9a-f]*' <<<"$made"); id2=$(grep -o '"id":[0-9]*' <<<"$made"); id2=${id2#*:}
+made=$(api -d '{"name":"Made in the API","platforms":["web","android"]}' $url/api/apps); key=$(grep -o 'app_[0-9a-f]*' <<<"$made"); id2=$(grep -o '"id":[0-9]*' <<<"$made"); id2=${id2#*:}
 [ "$(status -d '{"key":"pdf_export","kind":"switch","name":"PDF","value":true}' $url/api/apps/$id2/controls)" = 201 ] || fail "a control"
 sleep 11
 send 200; sent=$((sent - 1)); echo "ok: owner signs in, adds an app, and its key works"
@@ -113,9 +113,10 @@ dc rm -sf intake admin >/dev/null 2>&1; dc up -d --no-deps admin 2>/dev/null; dc
 for _ in $(seq 40); do code=$(post); [[ $code = 200 || $code = 503 ]] || fail "apps got $code while services were replaced"; sleep 0.25; done
 [ "$code" = 200 ] || fail "no intake after replacing it"; echo "ok: services replaced, apps wait and nothing worse"
 
-curl -s -m 20 -o /dev/null -H "x-app-key: $key" -H 'x-android-package: a.b' -H "x-android-cert: $(printf 'ab%.0s' $(seq 32))" -H 'content-type: application/json' -d '{"install":"'$(uuidgen)'","platform":"android","version":"1"}' $url/v1/config
-for _ in $(seq 40); do builds=$(api $url/api/apps/$id2/android-builds); grep -q '"a.b"' <<<"$builds" && break; sleep 0.5; done
-grep -q '"allowed":false' <<<"$builds" || fail "an unknown Android build is not shown: $builds"; echo "ok: an unknown Android build is shown, not refused"
+api -X PUT -d '{"only_listed":true}' $url/api/apps/$id2/android-builds >/dev/null
+for _ in $(seq 40); do heads=$(curl -s -m 20 -D - -o /dev/null -H "x-app-key: $key" -H 'content-type: application/json' -d '{"install":"'$(uuidgen)'","platform":"android","version":"1"}' $url/v1/config); grep -qi '^x-dwell-challenge:' <<<"$heads" && break; sleep 0.5; done
+grep -q ' 503' <<<"$heads" && grep -qi '^x-dwell-challenge:' <<<"$heads" || fail "an Android build without proof is not asked for one: $heads"; echo "ok: an app that wants proof blocks an Android build without it"
+api -X PUT -d '{"only_listed":false}' $url/api/apps/$id2/android-builds >/dev/null
 agent=$(api -d '{"name":"Test"}' $url/api/me/agents | grep -o 'dwell_agent_[^"]*')
 mcp() { curl -s -m 20 -H "authorization: Bearer $1" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_apps"}}' $url/mcp; }
 mcp "$agent" | grep -q 'Made in the API' || fail "an agent cannot list the apps"
