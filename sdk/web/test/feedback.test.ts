@@ -72,6 +72,24 @@ test('a rating, and a number that can be taken back', { skip }, async () => {
   await tab.close();
 });
 
+test('a form of the page\'s own, with its styles, sends and keeps what was not sent', { skip }, async () => {
+  const tab = await page();
+  await tab.read('own()');
+  assert.equal(await tab.read('document.activeElement.id'), 'own-text', 'the first field has the focus');
+  assert.deepEqual(await tab.read(`[getComputedStyle(document.getElementById('own')).color, at.querySelector('dialog').getAttribute('aria-label'), at.querySelector('dialog').matches(':modal')]`), ['rgb(1, 2, 3)', 'Send feedback', true]);
+  await tab.read(`document.getElementById('own-send').click()`);
+  assert.deepEqual(await tab.read('[problems, sent.length]'), [['message'], 0]);
+  await tab.type('Half done');
+  await tab.key('Escape'); await tab.until('!at');
+  await tab.read('own()');
+  assert.equal(await tab.read(`document.getElementById('own-text').value`), 'Half done');
+  await tab.read(`document.getElementById('own-send').click()`);
+  assert.deepEqual(await tab.read('[problems, sent]'), [[], [['problem', null, 'Half done']]]);
+  assert.deepEqual(await tab.read('keys'), []);
+  assert.deepEqual(tab.errors, []);
+  await tab.close();
+});
+
 test('every option', { skip }, async () => {
   const tab = await page();
   await tab.read(`start({ kinds: ['idea', 'rating', 'other'], kind: 'other', message: 'hidden', texts: { title: '<b>Hallo</b>', send: 'Los', optional: '– freiwillig' } })`);

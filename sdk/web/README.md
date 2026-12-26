@@ -169,6 +169,32 @@ If a style of your page hides the dialog all the same, it closes at once and the
 
 A text that was not sent is still there when the dialog opens again on the same page.
 
+### Your own design
+
+Draw the form yourself with `render`, with a close button of your own. Your element keeps your page's styles. The dialog still opens and closes, holds the focus, and keeps what was not sent. `form.send()` checks and sends: an empty list means it is on its way, otherwise it names what is wrong (`score`, `message`, `long`, `failed`).
+
+```ts
+openFeedback(dwell, {
+  kinds: ['idea', 'problem'],
+  render(form, close) {
+    const box = document.createElement('div');
+    box.className = 'my-feedback'; // your styles
+    box.innerHTML = '<textarea aria-label="Your feedback"></textarea><button type="button">Send</button><p role="alert"></p>';
+    const [text, button, problem] = [box.querySelector('textarea')!, box.querySelector('button')!, box.querySelector('p')!];
+    text.value = form.message;
+    text.addEventListener('input', () => form.setMessage(text.value));
+    button.addEventListener('click', () => {
+      const wrong = form.send();
+      if (wrong.length) problem.textContent = 'Write a few words first.';
+      else close();
+    });
+    return box;
+  },
+});
+```
+
+Without any dialog, `feedbackForm(dwell, options)` gives the same `form` for a place of your own. Kinds, numbers and texts are in `form.kinds`, `form.kind`, `form.setKind()`, `form.score`, `form.setScore()`, `form.hasScore` and `form.lettersLeft`.
+
 ## Electron
 
 The main process owns the client, so all windows are one install. Pages use the bridge. [example/electron](example/electron) is a complete app.
