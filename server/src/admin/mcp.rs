@@ -61,6 +61,7 @@ fn tools() -> Vec<Tool> {
     let (get, post, put, delete) = (Method::GET, Method::POST, Method::PUT, Method::DELETE);
     vec![
         tool("list_apps", get.clone(), "/api/apps", "The apps you may see, with ID, platforms, your role and what the team calls its events.", vec![]),
+        tool("get_connect_file", get.clone(), "/api/apps/{app}/connect-file", "dwell-services.json of an app: save it into the app's code. See the guide of its platform.", vec![app]),
         tool("get_app_keys", get.clone(), "/api/apps/{app}/keys", "The public keys an app's library sends with. They can never read data.", vec![app]),
         tool("get_app_login", get.clone(), "/api/apps/{app}/login", "How the app says who signed in.", vec![app]),
         tool("get_app_privacy", get.clone(), "/api/apps/{app}/privacy", "What the app remembers, and how many people agreed to what.", vec![app]),

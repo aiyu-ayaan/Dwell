@@ -52,6 +52,10 @@ async fn an_agent_does_what_its_token_and_its_member_allow() {
     let funnel = call(&s, &reader, "get_funnel", json!({ "app": app, "steps": ["a", "b"], "hours": 1 })).await;
     assert!(funnel.0, "{}", funnel.1);
 
+    let file = call(&s, &reader, "get_connect_file", json!({ "app": app })).await;
+    let file: Value = serde_json::from_str(&file.1).unwrap();
+    assert!(file["url"] == URL && file["appKey"].as_str().unwrap().starts_with("app_"), "{file}");
+
     // Removing the token ends it.
     let id = owner.get("/api/me/agents").await[0]["id"].as_i64().unwrap();
     assert_eq!(owner.status(Method::DELETE, &format!("/api/me/agents/{id}"), Value::Null).await, 204);

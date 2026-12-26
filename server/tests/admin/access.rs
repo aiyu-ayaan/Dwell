@@ -25,6 +25,7 @@ async fn every_route_with_every_role() {
         (post.clone(), "/api/apps".into(), app, [401, 403, 403, 403, 201]),
         (get.clone(), format!("/api/apps/{one}/keys"), none.clone(), [401, 200, 200, 200, 200]),
         (get.clone(), format!("/api/apps/{two}/keys"), none.clone(), [401, 404, 200, 200, 200]),
+        (get.clone(), format!("/api/apps/{two}/connect-file"), none.clone(), [401, 404, 200, 200, 200]),
         (post.clone(), format!("/api/apps/{one}/keys"), none.clone(), [401, 201, 403, 201, 201]),
         (post.clone(), format!("/api/apps/{two}/keys"), none.clone(), [401, 404, 403, 201, 201]),
         (post.clone(), "/api/apps/999/keys".into(), none.clone(), [401, 404, 403, 404, 404]),
