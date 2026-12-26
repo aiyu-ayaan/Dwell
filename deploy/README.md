@@ -71,6 +71,16 @@ Without step 4 Dwell listens on this computer only. Another proxy in front must 
 
 Changing `POSTGRES_PASSWORD` in `.env` later does not change it in an existing database.
 
+## AI agents
+
+`/mcp` is an MCP server (streamable HTTP). A member makes a token in Settings, AI agents, and adds it to the agent:
+
+```bash
+claude mcp add --transport http dwell https://your.domain/mcp --header "Authorization: Bearer dwell_agent_..."
+```
+
+A token reads, or reads and changes, and never more than its member. It ends when it is removed, when the member is removed, and when their password or second factor changes. Agents get no tools for single people's data, the team, sign-in or privacy settings, new keys or deleting apps. What an agent reads, including feedback that users wrote, goes to the company that runs the agent.
+
 ## Backups
 
 `./deploy/backup.sh` saves PostgreSQL completely and of ClickHouse what is new since the backup before. It runs while Dwell runs. **Nothing runs it by itself.** Once a day is enough, for example with `crontab -e`, as a user that may use Docker:

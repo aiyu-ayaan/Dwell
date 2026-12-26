@@ -23,6 +23,7 @@
     '/settings/logins/': [() => import('./Logins.svelte'), 'Login services'],
     '/settings/changes/': [() => import('./Changes.svelte'), 'Changes'],
     '/settings/account/': [() => import('./Account.svelte'), 'Your account'],
+    '/settings/agents/': [() => import('./Agents.svelte'), 'AI agents'],
   };
 
   /** Resolved route components cached for instant repeat navigation. */

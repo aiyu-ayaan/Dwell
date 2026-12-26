@@ -9,6 +9,7 @@
     { id: 'team', icon: 'team', name: 'Team', text: 'Who may see and change what', href: '/settings/team/', owner: true },
     { id: 'logins', icon: 'logins', name: 'Login services', text: 'Google, Microsoft and others', href: '/settings/logins/', owner: true },
     { id: 'changes', icon: 'changes', name: 'Change log', text: 'Who did what', href: '/settings/changes/', owner: true },
+    { id: 'agents', icon: 'agents', name: 'AI agents', text: 'Connect Claude and others', href: '/settings/agents/' },
     { id: 'account', icon: 'account', name: 'Your account', text: 'Password, codes and logins', href: '/settings/account/' },
   ];
 </script>
