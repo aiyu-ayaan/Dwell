@@ -12,6 +12,10 @@ The admin app gives one file for each app, to be put into the app. It is the sam
 
 `url` is where the requests below go, `appKey` is their `x-app-key`, and `app` is the app's name for people. Readers ignore fields they do not know. A missing or broken file never stops the app: nothing is sent, and the library's status says why.
 
+### Android builds
+
+An Android app may add two headers to every request: `x-android-package`, its package name, and `x-android-cert`, the SHA-256 of its signing certificate as 64 small hex digits. The team sees builds that are not on its list in the admin app. **They never change an answer**: headers can be made up, so they only help to notice a wrong file, a debug build or a forgotten certificate.
+
 ## Send events
 
 `POST /v1/batch`, header `x-app-key: app_...`

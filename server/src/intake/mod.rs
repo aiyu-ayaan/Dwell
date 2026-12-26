@@ -4,7 +4,7 @@ mod consent;
 mod feedback;
 mod identify;
 
-use crate::{apps::{self, AppInfo}, consent as consents, controls::{self, Control, Who}, deletion, location::{address, place::{Place, Places}}, queue, secret::{self, Key}, settings};
+use crate::{apps::{self, AppInfo}, builds, consent as consents, controls::{self, Control, Who}, deletion, location::{address, place::{Place, Places}}, queue, secret::{self, Key}, settings};
 use axum::{Json, Router, extract::{ConnectInfo, DefaultBodyLimit, Request, State}, http::{HeaderMap, HeaderName, Method, StatusCode, header}, middleware::{Next, from_fn_with_state}, response::{IntoResponse, Response}, routing::{get, post}};
 use dwell_contract::{Batch, Config, ConfigRequest, Receipt};
 use ipnet::IpNet;
@@ -33,6 +33,8 @@ struct Intake {
     key: Option<Key>,
     /// Apps with a token whose key is not known yet. See admin/logins.rs.
     new_keys: Mutex<HashSet<i32>>,
+    /// Android builds since the last time they were written down.
+    builds: Mutex<HashSet<(i32, String, String)>>,
 }
 
 /// Whose events are refused. In memory, so this works while PostgreSQL is down.
@@ -53,7 +55,7 @@ pub fn router(pg: PgPool, key: Option<Key>) -> anyhow::Result<Router> {
     let file = settings::env("LOCATION_FILE", "server/data/city.mmdb");
     let places = Places::open(&file).inspect_err(|e| eprintln!("intake: no places, {file}: {e}")).ok();
     let active = Semaphore::new(settings::env("MAX_ACTIVE", "1000").parse()?);
-    let intake = Arc::new(Intake { valkey: queue::manager()?, pg, keys: RwLock::new(None), controls: RwLock::default(), stopped: RwLock::default(), places, our_proxies, active, key, new_keys: Mutex::default() });
+    let intake = Arc::new(Intake { valkey: queue::manager()?, pg, keys: RwLock::new(None), controls: RwLock::default(), stopped: RwLock::default(), places, our_proxies, active, key, new_keys: Mutex::default(), builds: Mutex::default() });
     tokio::spawn(refresh(intake.clone()));
 
     // Any website may send, because the key decides which app it is. Nothing here can be read.
@@ -81,6 +83,8 @@ async fn refresh(intake: Arc<Intake>) {
         // One write in 10 seconds at most, however many forged tokens arrive.
         let wanted: Vec<i32> = std::mem::take(&mut *intake.new_keys.lock().unwrap()).into_iter().collect();
         if !wanted.is_empty() && let Err(e) = sqlx::query("UPDATE app_login SET wanted_at = now() WHERE app_id = ANY($1)").bind(wanted).execute(&intake.pg).await { eprintln!("intake: new keys of login services not asked for: {e}") }
+        let seen: Vec<_> = std::mem::take(&mut *intake.builds.lock().unwrap()).into_iter().collect();
+        if !seen.is_empty() && let Err(e) = builds::seen(&intake.pg, seen).await { eprintln!("intake: Android builds not written down: {e}") }
         tokio::time::sleep(Duration::from_secs(10)).await;
     }
 }
@@ -152,7 +156,22 @@ impl Intake {
         (deleted, now)
     }
 
+    /// Never changes the answer. Without these headers it is another platform or an older library.
+    fn note_build(&self, app: i32, headers: &HeaderMap) {
+        let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+        let (Some(package), Some(sha256)) = (text("x-android-package").filter(|p| builds::package(p)), text("x-android-cert").and_then(builds::sha256)) else { return };
+        let mut seen = self.builds.lock().unwrap();
+        // Made-up ones cannot fill the memory.
+        if seen.len() < 1000 { seen.insert((app, package.into(), sha256)); }
+    }
+
     fn app(&self, headers: &HeaderMap) -> Result<AppInfo, Response> {
+        let app = self.key_of(headers)?;
+        self.note_build(app.id, headers);
+        Ok(app)
+    }
+
+    fn key_of(&self, headers: &HeaderMap) -> Result<AppInfo, Response> {
         match self.keys.read().unwrap().as_ref() {
             // Not 401: an app that gets it waits a day.
             None => Err(later(5)),
