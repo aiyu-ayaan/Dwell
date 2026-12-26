@@ -60,7 +60,7 @@ The key is public. It can send data, never read it. Without a library, the app s
     <details><summary>I am the developer, show me the code</summary><Secret label="dwell-services.json" value={json} /><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre tabindex="0">{code}
 
 {signIn}</pre><p class="soft small">The libraries are not in the public package lists yet. Each guide says how to add them. For other systems, send the requests yourself:</p><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre tabindex="0">{requests}</pre></details></div></li>
-  {#if app.platforms.includes('android')}<li><div><h2>Say which Android builds are yours</h2><p class="soft">You can skip this. Open the app once, then allow what appears here.</p><AndroidBuilds {app} /></div></li>{/if}
+  {#if app.platforms.includes('android')}<li><div><h2>Say which Android builds are yours</h2><p class="soft">You can skip this. It stops others from sending as your Android app.</p><AndroidBuilds {app} /></div></li>{/if}
   <li><div><h2>Open the app once</h2><p class="soft">After your developer is done, open {app.name} yourself. This page then changes by itself.</p>
     <ul class="rows" aria-live="polite">{#each app.platforms as p (p)}<li class="line"><Plat on={p} />{#if app.connected.includes(p)}<span class="with good"><Icon name="check" />Connected</span>{:else}<span class="with soft"><Icon name="off" />Not connected yet</span>{/if}</li>{/each}</ul></div></li>
   <li><div><h2>Meanwhile, prepare its controls</h2><p class="soft">Decide what you want to switch on or off later.</p><div class="actions"><a class="button" href="/controls/?app={app.id}">Open controls</a><a class="button" href="/?app={app.id}">Open the overview</a></div></div></li>
