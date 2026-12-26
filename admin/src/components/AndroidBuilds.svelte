@@ -27,7 +27,7 @@
   async function remove(b: Build) { try { await api('DELETE', `${path}/${b.package}/${b.sha256}`); await load(); note('Removed'); } catch (e) { error = message(e); } }
 </script>
 
-<label class="choice"><input type="checkbox" checked={only} disabled={!mayChange || !builds} onchange={e => require(e.currentTarget.checked)} /><span><strong>Accept only the builds on this list</strong><small>The phone's hardware proves which build sends, so it cannot be faked. Needs an app release with the newest library. Emulators, unlocked phones and most phones before Android 8 are then not counted. Web and desktop cannot be checked.</small></span></label>
+<label class="choice"><input type="checkbox" checked={only} disabled={!mayChange || !builds} onchange={e => require(e.currentTarget.checked)} /><span><strong>Accept only the builds on this list</strong><small>The phone's hardware proves which build sends, so a changed copy or a script is refused. Needs an app release with the newest library. Emulators, unlocked phones and most phones before Android 8 are then not counted. Web and desktop cannot be checked.</small></span></label>
 {#if error}<p class="bad" role="alert">{error}</p>{/if}
 {#if builds}
   {#if only && !allowed.length}<div class="notice"><Icon name="warn" /><p>Your list is empty, so no Android build is counted.</p></div>{/if}
