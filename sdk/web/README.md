@@ -5,7 +5,7 @@ MIT. TypeScript library for websites, the Electron main process, and pages in El
 **Nothing is recorded before `setConsent(true)`.** Until somebody agrees, Overview and Reports stay empty for that person, and nothing is kept for later. Without `login` in the options, call `identify` again after the consent if somebody is signed in, because before it did nothing. Controls and feedback work without consent.
 
 ```sh
-pnpm add dwell-sdk
+pnpm add dwell-sdk@alpha    # plain "dwell-sdk" can give an older alpha
 ```
 
 No other packages are needed. It is made of ES modules with types.
