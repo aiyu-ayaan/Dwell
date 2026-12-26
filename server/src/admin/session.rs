@@ -43,6 +43,8 @@ impl FromRequestParts<Arc<Admin>> for Member {
     type Rejection = Error;
 
     async fn from_request_parts(parts: &mut Parts, admin: &Arc<Admin>) -> Result<Self, Error> {
+        // Put there by mcp.rs only, after it checked a token. Nothing that comes over the network can set it.
+        if let Some(member) = parts.extensions.get::<Member>() { return Ok(member.clone()) }
         let token = secret::hash(&cookie(&parts.headers, COOKIE).ok_or(Error::NotSignedIn)?);
         let (id, name, email, role, Column(apps), must_change_password, old): (i32, String, String, Option<Role>, Column<BTreeMap<i32, Role>>, bool, bool) = sqlx::query_as(
             "SELECT m.id, m.name, m.email, m.role, coalesce((SELECT jsonb_object_agg(app_id, role) FROM app_role WHERE member_id = m.id), '{}'), m.must_change_password, s.last_used < now() - interval '1 hour'

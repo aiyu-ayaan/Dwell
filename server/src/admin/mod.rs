@@ -11,6 +11,7 @@ mod factor;
 mod feedback;
 mod fields;
 mod logins;
+mod mcp;
 mod pages;
 mod people;
 mod providers;
@@ -20,7 +21,7 @@ mod sign_in;
 mod team;
 
 use crate::{clickhouse::ClickHouse, queue, secret, settings};
-use axum::{Router, extract::{Request, State}, http::{HeaderValue, Method, header}, middleware::{Next, from_fn_with_state}, response::{IntoResponse, Response}, routing::{any, delete, get, post, put}};
+use axum::{Extension, Router, extract::{Request, State}, http::{HeaderValue, Method, header}, middleware::{Next, from_fn_with_state}, response::{IntoResponse, Response}, routing::{any, delete, get, post, put}};
 use error::Error;
 use redis::aio::ConnectionManager;
 use sqlx::PgPool;
@@ -65,9 +66,7 @@ pub use factor::reset_second_factor;
 pub use logins::Reader;
 pub use team::{create_owner, invite_owner};
 
-/// `files` is the folder with the built admin app.
-pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
-    let admin = Arc::new(admin);
+fn api() -> Router<Arc<Admin>> {
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/sign-in", get(providers::list).post(sign_in::with_password))
@@ -127,8 +126,18 @@ pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
         .route("/api/team/{id}/new-link", post(team::new_link))
         .route("/api/team/{id}/second-factor", delete(factor::reset_by_owner))
         .route("/api/audit", get(team::audit_log))
+}
+
+/// `files` is the folder with the built admin app.
+pub fn router(admin: Admin, files: impl AsRef<std::path::Path>) -> Router {
+    let admin = Arc::new(admin);
+    // The tools of /mcp call these without a cookie, as the member of their token.
+    let tools: Router = api().with_state(admin.clone());
+    api()
         .route("/api/{*unknown}", any(|| async { Error::NotFound }))
         .layer(from_fn_with_state(admin.clone(), protect))
+        // Agents too: a token and no cookie.
+        .route("/mcp", post(mcp::handle).layer(Extension(tools)))
         // Below the line above, because a backend has no page and no cookie, only its key. No other website may read it, so no CORS.
         .route("/v1/people", get(backend::export).delete(backend::remove))
         .fallback_service(pages::service(admin.clone(), files.as_ref()))

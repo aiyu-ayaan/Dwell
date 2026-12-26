@@ -5,6 +5,9 @@
 !server
 server/data
 !sdk/rust
+# The guide of /mcp embeds them.
+!sdk/web/README.md
+!sdk/android/README.md
 !admin
 admin/node_modules
 admin/dist
