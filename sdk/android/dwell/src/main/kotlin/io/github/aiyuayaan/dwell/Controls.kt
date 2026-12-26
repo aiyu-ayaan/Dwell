@@ -229,7 +229,7 @@ internal class Asker(private val env: Env, private val store: Store, private val
         val key = store["key"]
         val etag = controls.etag
         env.net.execute {
-            val answer = post(url, key, body, etag, seconds, env.loop::later)
+            val answer = post(url, key, body, etag, seconds, env.loop::later, env.signed())
             act { answered(answer) }
         }
     }

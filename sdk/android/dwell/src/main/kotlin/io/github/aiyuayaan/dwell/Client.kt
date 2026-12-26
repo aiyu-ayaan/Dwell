@@ -527,7 +527,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         val url = store["url"] + ask.path
         val key = store["key"]
         env.net.execute {
-            val answer = post(url, key, body, "", SECONDS, env.loop::later)
+            val answer = post(url, key, body, "", SECONDS, env.loop::later, env.signed())
             act {
                 sending = false
                 val verdict = judge(ask, id, answer).let { if (it == Do.Split && size == 1) Do.BackOff else it }
