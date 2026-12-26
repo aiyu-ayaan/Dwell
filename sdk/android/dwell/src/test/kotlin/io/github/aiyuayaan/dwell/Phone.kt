@@ -32,6 +32,8 @@ class Phone(val folder: File, val server: TinyServer = TinyServer()) {
         set(value) { field = value; if (!value) loop.execute { } }
     var controls = DwellControls()
         private set
+    /** What the hardware of the phone gives. */
+    var chain: (ByteArray) -> List<ByteArray> = { emptyList() }
 
     private val loop = object : Loop {
         override fun execute(work: Runnable) {
@@ -59,7 +61,7 @@ class Phone(val folder: File, val server: TinyServer = TinyServer()) {
         timers.clear()
         controls = DwellControls()
         val direct = Executor { it.run() }
-        return Client(Env({ folder }, { Moment(wall, clock) }, run, loop, direct, direct, { policy, ms -> works += policy to ms }, version, "16", { language }, { random }, maxBytes), controls)
+        return Client(Env({ folder }, { Moment(wall, clock) }, run, loop, direct, direct, { policy, ms -> works += policy to ms }, version, "16", { language }, { random }, maxBytes) { chain(it) }, controls)
     }
 
     /** Lets time pass and does on the way what is due. */

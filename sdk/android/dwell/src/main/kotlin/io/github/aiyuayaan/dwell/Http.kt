@@ -39,10 +39,10 @@ internal fun post(url: String, key: String, body: String, etag: String, seconds:
         if (etag.isNotEmpty()) c.setRequestProperty("if-none-match", etag)
         c.outputStream.use { it.write(body.toByteArray()) }
         val status = c.responseCode.coerceAtLeast(0)
-        // A 403 says why.
-        val text = when (status) { 200 -> c.inputStream.use(::read); 403 -> c.errorStream?.use(::read).orEmpty(); else -> "" }
+        // These say why.
+        val text = when (status) { 200 -> c.inputStream.use(::read); 403, 409, 422 -> c.errorStream?.use(::read).orEmpty(); else -> "" }
         done = status == 200
-        Answer(status, text, c.getHeaderField("retry-after"), c.getHeaderField("etag").orEmpty())
+        Answer(status, text, c.getHeaderField("retry-after"), c.getHeaderField("etag").orEmpty(), challenge = c.getHeaderField("x-dwell-challenge"))
     } catch (e: Exception) {
         Answer(0, problem = e.message ?: e.javaClass.simpleName)
     } finally {

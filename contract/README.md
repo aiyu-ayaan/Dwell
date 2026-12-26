@@ -12,9 +12,26 @@ The admin app gives one file for each app, to be put into the app. It is the sam
 
 `url` is where the requests below go, `appKey` is their `x-app-key`, and `app` is the app's name for people. Readers ignore fields they do not know. A missing or broken file never stops the app: nothing is sent, and the library's status says why.
 
-### Android builds
+### Android builds that must prove themselves
 
-An Android app may add two headers to every request: `x-android-package`, its package name, and `x-android-cert`, the SHA-256 of its signing certificate as 64 small hex digits. The team sees builds that are not on its list in the admin app. **They never change an answer**: headers can be made up, so they only help to notice a wrong file, a debug build or a forgotten certificate.
+An app can say that only its listed Android builds may send. Then every request with `"platform": "android"` needs the header `x-dwell-pass`, and requests with a platform that the app does not have are not taken. Without a good pass the answer is **503** with `retry-after`, so the library keeps everything, and for Android also the header `x-dwell-challenge`.
+
+To get a pass, make a new EC key in `AndroidKeyStore` with the challenge as its attestation challenge, and send its certificates:
+
+```http
+POST /v1/attest
+x-app-key: app_…
+
+{ "challenge": "…", "chain": ["base64 DER, the new key first", "…"] }
+```
+
+| Answer | Meaning |
+| --- | --- |
+| 200 `{"pass": "…", "expires_in": 21600}` | Send it as `x-dwell-pass` |
+| 409 `{"error": "not_listed"}` | The team has not allowed this build. It now shows in the admin app |
+| 422 `{"error": "…"}` | The proof does not count: `unlocked`, `software`, `root`, `revoked`, `challenge` and others |
+
+This needs a phone with hardware attestation and a locked bootloader. Emulators, unlocked or rooted phones and most phones before Android 8 cannot send to such an app. The web and desktop cannot prove anything, so their numbers can still be made up by anyone who has the public key.
 
 ## Send events
 

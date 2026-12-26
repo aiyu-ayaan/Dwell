@@ -4,7 +4,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /** What came back from a request. Status 0 is no network, and then `problem` says more. */
-internal class Answer(val status: Int, val body: String = "", val retryAfter: String? = null, val etag: String = "", val problem: String? = null)
+internal class Answer(val status: Int, val body: String = "", val retryAfter: String? = null, val etag: String = "", val problem: String? = null, val challenge: String? = null)
 
 /** What is asked, and the field of the answer that must name it again. */
 internal enum class Ask(val path: String, val names: String) {
@@ -61,7 +61,7 @@ internal fun backOff(failures: Int, random: Double): Long {
 }
 
 /** In words for a debug screen. */
-internal fun words(a: Answer): String = when (a.status) {
+internal fun words(a: Answer): String = a.problem?.takeIf { a.status != 0 } ?: when (a.status) {
     0 -> "Dwell could not be reached. ${a.problem.orEmpty()}".trim()
     200 -> "The answer did not come from Dwell. Is there a login page in between?"
     401, 403 -> "Dwell refused the app key."

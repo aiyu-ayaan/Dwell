@@ -225,11 +225,11 @@ internal class Asker(private val env: Env, private val store: Store, private val
         language = env.language()
         val body = JSONObject().put("install", store["install"]).put("platform", "android").put("version", env.version).put("language", language)
             .put("system", "android").put("system_version", env.system).put("details", JSONObject(details)).toString()
-        val url = store["url"] + Ask.CONTROLS.path
+        val base = store["url"]
         val key = store["key"]
         val etag = controls.etag
         env.net.execute {
-            val answer = post(url, key, body, etag, seconds, env.loop::later, env.signed())
+            val answer = env.proof.send(base, Ask.CONTROLS.path, key, body, etag, seconds, env.loop::later)
             act { answered(answer) }
         }
     }
