@@ -173,6 +173,13 @@ The app chooses these settings at `start`. Each has a value that fits most apps.
 
 ## Feedback dialog
 
+An app can also draw the whole form itself (26.12.2026): `DwellFeedbackContainer` on Android, and `openFeedback(dwell, { render })` or `feedbackForm()` on the web. The library keeps the draft, checks, sends and, with the dialog, holds the focus.
+
+## dwell-services.json and proof of the Android build (26.12.2026, not released)
+
+- Android `Dwell.start(context)` reads `assets/dwell-services.json`; Rust `Config::from_file`; web `createDwell({ ...file, version })`.
+- The Android library attests only when Dwell answers with `x-dwell-challenge`, on its network thread. Events wait on the device until a pass is given.
+
 The function `feedback` stays, for apps that draw their own form. Beside it there is a ready dialog that an app can change. It uses only the public functions, so it is an optional part and costs nothing when it is not included.
 
 | Library | Dialog |

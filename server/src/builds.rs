@@ -22,6 +22,34 @@ pub async fn seen(pg: &PgPool, builds: Vec<(i32, String, String)>) -> sqlx::Resu
     sqlx::query("DELETE FROM android_build WHERE allowed_at IS NULL AND last_seen < now() - interval '30 days'").execute(pg).await.map(drop)
 }
 
+/// Keys of phones that leaked, read while an app asks for proof. Only a list is downloaded, nothing is sent.
+/// shortcut: read again every hour, and nothing counts as revoked until the first time it works.
+pub async fn keep_reading_revoked(pg: PgPool, http: reqwest::Client) {
+    let mut read = None::<std::time::Instant>;
+    loop {
+        if read.is_none_or(|t| t.elapsed().as_secs() > 3600) {
+            match read_revoked(&pg, &http).await {
+                Ok(true) => read = Some(std::time::Instant::now()),
+                Ok(false) => {}
+                Err(e) => eprintln!("admin: list of revoked Android keys not read: {e}"),
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+    }
+}
+
+/// False: no app asks for proof, so nothing is downloaded.
+async fn read_revoked(pg: &PgPool, http: &reqwest::Client) -> anyhow::Result<bool> {
+    #[derive(serde::Deserialize)]
+    struct List { entries: std::collections::HashMap<String, serde_json::Value> }
+    if !sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM app WHERE only_listed_builds)").fetch_one(pg).await? { return Ok(false) }
+    let list: List = http.get("https://android.googleapis.com/attestation/status").send().await?.error_for_status()?.json().await?;
+    let serials: Vec<String> = list.entries.into_keys().collect();
+    // Only added to: a key that once leaked is never good again, and a short answer takes nothing back.
+    sqlx::query("INSERT INTO revoked_key (serial) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING").bind(serials).execute(pg).await?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

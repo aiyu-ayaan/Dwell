@@ -171,7 +171,7 @@ A text that was not sent is still there when the dialog opens again on the same 
 
 ### Your own design
 
-Draw the form yourself with `render`, with a close button of your own. Your element keeps your page's styles. The dialog still opens and closes, holds the focus, and keeps what was not sent. `form.send()` checks and sends: an empty list means it is on its way, otherwise it names what is wrong (`score`, `message`, `long`, `failed`).
+Draw the form yourself with `render`, with a close button of your own. Your element keeps your page's styles, and you draw the panel behind it too: give your element a background. The dialog still opens and closes, holds the focus, and keeps what was not sent. `form.send()` checks and sends: an empty list means it is on its way, otherwise it names what is wrong (`score`, `message`, `long`, `failed`).
 
 ```ts
 openFeedback(dwell, {

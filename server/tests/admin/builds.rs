@@ -60,6 +60,12 @@ async fn an_app_that_wants_proof_takes_android_only_with_a_pass() {
     assert_eq!(ask("android", &pass("a.other")).await.0, 503);
     assert_eq!(ask("android", &pass("a.b")).await.0, 200);
 
+    for (agreed, status) in [(false, 200), (true, 503)] {
+        let body = json!({ "install": uuid::Uuid::new_v4(), "platform": "android", "sent_at": 1, "choices": [{ "purpose": "analytics", "agreed": agreed, "at": 1 }] });
+        let got = http.post(format!("{address}/v1/consent")).header("x-app-key", &app_key).json(&body).send().await.unwrap();
+        assert_eq!(got.status().as_u16(), status, "agreed {agreed}: a no counts without proof");
+    }
+
     // A chain that proves nothing is refused, and nothing is written down.
     let proof = http.post(format!("{address}/v1/attest")).header("x-app-key", &app_key).json(&json!({ "challenge": challenge, "chain": ["AQID", "BA=="] })).send().await.unwrap();
     assert_eq!((proof.status().as_u16(), proof.json::<Value>().await.unwrap()["error"].clone()), (422, json!("chain")));

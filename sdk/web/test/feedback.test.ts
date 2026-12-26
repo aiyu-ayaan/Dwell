@@ -76,7 +76,7 @@ test('a form of the page\'s own, with its styles, sends and keeps what was not s
   const tab = await page();
   await tab.read('own()');
   assert.equal(await tab.read('document.activeElement.id'), 'own-text', 'the first field has the focus');
-  assert.deepEqual(await tab.read(`[getComputedStyle(document.getElementById('own')).color, at.querySelector('dialog').getAttribute('aria-label'), at.querySelector('dialog').matches(':modal')]`), ['rgb(1, 2, 3)', 'Send feedback', true]);
+  assert.deepEqual(await tab.read(`[getComputedStyle(document.getElementById('own')).color, getComputedStyle(document.getElementById('own')).fontFamily, at.querySelector('dialog').getAttribute('aria-label'), at.querySelector('dialog').matches(':modal')]`), ['rgb(1, 2, 3)', 'monospace', 'Send feedback', true]);
   await tab.read(`document.getElementById('own-send').click()`);
   assert.deepEqual(await tab.read('[problems, sent.length]'), [['message'], 0]);
   await tab.type('Half done');

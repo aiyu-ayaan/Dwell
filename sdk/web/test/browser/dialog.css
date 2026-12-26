@@ -1,4 +1,4 @@
 :root { color-scheme: light dark; }
 /* What pages do. None of it may reach the dialog. */
 .loud { font-size: 62.5%; } .loud body { text-transform: uppercase; letter-spacing: .3em; line-height: 3; font-style: italic; text-align: center; word-break: break-all; }
-#own { color: rgb(1, 2, 3); }
+body:has(#own) { font-family: monospace; color: rgb(1, 2, 3); }

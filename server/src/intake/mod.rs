@@ -76,7 +76,6 @@ pub fn router(pg: PgPool, key: Option<Key>) -> anyhow::Result<Router> {
 
 /// A new key or a changed control takes effect within 10 seconds. While PostgreSQL is down the last known ones stay.
 async fn refresh(intake: Arc<Intake>) {
-    let mut revoked_at = None::<std::time::Instant>;
     loop {
         // Keys last: an app that is let in must not get an answer without its controls.
         let stopped = async { let (deleted, refused) = tokio::try_join!(deletion::marks(&intake.pg), consents::refused_visitors(&intake.pg))?; anyhow::Ok(Stopped { deleted, refused }) };
@@ -87,9 +86,9 @@ async fn refresh(intake: Arc<Intake>) {
         // One write in 10 seconds at most, however many forged tokens arrive.
         let wanted: Vec<i32> = std::mem::take(&mut *intake.new_keys.lock().unwrap()).into_iter().collect();
         if !wanted.is_empty() && let Err(e) = sqlx::query("UPDATE app_login SET wanted_at = now() WHERE app_id = ANY($1)").bind(wanted).execute(&intake.pg).await { eprintln!("intake: new keys of login services not asked for: {e}") }
-        let asked = intake.keys.read().unwrap().as_ref().is_some_and(|k| k.values().any(|a| a.only_builds.is_some()));
-        if asked && revoked_at.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) {
-            match android::read_revoked(&intake).await { Ok(()) => revoked_at = Some(std::time::Instant::now()), Err(e) => eprintln!("intake: list of revoked Android keys not read: {e}") }
+        match sqlx::query_scalar::<_, String>("SELECT serial FROM revoked_key").fetch_all(&intake.pg).await {
+            Ok(serials) => *intake.revoked.write().unwrap() = Arc::new(serials.into_iter().collect()),
+            Err(e) => eprintln!("intake: revoked Android keys not loaded: {e}"),
         }
         tokio::time::sleep(Duration::from_secs(10)).await;
     }

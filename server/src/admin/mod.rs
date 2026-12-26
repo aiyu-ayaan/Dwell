@@ -55,7 +55,8 @@ impl Admin {
 pub async fn run(pg: PgPool) -> anyhow::Result<()> {
     let networks = settings::env("LOGIN_NETWORKS", "").split(',').map(str::trim).filter(|n| !n.is_empty()).map(|n| n.parse()).collect::<Result<_, _>>()?;
     let admin = Admin::new(pg.clone(), secret::Key::from_env()?, &public_url())?.reaching(networks)?;
-    tokio::spawn(admin.logins.clone().keep_reading(pg));
+    tokio::spawn(admin.logins.clone().keep_reading(pg.clone()));
+    tokio::spawn(crate::builds::keep_reading_revoked(pg, admin.http.clone()));
     let listener = tokio::net::TcpListener::bind(settings::env("LISTEN", "127.0.0.1:18081")).await?;
     eprintln!("admin: listening on {}", listener.local_addr()?);
     axum::serve(listener, router(admin, settings::env("ADMIN_FILES", "admin/dist"))).await?;

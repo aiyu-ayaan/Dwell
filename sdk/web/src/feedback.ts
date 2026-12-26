@@ -110,6 +110,9 @@ textarea { display: block; width: 100%; min-height: min(7.5em, 40dvh); max-heigh
 .send { justify-self: end; min-width: 7em; max-width: 100%; padding: .5em min(1.25em, 5vw); background: var(--accent); color: var(--on-accent); font-weight: 560; }
 .send:hover { background: color-mix(in srgb, var(--accent) 86%, var(--panel)); }
 .sent p { margin: 0; }
+/* An own form: the page's font and colours come through, and the page draws the panel. */
+.look.own { all: unset; color-scheme: inherit; }
+.own dialog { width: auto; max-width: calc(100vw - 2 * var(--edge)); padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
 button:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .row label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--panel); }
 /* Near the top on a phone, so the keyboard does not cover the field. */
@@ -286,6 +289,7 @@ export function openFeedback(dwell: Pick<Dwell, 'feedback'>, options: FeedbackOp
   if (options.render) {
     const own = options.render(state, () => close());
     dialog.replaceChildren(el('slot'));
+    look.classList.add('own');
     dialog.removeAttribute('aria-labelledby');
     dialog.setAttribute('aria-label', text.title);
     host.append(own);

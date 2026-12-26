@@ -1,12 +1,12 @@
 //! Android has to prove which build it is, when the app says so. See attest.rs.
 use super::{Intake, later};
-use crate::{apps::AppInfo, attest, builds};
+use crate::{apps::AppInfo, attest, builds, secret::Key};
 use axum::{Json, extract::State, http::{HeaderMap, StatusCode}, response::{IntoResponse, Response}};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use dwell_contract::Platform;
 use serde::Deserialize;
 use serde_json::json;
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 fn now() -> i64 { chrono::Utc::now().timestamp() }
 
@@ -21,7 +21,8 @@ impl Intake {
         let pass = headers.get("x-dwell-pass").and_then(|v| v.to_str().ok()).and_then(|v| attest::read_pass(key, app.id, v, now()));
         // Looked up each time, so a build that is removed stops at once.
         if pass.is_some_and(|(package, signer)| allowed.contains(&format!("{package} {signer}"))) { return Ok(()) }
-        let mut answer = later(60);
+        // Long, so that a build that cannot prove itself does not send everything again each minute. The library asks sooner.
+        let mut answer = later(3600);
         answer.headers_mut().insert("x-dwell-challenge", attest::challenge(key, app.id, now()).parse().expect("digits and base64"));
         Err(answer)
     }
@@ -43,23 +44,37 @@ pub async fn attest(State(intake): State<Arc<Intake>>, headers: HeaderMap, Json(
         Ok(phone) => phone,
         Err(why) => return no(StatusCode::UNPROCESSABLE_ENTITY, &format!("{why:?}").to_lowercase()),
     };
-    let pairs: Vec<(&String, &String)> = phone.packages.iter().filter(|p| builds::package(p)).flat_map(|p| phone.signers.iter().map(move |s| (p, s))).take(4).collect();
-    let listed = pairs.iter().find(|(p, s)| allowed.contains(&format!("{p} {s}")));
-    // Written down for the team, also when it is not on the list, so that they can allow it.
-    let seen = listed.map_or_else(|| pairs.clone(), |one| vec![*one]).into_iter().map(|(p, s)| (app.id, p.clone(), s.clone())).collect();
-    if let Err(e) = builds::seen(&intake.pg, seen).await { eprintln!("intake: Android build not written down: {e}") }
-    match listed {
-        Some((package, signer)) => Json(json!({ "pass": attest::pass(key, app.id, package, signer, now()), "expires_in": attest::PASS_SECONDS })).into_response(),
+    let (pass, seen) = judge(key, app.id, allowed, &phone, now());
+    // Not waited for: passes are given also while PostgreSQL is down.
+    let pg = intake.pg.clone();
+    tokio::spawn(async move { if let Err(e) = builds::seen(&pg, seen).await { eprintln!("intake: Android build not written down: {e}") } });
+    match pass {
+        Some(pass) => Json(json!({ "pass": pass, "expires_in": attest::PASS_SECONDS })).into_response(),
         None => no(StatusCode::CONFLICT, "not_listed"),
     }
 }
 
-/// Keys of phones that leaked. Read only while an app asks for proof. Only a list is downloaded, nothing is sent.
-/// shortcut: read again every hour, and nothing counts as revoked until the first time it works.
-pub(super) async fn read_revoked(intake: &Intake) -> anyhow::Result<()> {
-    #[derive(Deserialize)]
-    struct List { entries: std::collections::HashMap<String, serde_json::Value> }
-    let list: List = reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build()?.get("https://android.googleapis.com/attestation/status").send().await?.error_for_status()?.json().await?;
-    *intake.revoked.write().unwrap() = Arc::new(list.entries.into_keys().collect());
-    Ok(())
+/// The pass of a proven phone, if its build is listed, and what to write down for the team, so that they can allow it.
+fn judge(key: &Key, app: i32, allowed: &HashSet<String>, phone: &attest::Attested, now: i64) -> (Option<String>, Vec<(i32, String, String)>) {
+    let pairs: Vec<(&String, &String)> = phone.packages.iter().filter(|p| builds::package(p)).flat_map(|p| phone.signers.iter().map(move |s| (p, s))).take(4).collect();
+    let listed = pairs.iter().find(|(p, s)| allowed.contains(&format!("{p} {s}"))).copied();
+    let seen = listed.map_or(pairs, |one| vec![one]).into_iter().map(|(p, s)| (app, p.clone(), s.clone())).collect();
+    (listed.map(|(package, signer)| attest::pass(key, app, package, signer, now)), seen)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_proven_phone_gets_a_pass_only_for_a_listed_build() {
+        let key = Key::new(&STANDARD.encode([1; 32])).unwrap();
+        let signer = "ab".repeat(32);
+        let phone = attest::Attested { packages: vec!["a.other".into(), "a.b".into()], signers: vec![signer.clone()] };
+        let (pass, seen) = judge(&key, 7, &HashSet::from([format!("a.b {signer}")]), &phone, 100);
+        assert_eq!(attest::read_pass(&key, 7, &pass.unwrap(), 100), Some(("a.b".into(), signer.clone())));
+        assert_eq!(seen, [(7, "a.b".into(), signer.clone())]);
+        let (pass, seen) = judge(&key, 7, &HashSet::new(), &phone, 100);
+        assert!(pass.is_none() && seen.len() == 2, "{seen:?}");
+    }
 }
