@@ -30,6 +30,28 @@ export interface FeedbackOptions {
   texts?: Partial<FeedbackTexts>;
   onSent?: (feedback: Feedback) => void;
   onClose?: () => void;
+  /** Draw the form yourself. The dialog shows the element that this gives, with the styles of your page, and does the rest. It is called once. */
+  render?: (form: FeedbackForm, close: () => void) => HTMLElement;
+}
+
+export type FeedbackProblem = 'score' | 'message' | 'long' | 'failed';
+
+/** What somebody fills in, for a form of your own. It checks, sends and keeps what was not sent. */
+export interface FeedbackForm {
+  readonly kinds: readonly Kind[];
+  readonly kind: Kind;
+  readonly score: number | null;
+  readonly message: string;
+  /** Below zero when the text is too long. */
+  readonly lettersLeft: number;
+  /** Whether the kind that is chosen asks for a number, and for a text. */
+  readonly hasScore: boolean;
+  readonly hasMessage: boolean;
+  setKind(kind: Kind): void;
+  setScore(score: number | null): void;
+  setMessage(message: string): void;
+  /** An empty list: it was taken and is on its way. Otherwise what is wrong, and nothing was sent. */
+  send(): FeedbackProblem[];
 }
 
 // The page can set the --dwell-… variables and `color-scheme` on `dwell-feedback`, and reach each part with ::part().
@@ -88,6 +110,9 @@ textarea { display: block; width: 100%; min-height: min(7.5em, 40dvh); max-heigh
 .send { justify-self: end; min-width: 7em; max-width: 100%; padding: .5em min(1.25em, 5vw); background: var(--accent); color: var(--on-accent); font-weight: 560; }
 .send:hover { background: color-mix(in srgb, var(--accent) 86%, var(--panel)); }
 .sent p { margin: 0; }
+/* An own form: the page's font and colours come through, and the page draws the panel. */
+.look.own { all: unset; color-scheme: inherit; }
+.own dialog { width: auto; max-width: calc(100vw - 2 * var(--edge)); padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; }
 button:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .row label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--panel); }
 /* Near the top on a phone, so the keyboard does not cover the field. */
@@ -123,13 +148,41 @@ function cross() {
 const drafts = new WeakMap<object, Feedback>();
 let open: { host: HTMLElement; present(): void; close(): void; ended(): void } | undefined;
 
+/** The form without any look, for a page of your own. What was not sent is there again the next time. */
+export function feedbackForm(dwell: Pick<Dwell, 'feedback'>, options: FeedbackOptions = {}): FeedbackForm {
+  const kinds: Kind[] = options.kinds?.length ? options.kinds : ['problem', 'idea', 'rating'], old = drafts.get(dwell);
+  const now: Feedback = { score: null, message: '', ...old, kind: [old?.kind, options.kind, kinds[0]].find(k => k && kinds.includes(k))! };
+  const keep = () => { if (now.message || now.score !== null) drafts.set(dwell, now); else drafts.delete(dwell); };
+  const hasScore = () => now.kind === 'rating' || options.score === 'optional', hasMessage = () => now.kind !== 'rating' || options.message !== 'hidden';
+  return {
+    kinds,
+    get kind() { return now.kind; }, get score() { return now.score; }, get message() { return now.message; },
+    get lettersLeft() { return MAX_MESSAGE - letters(now.message); },
+    get hasScore() { return hasScore(); }, get hasMessage() { return hasMessage(); },
+    setKind(kind) { if (kinds.includes(kind)) { now.kind = kind; keep(); } },
+    setScore(score) { now.score = score; keep(); },
+    setMessage(message) { now.message = message.replaceAll('\0', ''); keep(); },
+    send() {
+      const sent: Feedback = { kind: now.kind, score: hasScore() ? now.score : null, message: hasMessage() ? now.message.trim() : '' };
+      const wrong: FeedbackProblem[] = [];
+      if (sent.kind === 'rating' && sent.score === null) wrong.push('score');
+      if (hasMessage() && letters(now.message) > MAX_MESSAGE) wrong.push('long');
+      else if (sent.kind !== 'rating' && !sent.message) wrong.push('message');
+      if (wrong.length) return wrong;
+      if (!goodFeedback(sent.kind, sent.score, sent.message) || !dwell.feedback(sent.kind, sent.score, sent.message)) return ['failed'];
+      now.message = ''; now.score = null; keep();
+      options.onSent?.(sent);
+      return [];
+    },
+  };
+}
+
 /** Opens the dialog and gives a function that closes it. While one is open, another call changes nothing. */
 export function openFeedback(dwell: Pick<Dwell, 'feedback'>, options: FeedbackOptions = {}): () => void {
   if (typeof document === 'undefined') return () => {};
   if (open?.host.isConnected) { const { present, close } = open; present(); return close; }
   open?.ended(); // the page took it away without closing it
-  const text = { ...ENGLISH, ...options.texts }, kinds: Kind[] = options.kinds?.length ? options.kinds : ['problem', 'idea', 'rating'], old = drafts.get(dwell);
-  const now: Feedback = { score: null, message: '', ...old, kind: [old?.kind, options.kind, kinds[0]].find(k => k && kinds.includes(k))! };
+  const text = { ...ENGLISH, ...options.texts }, state = feedbackForm(dwell, options), kinds = state.kinds, now = state;
   const before = document.activeElement as HTMLElement | null, host = document.createElement('dwell-feedback'), root = host.attachShadow({ mode: 'open' }), look = el('div', { className: 'look' });
   host.style.setProperty('display', 'contents', 'important'); // pages hide what they do not know, and an invisible dialog still blocks them
   // Letters that somebody types here are no shortcuts of the page.
@@ -153,20 +206,20 @@ export function openFeedback(dwell: Pick<Dwell, 'feedback'>, options: FeedbackOp
   const mistake = (id: string) => el('p', { id, className: 'error', part: 'error', hidden: true, role: 'alert' });
   const optional = () => el('span', { className: 'optional' }, ` ${text.optional}`);
 
-  const kindRow = el('div', { className: 'row' }, ...kinds.map(k => choice('kind', k, text[k], k === now.kind, () => { now.kind = k; show(); })));
+  const kindRow = el('div', { className: 'row' }, ...kinds.map(k => choice('kind', k, text[k], k === now.kind, () => { now.setKind(k); show(); })));
   const scoreError = mistake('score-error'), scoreOptional = optional();
-  const scoreRow = el('div', { className: 'row' }, ...[1, 2, 3, 4, 5].map(n => choice('score', String(n), String(n), n === now.score, () => { now.score = n; wrong(scores, scoreError); clearable(); })));
+  const scoreRow = el('div', { className: 'row' }, ...[1, 2, 3, 4, 5].map(n => choice('score', String(n), String(n), n === now.score, () => { now.setScore(n); wrong(scores, scoreError); clearable(); })));
   const numbers = [...scoreRow.querySelectorAll('input')], clear = el('button', { type: 'button', className: 'clear', part: 'clear' }, text.scoreClear);
   // The words at the ends say what the numbers mean, also to somebody who hears them.
   numbers[0]!.setAttribute('aria-label', `1, ${text.scoreLow}`); numbers[4]!.setAttribute('aria-label', `5, ${text.scoreHigh}`);
-  clear.addEventListener('click', () => { now.score = null; for (const n of numbers) n.checked = false; clearable(); numbers[0]!.focus(); });
+  clear.addEventListener('click', () => { now.setScore(null); for (const n of numbers) n.checked = false; clearable(); numbers[0]!.focus(); });
   const clearable = () => { clear.hidden = now.score === null || now.kind === 'rating'; };
   const scores = group('score', [text.score, scoreOptional], [clear], scoreRow, el('div', { className: 'ends' }, el('span', {}, text.scoreLow), el('span', {}, text.scoreHigh)), scoreError);
 
   const ask = el('span'), messageOptional = optional(), messageError = mistake('message-error'), count = el('span', { part: 'count' });
   const area = el('textarea', { id: 'message', part: 'field', rows: 5, value: now.message, autocomplete: 'off' });
   area.setAttribute('aria-describedby', 'message-error hint');
-  area.addEventListener('input', () => { now.message = area.value.replaceAll('\0', ''); wrong(message, messageError); counted(); });
+  area.addEventListener('input', () => { now.setMessage(area.value); wrong(message, messageError); counted(); });
   const message = el('div', {}, el('div', { className: 'top' }, el('label', { className: 'ask', part: 'label', htmlFor: 'message' }, ask, messageOptional)), area, messageError, el('p', { id: 'hint', className: 'hint', part: 'hint' }, el('span', {}, text.privacy), count));
 
   const failure = mistake('failure');
@@ -188,11 +241,10 @@ export function openFeedback(dwell: Pick<Dwell, 'feedback'>, options: FeedbackOp
     area.classList.toggle('over', left < 0);
     return left;
   }
-  const hasScore = () => now.kind === 'rating' || options.score === 'optional', hasMessage = () => now.kind !== 'rating' || options.message !== 'hidden';
   function show() {
     const rating = now.kind === 'rating';
     ask.textContent = { problem: text.askProblem, idea: text.askIdea, rating: text.askRating, other: text.askOther }[now.kind];
-    scores.hidden = !hasScore(); message.hidden = !hasMessage();
+    scores.hidden = !now.hasScore; message.hidden = !now.hasMessage;
     scoreOptional.hidden = rating; messageOptional.hidden = !rating;
     wrong(scores, scoreError); wrong(message, messageError); failure.hidden = true;
     clearable(); counted();
@@ -200,21 +252,19 @@ export function openFeedback(dwell: Pick<Dwell, 'feedback'>, options: FeedbackOp
 
   form.addEventListener('submit', event => {
     event.preventDefault();
-    const sent: Feedback = { kind: now.kind, score: hasScore() ? now.score : null, message: hasMessage() ? now.message.trim() : '' }, over = -counted();
-    if (sent.kind === 'rating' && sent.score === null) wrong(scores, scoreError, text.needScore);
-    if (hasMessage() && over > 0) { wrong(message, messageError, text.lettersOver.replace('{count}', String(over))); count.hidden = true; }
-    else if (sent.kind !== 'rating' && !sent.message) wrong(message, messageError, text.needMessage);
+    const problems = now.send();
+    if (problems.includes('score')) wrong(scores, scoreError, text.needScore);
+    if (problems.includes('long')) { wrong(message, messageError, text.lettersOver.replace('{count}', String(-now.lettersLeft))); count.hidden = true; }
+    if (problems.includes('message')) wrong(message, messageError, text.needMessage);
     if (!scoreError.hidden) return numbers[0]!.focus();
     if (!messageError.hidden) return area.focus();
-    if (!goodFeedback(sent.kind, sent.score, sent.message) || !dwell.feedback(sent.kind, sent.score, sent.message)) { failure.textContent = text.failed; failure.hidden = false; return; }
-    now.message = ''; now.score = null;
+    if (problems.length) { failure.textContent = text.failed; failure.hidden = false; return; }
     const done = el('button', { type: 'button', className: 'send', part: 'send' }, text.close);
     done.addEventListener('click', () => close());
     title.textContent = text.thanks;
     form.replaceWith(el('div', { className: 'sent', part: 'sent' }, el('p', { id: 'sent' }, navigator.onLine ? text.onItsWay : text.offline), done));
     title.setAttribute('aria-describedby', 'sent');
     title.focus();
-    options.onSent?.(sent);
   });
   area.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) form.requestSubmit(); });
 
@@ -231,13 +281,19 @@ export function openFeedback(dwell: Pick<Dwell, 'feedback'>, options: FeedbackOp
   function ended() {
     if (gone) return;
     gone = true;
-    if (now.message || now.score !== null) drafts.set(dwell, now); else drafts.delete(dwell);
     host.remove(); open = undefined;
     if (before?.isConnected) before.focus();
     options.onClose?.();
   }
 
-  show();
+  if (options.render) {
+    const own = options.render(state, () => close());
+    dialog.replaceChildren(el('slot'));
+    look.classList.add('own');
+    dialog.removeAttribute('aria-labelledby');
+    dialog.setAttribute('aria-label', text.title);
+    host.append(own);
+  } else show();
   look.append(dialog); root.append(look);
   document.body.append(host);
   open = { host, present, close, ended };
@@ -254,8 +310,9 @@ export function openFeedback(dwell: Pick<Dwell, 'feedback'>, options: FeedbackOp
       console.error('Dwell: the feedback dialog was closed, because a style of this page hides it. Look for display: none on body or dwell-feedback::part(dialog).');
       return close();
     }
+    if (options.render) return host.querySelector<HTMLElement>('input:checked, input, textarea, select, button, [tabindex]')?.focus();
     if (!form.isConnected) return title.focus();
-    const row = kinds.length > 1 ? kindRow : hasScore() ? scoreRow : null;
+    const row = kinds.length > 1 ? kindRow : state.hasScore ? scoreRow : null;
     (row?.querySelector<HTMLElement>(':checked') ?? row?.querySelector('input') ?? area).focus();
   }
 }

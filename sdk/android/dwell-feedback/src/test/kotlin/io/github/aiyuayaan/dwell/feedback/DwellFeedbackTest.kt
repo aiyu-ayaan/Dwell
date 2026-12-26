@@ -64,6 +64,23 @@ class DwellFeedbackTest {
     private fun text(text: String) = compose.onNodeWithText(text)
     private fun field() = compose.onNode(hasSetTextAction())
 
+    @Test fun a_form_of_the_apps_own_checks_sends_and_says_when_it_is_done() {
+        lateinit var form: FeedbackForm
+        compose.setContent {
+            if (open) DwellFeedbackContainer({ open = false; told += "closed $it" }, send = { kind, score, message -> takes.also { if (it) sent += Triple(kind, score, message) } }) {
+                form = it
+                Text(if (it.sent) "Done" else if (it.needsMessage) "Write something" else it.message)
+            }
+        }
+        compose.runOnIdle { form.send() }
+        text("Write something").assertIsDisplayed()
+        compose.runOnIdle { form.setKind(FeedbackKind.IDEA); form.setMessage("More colours"); form.send(); form.send() }
+        text("Done").assertIsDisplayed()
+        assertEquals(listOf(Triple(FeedbackKind.IDEA, null, "More colours")), sent)
+        compose.runOnIdle { form.close() }
+        assertEquals(listOf("closed true"), told)
+    }
+
     @Test fun sends_a_problem_and_says_thank_you() {
         show()
         text("Problem").assertIsSelected()

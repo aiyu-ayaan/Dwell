@@ -15,3 +15,9 @@ footer, #limit { color: var(--soft); }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; } dd { margin: 0; overflow-wrap: anywhere; color: var(--ink); }
 button + button { margin-inline-start: .25rem; }
 :focus-visible { outline: 2px solid light-dark(#1d6fe8, #8cbcff); outline-offset: 2px; }
+/* The feedback form that the page draws itself. */
+.own { display: grid; gap: .5rem; width: min(24rem, 90vw); box-sizing: border-box; padding: 1rem; background: var(--page); color: var(--ink); border-radius: 10px; }
+.own textarea { width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--ink); border-radius: 6px; padding: .625rem; }
+.own p { margin: 0; }
+.own button:first-of-type { background: var(--ink); color: var(--page); }
+.own button + button { margin: 0; }

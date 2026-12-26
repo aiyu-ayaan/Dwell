@@ -19,7 +19,7 @@ class ProofTest {
     private fun dwell(r: Request): Reply = when {
         r.path == "/v1/attest" -> if (listed) Reply(200, """{"pass":"p1","expires_in":100}""") else Reply(409, """{"error":"not_listed"}""")
         r.headers["x-dwell-pass"] == "p1" -> receipt(r)
-        else -> Reply(503, "", mapOf("retry-after" to "60", "x-dwell-challenge" to "asked"))
+        else -> Reply(503, "", mapOf("retry-after" to "3600", "x-dwell-challenge" to "asked"))
     }
 
     private fun agreed() = phone.client().also { it.agree(server); server.answer = ::dwell; server.requests.clear() }
@@ -44,7 +44,7 @@ class ProofTest {
         assertEquals(2, client.status.waiting)
         assertTrue(client.status.problem.orEmpty(), client.status.problem.orEmpty().contains("not on the list"))
         listed = true
-        phone.pass(11 * MINUTE)
+        phone.pass(20 * MINUTE)
         client.networkIsBack()
         assertEquals(0, client.status.waiting)
     }

@@ -30,7 +30,8 @@ internal class Proof(private val chain: (ByteArray) -> List<ByteArray>, private 
         synchronized(this) {
             // Another request may have got one meanwhile.
             if (pass == used && clock() >= notBefore) prove(base, key, challenge, seconds, later)
-            if (pass == used) return Answer(first.status, retryAfter = first.retryAfter, problem = problem)
+            // Dwell says to wait long. A build that was just allowed should not have to.
+            if (pass == used) return Answer(first.status, retryAfter = ((notBefore - clock()) / 1000 + 1).coerceAtLeast(1).toString(), problem = problem)
         }
         return once(pass)
     }

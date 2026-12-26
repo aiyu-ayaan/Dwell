@@ -174,3 +174,10 @@ The admin app and running apps get changes over a WebSocket. Events still travel
 - **Imports:** recorded responses, including expired access, quota errors and late corrections.
 - **Admin app:** checked at 390 and 1440 pixels, by keyboard, as in Learn.
 - **In a real browser:** the admin app and web library are debugged with Claude in Chrome: console errors, network requests, stored queue, going offline and back.
+
+## AI agents and connecting apps (26.12.2026, not released)
+
+- `POST /mcp` in `admin`: stateless streamable HTTP with a member's agent token. Tools call the admin routes as that member.
+- `GET /api/apps/{id}/connect-file` gives `dwell-services.json`.
+- Switch `app.only_listed_builds`, off by default. Then `platform: android` needs `x-dwell-pass`, other requests must name a platform of the app, and a refusal is 503 with `retry-after` and `x-dwell-challenge`. A consent that only says no needs no pass.
+- `POST /v1/attest` checks the Key Attestation chain (Google's roots are bundled) and gives a pass for 6 hours. `admin` reads Google's revocation list every hour into `revoked_key`, because `intake` cannot reach out.

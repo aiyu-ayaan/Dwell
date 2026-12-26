@@ -68,6 +68,22 @@ on('apply', async () => { await dwell.config.apply(); show(); });
 // 7. Feedback. Works without consent, because people send it on purpose.
 on('feedback', () => openFeedback(dwell, { kinds: ['problem', 'idea', 'rating', 'other'], score: 'optional', onSent: show, onClose: show }));
 
+// The same with a form that this page draws, with its own styles.
+on('feedback-own', () => openFeedback(dwell, { kinds: ['idea'], onSent: show, render(form, close) {
+  const box = document.createElement('div'), text = Object.assign(document.createElement('textarea'), { value: form.message, rows: 4 }), problem = document.createElement('p');
+  const send = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Send my idea' });
+  // A finger needs a way out. Escape and a press outside work too.
+  const no = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Not now' });
+  no.addEventListener('click', close);
+  box.className = 'own';
+  text.setAttribute('aria-label', 'Your idea');
+  problem.setAttribute('role', 'alert');
+  text.addEventListener('input', () => form.setMessage(text.value));
+  send.addEventListener('click', () => { if (form.send().length) problem.textContent = 'Write a few words first.'; else close(); });
+  box.append(text, problem, send, no);
+  return box;
+} }));
+
 // 8. Status, for a page that only the team sees.
 on('flush', async () => { await dwell.flush(); show(); });
 

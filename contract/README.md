@@ -14,7 +14,7 @@ The admin app gives one file for each app, to be put into the app. It is the sam
 
 ### Android builds that must prove themselves
 
-An app can say that only its listed Android builds may send. Then every request with `"platform": "android"` needs the header `x-dwell-pass`, and requests with a platform that the app does not have are not taken. Without a good pass the answer is **503** with `retry-after`, so the library keeps everything, and for Android also the header `x-dwell-challenge`.
+An app can say that only its listed Android builds may send. Then every request with `"platform": "android"` needs the header `x-dwell-pass`, and requests with a platform that the app does not have are not taken. Without a good pass the answer is **503** with `retry-after`, so the library keeps everything (a consent request that only says no needs no pass), and for Android also the header `x-dwell-challenge`.
 
 To get a pass, make a new EC key in `AndroidKeyStore` with the challenge as its attestation challenge, and send its certificates:
 
