@@ -27,9 +27,9 @@ pub async fn start(db: &mut sqlx::PgConnection, member: i32) -> sqlx::Result<Str
     Ok(set_cookie(COOKIE, &token, DAYS * 86_400))
 }
 
-/// Also what has begun and could still become a session: the step for a code, and the way back from a login service.
+/// Also the tokens of their agents, and what has begun and could still become a session: the step for a code, and the way back from a login service.
 pub async fn end_all(db: &mut sqlx::PgConnection, member: i32) -> sqlx::Result<()> {
-    for table in ["session", "sign_in_step", "sign_in_attempt"] { sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE member_id = $1"))).bind(member).execute(&mut *db).await?; }
+    for table in ["session", "sign_in_step", "sign_in_attempt", "agent_token"] { sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE member_id = $1"))).bind(member).execute(&mut *db).await?; }
     Ok(())
 }
 

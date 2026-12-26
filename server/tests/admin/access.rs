@@ -19,6 +19,9 @@ async fn every_route_with_every_role() {
     let table: Vec<(Method, String, Value, [u16; 5])> = vec![
         (get.clone(), "/api/me".into(), none.clone(), [401, 200, 200, 200, 200]),
         (get.clone(), "/api/apps".into(), none.clone(), [401, 200, 200, 200, 200]),
+        (get.clone(), "/api/me/agents".into(), none.clone(), [401, 200, 200, 200, 200]),
+        (post.clone(), "/api/me/agents".into(), json!({ "name": "Claude" }), [401, 201, 201, 201, 201]),
+        (delete.clone(), "/api/me/agents/999".into(), none.clone(), [401, 404, 404, 404, 404]),
         (post.clone(), "/api/apps".into(), app, [401, 403, 403, 403, 201]),
         (get.clone(), format!("/api/apps/{one}/keys"), none.clone(), [401, 200, 200, 200, 200]),
         (get.clone(), format!("/api/apps/{two}/keys"), none.clone(), [401, 404, 200, 200, 200]),
