@@ -113,6 +113,11 @@ dc rm -sf intake admin >/dev/null 2>&1; dc up -d --no-deps admin 2>/dev/null; dc
 for _ in $(seq 40); do code=$(post); [[ $code = 200 || $code = 503 ]] || fail "apps got $code while services were replaced"; sleep 0.25; done
 [ "$code" = 200 ] || fail "no intake after replacing it"; echo "ok: services replaced, apps wait and nothing worse"
 
+agent=$(api -d '{"name":"Test"}' $url/api/me/agents | grep -o 'dwell_agent_[^"]*')
+mcp() { curl -s -m 20 -H "authorization: Bearer $1" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_apps"}}' $url/mcp; }
+mcp "$agent" | grep -q 'Made in the API' || fail "an agent cannot list the apps"
+mcp dwell_agent_wrong | grep -q 'Send an agent token' || fail "a wrong token is accepted"; echo "ok: an AI agent reads with its token"
+
 codes=$(body='{}'; for _ in $(seq 600); do echo "url = $url/v1/batch"; echo 'output = /dev/null'; done | curl -s -Z --parallel-max 50 -d '{}' -w '%{http_code}\n' -K - | sort | uniq -c)
 grep -q 429 <<<"$codes" || fail "no request limit: $codes"; echo "ok: request limit"
 ! dc logs nginx intake admin writer 2>&1 | grep -E '\b(172|192)\.[0-9]+\.[0-9]+\.[0-9]+' || fail "an address is in the logs"
