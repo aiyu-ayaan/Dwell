@@ -4,21 +4,24 @@ import type { Kind, Platform } from './api.ts';
 const quote = (text: string) => JSON.stringify(text), kotlin = (text: string) => quote(text).replaceAll('$', '\\$');
 export const GUIDE: Record<Platform, string> = { web: 'web', desktop: 'rust', android: 'android' };
 
-/** From the start to the first event. Nothing is recorded before the consent. */
-export function startCode(platform: Platform, url: string, key: string): string {
-  if (platform === 'web') return `import { createDwell } from 'dwell-sdk';
-export const dwell = createDwell({ url: ${quote(url)}, appKey: ${quote(key)}, version: '1.0.0' });
+/** From the start to the first event, with dwell-services.json in the app. Nothing is recorded before the consent. */
+export function startCode(platform: Platform): string {
+  if (platform === 'web') return `// dwell-services.json beside this file
+import { createDwell } from 'dwell-sdk';
+import file from './dwell-services.json';
+export const dwell = createDwell({ ...file, version: '1.0.0' });
 
 dwell.setConsent(true);   // after the person agreed. Nothing is recorded before
 dwell.track('document_exported', { format: 'pdf' });`;
-  if (platform === 'desktop') return `use dwell::{Config, Dwell, props};
-let dwell = Dwell::start(Config::new(${quote(url)}, ${quote(key)}, env!("CARGO_PKG_VERSION"), folder));
+  if (platform === 'desktop') return `// dwell-services.json beside Cargo.toml
+use dwell::{Config, Dwell, props};
+let dwell = Dwell::start(Config::from_file(include_str!("../dwell-services.json"), env!("CARGO_PKG_VERSION"), folder));
 
 dwell.set_consent(true);  // after the person agreed. Nothing is recorded before
 dwell.set_in_use(true);   // false when the window is no longer in front. The time of use comes from this
 dwell.track("document_exported", props! { "format" => "pdf" });`;
-  return `// In Application.onCreate
-Dwell.start(this, DwellConfig(url = ${kotlin(url)}, appKey = ${kotlin(key)}))
+  return `// dwell-services.json in app/src/main/assets/. In Application.onCreate:
+Dwell.start(this)
 
 Dwell.setConsent(true)    // after the person agreed. Nothing is recorded before
 Dwell.track("document_exported", mapOf("format" to "pdf"))`;

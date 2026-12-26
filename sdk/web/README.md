@@ -26,6 +26,14 @@ import { createDwell } from 'dwell-sdk';
 export const dwell = createDwell({ url: 'https://dwell.example.com', appKey: 'app_...', version: '2.1.0' });
 ```
 
+Or with the `dwell-services.json` that the admin app gives for your app:
+
+```ts
+import file from './dwell-services.json'; // TypeScript needs "resolveJsonModule": true
+
+export const dwell = createDwell({ ...file, version: '2.1.0' });
+```
+
 - Call it once, early. It never throws and never waits for the network. Your app works the same when Dwell cannot be reached.
 - `url` needs `https`. `http` works only for `localhost`, `127.0.0.1` and `10.0.2.2`.
 - The app key is public. It can only send.

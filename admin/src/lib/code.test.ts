@@ -11,8 +11,7 @@ test('a control is read with its own kind and built-in value', () => {
 });
 test('a text cannot end its quotes, or start a template in Kotlin', () => {
   assert.equal(readCode('android', 'price', 'text', '5 $x "a"', []), 'val value = Dwell.config.text("price", "5 \\$x \\"a\\"")');
-  assert.match(startCode('android', 'https://d.example', 'app_1'), /url = "https:\/\/d\.example", appKey = "app_1"/);
 });
 test('the code asks for consent before the first event', () => {
-  for (const p of ['web', 'desktop', 'android'] as const) { const code = startCode(p, 'https://d.example', 'app_1'); assert.ok(code.search(/set_?consent/i) < code.indexOf('document_exported')); }
+  for (const p of ['web', 'desktop', 'android'] as const) { const code = startCode(p); assert.match(code, /dwell-services\.json/); assert.ok(code.search(/set_?consent/i) < code.indexOf('document_exported')); }
 });

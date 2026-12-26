@@ -28,6 +28,12 @@ let dwell = Dwell::start(Config::new("https://dwell.example.com", "app_...", env
 
 Start it once and keep it. A clone is the same one and can go to any thread. The library makes a folder `dwell` in yours.
 
+Or with the `dwell-services.json` that the admin app gives for your app, saved beside `Cargo.toml`:
+
+```rust
+let dwell = Dwell::start(Config::from_file(include_str!("../dwell-services.json"), env!("CARGO_PKG_VERSION"), folder));
+```
+
 | Setting of `Config` | Meaning | Starts as |
 | --- | --- | --- |
 | `new(url, app_key, version, folder)` | `url` is `https`, or `http` to this computer. Use a domain you own, so that Dwell can move without an update of the app | |

@@ -34,6 +34,10 @@ class MyApp : Application() {
 }
 ```
 
+Or download `dwell-services.json` from the admin app, save it as `app/src/main/assets/dwell-services.json`, and write `Dwell.start(this)`. It takes `controls` and `login` too. A file in `app/src/debug/assets/` replaces it in debug builds, for example with the key of a test app. If the file is missing or broken nothing is sent, and `Dwell.status().problem` says why.
+
+The library says with each request which build it is: the package name and the SHA-256 of its signing certificate. Put yours on the list in the admin app (`./gradlew signingReport` shows it; for Google Play take the **app signing** certificate from Play Console, not the upload key), or open the app once and allow what appears there. A build that is not on the list is still counted. It only shows a warning.
+
 - Call it once, in `Application.onCreate`, on the main thread. It returns at once. It never throws and never waits for the network, so your app works the same when Dwell cannot be reached.
 - `url` should be a domain that you own. It needs `https`. `http` works only for `localhost`, `127.0.0.1` and `10.0.2.2`, the computer that runs the emulator, and your app must allow it in its network security config.
 - The app key is public. It can only send.

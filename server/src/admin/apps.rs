@@ -136,6 +136,15 @@ pub async fn keys(State(admin): State<Arc<Admin>>, member: Member, Path(app): Pa
     Ok(Json(rows.into_iter().map(|(key, at)| json!({ "key": key, "created_at": at.to_rfc3339() })).collect()))
 }
 
+/// What a developer puts into the app, like google-services.json. Everything in it is public. See contract/README.md.
+pub async fn connect_file(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>) -> Result<Json<Value>, Error> {
+    member.require_in(Permission::ReadApp, app)?;
+    // The newest key: an older one may be on its way out.
+    let (name, key): (String, String) = sqlx::query_as("SELECT a.name, k.key FROM app a JOIN app_key k ON k.app_id = a.id WHERE a.id = $1 AND k.revoked_at IS NULL ORDER BY k.created_at DESC LIMIT 1")
+        .bind(app).fetch_optional(&admin.pg).await?.ok_or(Error::NotFound)?;
+    Ok(Json(json!({ "app": name, "url": admin.public_url, "appKey": key })))
+}
+
 pub async fn add_key(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>) -> Result<impl IntoResponse, Error> {
     member.require_in(Permission::ChangeApp, app)?;
     let key = apps::add_key(&admin.pg, app).await?.ok_or(Error::NotFound)?;

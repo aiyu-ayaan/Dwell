@@ -18,7 +18,7 @@ internal fun usable(address: String): String? = try {
 }
 
 /** `later` runs something after so many milliseconds and gives a way to cancel it. */
-internal fun post(url: String, key: String, body: String, etag: String, seconds: Int, later: (Long, () -> Unit) -> () -> Unit): Answer {
+internal fun post(url: String, key: String, body: String, etag: String, seconds: Int, later: (Long, () -> Unit) -> () -> Unit, more: Map<String, String> = emptyMap()): Answer {
     var http: HttpURLConnection? = null
     var cancel = {}
     var done = false
@@ -35,6 +35,7 @@ internal fun post(url: String, key: String, body: String, etag: String, seconds:
         c.doOutput = true
         c.setRequestProperty("content-type", "application/json")
         c.setRequestProperty("x-app-key", key)
+        more.forEach(c::setRequestProperty)
         if (etag.isNotEmpty()) c.setRequestProperty("if-none-match", etag)
         c.outputStream.use { it.write(body.toByteArray()) }
         val status = c.responseCode.coerceAtLeast(0)

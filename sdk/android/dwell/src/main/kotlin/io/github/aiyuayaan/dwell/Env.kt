@@ -36,6 +36,8 @@ internal class Env(
     val language: () -> String,
     val random: () -> Double = Math::random,
     val maxBytes: Long = MOST_BYTES_KEPT,
+    /** Headers that say which build this is. */
+    val signed: () -> Map<String, String> = { emptyMap() },
 )
 
 /**

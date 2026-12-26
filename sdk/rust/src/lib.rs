@@ -73,6 +73,13 @@ impl Config {
     pub fn new(url: impl Into<String>, app_key: impl Into<String>, version: impl Into<String>, folder: impl Into<PathBuf>) -> Self {
         Self { url: url.into(), app_key: app_key.into(), version: version.into(), folder: folder.into(), platform: Platform::Desktop, language: String::new(), system: std::env::consts::OS.into(), system_version: String::new(), controls: ControlSettings::default(), max_bytes: 50 << 20, login: None }
     }
+    /// With the `dwell-services.json` from the admin app, for example `include_str!("../dwell-services.json")`.
+    /// A broken one does not fail here: nothing is sent, and [`Dwell::status`] says that the address cannot be used.
+    pub fn from_file(json: &str, version: impl Into<String>, folder: impl Into<PathBuf>) -> Self {
+        let file: Value = serde_json::from_str(json).unwrap_or_default();
+        let text = |name: &str| file[name].as_str().unwrap_or_default().to_owned();
+        Self::new(text("url"), text("appKey"), version, folder)
+    }
     /// Desktop, unless said otherwise.
     pub fn platform(self, platform: Platform) -> Self { Self { platform, ..self } }
     /// As the system gives it, for example "pt-BR". Without it, lines of controls about languages do not fit.
@@ -236,3 +243,15 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> { mutex.lock().unwrap_or_else(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod file_tests {
+    use super::Config;
+
+    #[test]
+    fn the_file_from_the_admin_app_is_read_and_a_broken_one_does_not_fail() {
+        let read = Config::from_file(r#"{"app":"A","url":"https://d.example","appKey":"app_1","later":2}"#, "1", "f");
+        assert_eq!((read.url.as_str(), read.app_key.as_str()), ("https://d.example", "app_1"));
+        for broken in ["", "[]", "{\"url\":3}"] { assert_eq!(Config::from_file(broken, "1", "f").url, ""); }
+    }
+}
