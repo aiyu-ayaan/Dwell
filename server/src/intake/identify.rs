@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 pub async fn save(State(intake): State<Arc<Intake>>, headers: HeaderMap, Json(who): Json<Identify>) -> Response {
     let app = match intake.app(&headers) { Ok(app) => app, Err(answer) => return answer };
+    if let Err(answer) = intake.proven(&app, who.platform, &headers) { return answer }
     // An ID of zeros is a mistake in a library, and would make many people one.
     if who.visitor.is_nil() || who.install.is_nil() { return StatusCode::UNPROCESSABLE_ENTITY.into_response() }
     let now = chrono::Utc::now().timestamp();

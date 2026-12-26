@@ -1,5 +1,6 @@
 //! Android Key Attestation: the phone's hardware signs which app asked, so this cannot be made up like a header.
 //! https://developer.android.com/privacy-and-security/security-key-attestation
+use crate::secret::{self, Key};
 use std::collections::HashSet;
 use x509_parser::{certificate::X509Certificate, pem::parse_x509_pem, prelude::FromDer};
 
@@ -17,6 +18,31 @@ pub enum Refused { Chain, Root, Revoked, Expired, Extension, Challenge, Software
 #[derive(Debug)]
 pub struct Attested { pub packages: Vec<String>, pub signers: Vec<String> }
 
+/// What the phone signs. Valid for some minutes, and only for this app. Nothing is kept for it.
+pub fn challenge(key: &Key, app: i32, now: i64) -> String { signed(key, &format!("challenge|{app}"), &(now + 600).to_string()) }
+
+pub fn challenge_is_ours(key: &Key, app: i32, text: &str, now: i64) -> bool { read_signed(key, &format!("challenge|{app}"), text).and_then(|t| t.parse::<i64>().ok()).is_some_and(|end| end >= now) }
+
+/// What a build that proved itself sends with each request.
+/// shortcut: whoever owns a real phone with the real app can copy it for these hours. Binding it to the phone's key would need a signature on every request.
+pub fn pass(key: &Key, app: i32, package: &str, signer: &str, now: i64) -> String { signed(key, &format!("pass|{app}"), &format!("{}|{package}|{signer}", now + PASS_SECONDS)) }
+
+pub const PASS_SECONDS: i64 = 6 * 3600;
+
+/// The package and signer of a pass that is ours and has not run out.
+pub fn read_pass(key: &Key, app: i32, text: &str, now: i64) -> Option<(String, String)> {
+    let mut parts = read_signed(key, &format!("pass|{app}"), text)?.split('|');
+    let (end, package, signer) = (parts.next()?.parse::<i64>().ok()?, parts.next()?, parts.next()?);
+    (end >= now).then(|| (package.into(), signer.into()))
+}
+
+fn signed(key: &Key, kind: &str, text: &str) -> String { format!("{text}|{}", secret::base64_url(&key.digest(&format!("{kind}|{text}")))) }
+
+fn read_signed<'a>(key: &Key, kind: &str, signed: &'a str) -> Option<&'a str> {
+    let (text, mac) = signed.rsplit_once('|')?;
+    key.verify(&format!("{kind}|{text}"), &secret::from_base64_url(mac)?).then_some(text)
+}
+
 /// The public keys of the roots.
 pub fn roots() -> Vec<Vec<u8>> {
     let pems: Vec<String> = serde_json::from_str(ROOTS).expect("roots.json is a list");
@@ -29,7 +55,7 @@ pub fn roots() -> Vec<Vec<u8>> {
 /// `chain` is DER, the phone's new key first. `revoked` holds serial numbers as Google lists them.
 pub fn verify(chain: &[Vec<u8>], challenge: &[u8], roots: &[Vec<u8>], revoked: &HashSet<String>, now: i64) -> Result<Attested, Refused> {
     if !(2..=MOST_CERTIFICATES).contains(&chain.len()) { return Err(Refused::Chain) }
-    let certificates = chain.iter().map(|der| match X509Certificate::from_der(der) { Ok((rest, c)) if rest.is_empty() => Ok(c), _ => Err(Refused::Chain) }).collect::<Result<Vec<_>, _>>()?;
+    let certificates = chain.iter().map(|der| match X509Certificate::from_der(der) { Ok(([], c)) => Ok(c), _ => Err(Refused::Chain) }).collect::<Result<Vec<_>, _>>()?;
     for pair in certificates.windows(2) { pair[0].verify_signature(Some(pair[1].public_key())).map_err(|_| Refused::Chain)?; }
     let root = certificates.last().expect("two or more");
     // By key, not by certificate: old phones carry an old certificate of the same root, and it has run out.
@@ -146,6 +172,19 @@ mod tests {
             changed[0][end] ^= 1;
             assert_eq!(check(&changed, challenge, 0).unwrap_err(), Refused::Chain);
         }
+    }
+
+    #[test]
+    fn a_challenge_and_a_pass_count_only_for_their_app_and_time() {
+        let (key, other) = (Key::new(&STANDARD.encode([1; 32])).unwrap(), Key::new(&STANDARD.encode([2; 32])).unwrap());
+        let asked = challenge(&key, 7, 100);
+        assert!(asked.len() <= 128 && challenge_is_ours(&key, 7, &asked, 100));
+        assert!(!challenge_is_ours(&key, 8, &asked, 100) && !challenge_is_ours(&other, 7, &asked, 100) && !challenge_is_ours(&key, 7, &asked, 701));
+        let got = pass(&key, 7, "a.b", "cd", 100);
+        assert_eq!(read_pass(&key, 7, &got, 100), Some(("a.b".into(), "cd".into())));
+        assert!(read_pass(&key, 8, &got, 100).is_none() && read_pass(&key, 7, &got.replace("a.b", "a.c"), 100).is_none() && read_pass(&key, 7, &got, 101 + PASS_SECONDS).is_none());
+        // One cannot be used as the other.
+        assert!(read_pass(&key, 7, &asked, 100).is_none() && !challenge_is_ours(&key, 7, &got, 100));
     }
 
     #[test]

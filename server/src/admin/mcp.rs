@@ -62,8 +62,9 @@ fn tools() -> Vec<Tool> {
     vec![
         tool("list_apps", get.clone(), "/api/apps", "The apps you may see, with ID, platforms, your role and what the team calls its events.", vec![]),
         tool("get_connect_file", get.clone(), "/api/apps/{app}/connect-file", "dwell-services.json of an app: save it into the app's code. See the guide of its platform.", vec![app]),
-        tool("list_android_builds", get.clone(), "/api/apps/{app}/android-builds", "Android builds (package and signing SHA-256) that the team allowed, and unknown ones that were seen.", vec![app]),
+        tool("list_android_builds", get.clone(), "/api/apps/{app}/android-builds", "Android builds (package and signing SHA-256) that the team allowed, unknown ones that proved themselves, and whether only listed builds are accepted.", vec![app]),
         tool("allow_android_build", post.clone(), "/api/apps/{app}/android-builds", "Puts an Android build on the list.", vec![app, need("package", "string", "For example com.example.app"), need("sha256", "string", "SHA-256 of the signing certificate, from ./gradlew signingReport")]),
+        tool("require_listed_android_builds", put.clone(), "/api/apps/{app}/android-builds", "Accept only listed Android builds that prove themselves with Key Attestation. Others wait and are not counted. Needs an app release with the library that attests.", vec![app, need("only_listed", "boolean", "true or false")]),
         tool("get_app_keys", get.clone(), "/api/apps/{app}/keys", "The public keys an app's library sends with. They can never read data.", vec![app]),
         tool("get_app_login", get.clone(), "/api/apps/{app}/login", "How the app says who signed in.", vec![app]),
         tool("get_app_privacy", get.clone(), "/api/apps/{app}/privacy", "What the app remembers, and how many people agreed to what.", vec![app]),

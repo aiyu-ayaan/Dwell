@@ -13,6 +13,8 @@ pub fn hash(token: &str) -> Vec<u8> { Sha256::digest(token.as_bytes()).to_vec() 
 
 pub fn base64_url(bytes: &[u8]) -> String { URL_SAFE_NO_PAD.encode(bytes) }
 
+pub fn from_base64_url(text: &str) -> Option<Vec<u8>> { URL_SAFE_NO_PAD.decode(text).ok() }
+
 pub fn random<const N: usize>() -> [u8; N] {
     let mut bytes = [0; N];
     getrandom::fill(&mut bytes).expect("the system gives random numbers");
@@ -35,6 +37,13 @@ impl Key {
         let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(&self.bytes).expect("any length is a key");
         mac.update(text.as_bytes());
         mac.finalize().into_bytes().to_vec()
+    }
+
+    /// Whether this is the digest of the text, without telling by the time how much of it fits.
+    pub fn verify(&self, text: &str, digest: &[u8]) -> bool {
+        let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(&self.bytes).expect("any length is a key");
+        mac.update(text.as_bytes());
+        mac.verify_slice(digest).is_ok()
     }
 
     /// `belongs_to` must be the same when opening, so a secret cannot be moved to another record.

@@ -1,10 +1,11 @@
 //! Takes batches from apps and puts them into the queue. It never reads analytics.
+mod android;
 mod check;
 mod consent;
 mod feedback;
 mod identify;
 
-use crate::{apps::{self, AppInfo}, builds, consent as consents, controls::{self, Control, Who}, deletion, location::{address, place::{Place, Places}}, queue, secret::{self, Key}, settings};
+use crate::{apps::{self, AppInfo}, attest, consent as consents, controls::{self, Control, Who}, deletion, location::{address, place::{Place, Places}}, queue, secret::{self, Key}, settings};
 use axum::{Json, Router, extract::{ConnectInfo, DefaultBodyLimit, Request, State}, http::{HeaderMap, HeaderName, Method, StatusCode, header}, middleware::{Next, from_fn_with_state}, response::{IntoResponse, Response}, routing::{get, post}};
 use dwell_contract::{Batch, Config, ConfigRequest, Receipt};
 use ipnet::IpNet;
@@ -33,8 +34,9 @@ struct Intake {
     key: Option<Key>,
     /// Apps with a token whose key is not known yet. See admin/logins.rs.
     new_keys: Mutex<HashSet<i32>>,
-    /// Android builds since the last time they were written down.
-    builds: Mutex<HashSet<(i32, String, String)>>,
+    roots: Vec<Vec<u8>>,
+    /// Serial numbers of attestation certificates that Google took back.
+    revoked: RwLock<Arc<HashSet<String>>>,
 }
 
 /// Whose events are refused. In memory, so this works while PostgreSQL is down.
@@ -55,13 +57,14 @@ pub fn router(pg: PgPool, key: Option<Key>) -> anyhow::Result<Router> {
     let file = settings::env("LOCATION_FILE", "server/data/city.mmdb");
     let places = Places::open(&file).inspect_err(|e| eprintln!("intake: no places, {file}: {e}")).ok();
     let active = Semaphore::new(settings::env("MAX_ACTIVE", "1000").parse()?);
-    let intake = Arc::new(Intake { valkey: queue::manager()?, pg, keys: RwLock::new(None), controls: RwLock::default(), stopped: RwLock::default(), places, our_proxies, active, key, new_keys: Mutex::default(), builds: Mutex::default() });
+    let intake = Arc::new(Intake { valkey: queue::manager()?, pg, keys: RwLock::new(None), controls: RwLock::default(), stopped: RwLock::default(), places, our_proxies, active, key, new_keys: Mutex::default(), roots: attest::roots(), revoked: RwLock::default() });
     tokio::spawn(refresh(intake.clone()));
 
     // Any website may send, because the key decides which app it is. Nothing here can be read.
     let cors = CorsLayer::new().allow_origin(Any).allow_methods([Method::POST]).allow_headers([header::CONTENT_TYPE, header::IF_NONE_MATCH, HeaderName::from_static("x-app-key")]).expose_headers([header::ETAG, header::RETRY_AFTER]).max_age(Duration::from_secs(3600));
     Ok(Router::new()
         .route("/v1/batch", post(batch))
+        .route("/v1/attest", post(android::attest))
         .route("/v1/config", post(config))
         .route("/v1/consent", post(consent::save))
         .route("/v1/feedback", post(feedback::save))
@@ -73,6 +76,7 @@ pub fn router(pg: PgPool, key: Option<Key>) -> anyhow::Result<Router> {
 
 /// A new key or a changed control takes effect within 10 seconds. While PostgreSQL is down the last known ones stay.
 async fn refresh(intake: Arc<Intake>) {
+    let mut revoked_at = None::<std::time::Instant>;
     loop {
         // Keys last: an app that is let in must not get an answer without its controls.
         let stopped = async { let (deleted, refused) = tokio::try_join!(deletion::marks(&intake.pg), consents::refused_visitors(&intake.pg))?; anyhow::Ok(Stopped { deleted, refused }) };
@@ -83,8 +87,10 @@ async fn refresh(intake: Arc<Intake>) {
         // One write in 10 seconds at most, however many forged tokens arrive.
         let wanted: Vec<i32> = std::mem::take(&mut *intake.new_keys.lock().unwrap()).into_iter().collect();
         if !wanted.is_empty() && let Err(e) = sqlx::query("UPDATE app_login SET wanted_at = now() WHERE app_id = ANY($1)").bind(wanted).execute(&intake.pg).await { eprintln!("intake: new keys of login services not asked for: {e}") }
-        let seen: Vec<_> = std::mem::take(&mut *intake.builds.lock().unwrap()).into_iter().collect();
-        if !seen.is_empty() && let Err(e) = builds::seen(&intake.pg, seen).await { eprintln!("intake: Android builds not written down: {e}") }
+        let asked = intake.keys.read().unwrap().as_ref().is_some_and(|k| k.values().any(|a| a.only_builds.is_some()));
+        if asked && revoked_at.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) {
+            match android::read_revoked(&intake).await { Ok(()) => revoked_at = Some(std::time::Instant::now()), Err(e) => eprintln!("intake: list of revoked Android keys not read: {e}") }
+        }
         tokio::time::sleep(Duration::from_secs(10)).await;
     }
 }
@@ -98,6 +104,7 @@ async fn admit(State(intake): State<Arc<Intake>>, request: Request, next: Next) 
 
 async fn batch(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(mut batch): Json<Batch>) -> Response {
     let app = match intake.app(&headers) { Ok(app) => app, Err(answer) => return answer };
+    if let Err(answer) = intake.proven(&app, batch.platform, &headers) { return answer }
     if batch.events.len() > MAX_EVENTS { return StatusCode::PAYLOAD_TOO_LARGE.into_response() }
 
     let place = intake.place(peer, &headers, &app);
@@ -120,6 +127,7 @@ async fn batch(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInfo
 /// The values for one install. They are public: anyone with the app can ask for them.
 async fn config(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(ask): Json<ConfigRequest>) -> Response {
     let app = match intake.app(&headers) { Ok(app) => app, Err(answer) => return answer };
+    if let Err(answer) = intake.proven(&app, ask.platform, &headers) { return answer }
     if ask.details.len() > 100 { return StatusCode::UNPROCESSABLE_ENTITY.into_response() }
     let place = intake.place(peer, &headers, &app);
     let country = place.country.as_deref().unwrap_or("");
@@ -156,22 +164,7 @@ impl Intake {
         (deleted, now)
     }
 
-    /// Never changes the answer. Without these headers it is another platform or an older library.
-    fn note_build(&self, app: i32, headers: &HeaderMap) {
-        let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
-        let (Some(package), Some(sha256)) = (text("x-android-package").filter(|p| builds::package(p)), text("x-android-cert").and_then(builds::sha256)) else { return };
-        let mut seen = self.builds.lock().unwrap();
-        // Made-up ones cannot fill the memory.
-        if seen.len() < 1000 { seen.insert((app, package.into(), sha256)); }
-    }
-
     fn app(&self, headers: &HeaderMap) -> Result<AppInfo, Response> {
-        let app = self.key_of(headers)?;
-        self.note_build(app.id, headers);
-        Ok(app)
-    }
-
-    fn key_of(&self, headers: &HeaderMap) -> Result<AppInfo, Response> {
         match self.keys.read().unwrap().as_ref() {
             // Not 401: an app that gets it waits a day.
             None => Err(later(5)),
