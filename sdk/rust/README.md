@@ -14,7 +14,7 @@ It needs Rust 1.89 or newer and, to build the TLS library, a C compiler.
 
 ```toml
 [dependencies]
-dwell = "0.1.0-alpha.1"
+dwell = "0.1.0-alpha.2"
 ```
 
 ## Start

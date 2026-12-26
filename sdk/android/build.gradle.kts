@@ -19,7 +19,7 @@ val output = providers.gradleProperty("dwell.build")
 
 allprojects {
     group = "io.github.aiyu-ayaan"
-    version = "0.1.0-alpha.1"
+    version = "0.1.0-alpha.2"
     if (output.isPresent) layout.buildDirectory = file("${output.get()}/$name")
 }
 
