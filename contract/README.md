@@ -2,6 +2,16 @@
 
 MIT. The format between apps and the server, used by the server and the SDKs. The Rust types in `src/lib.rs` are the source. `cases.json` holds the test cases that every library runs.
 
+## dwell-services.json
+
+The admin app gives one file for each app, to be put into the app. It is the same for all platforms, and everything in it is public:
+
+```json
+{ "app": "Notes", "url": "https://dwell.example.com", "appKey": "app_..." }
+```
+
+`url` is where the requests below go, `appKey` is their `x-app-key`, and `app` is the app's name for people. Readers ignore fields they do not know. A missing or broken file never stops the app: nothing is sent, and the library's status says why.
+
 ## Send events
 
 `POST /v1/batch`, header `x-app-key: app_...`

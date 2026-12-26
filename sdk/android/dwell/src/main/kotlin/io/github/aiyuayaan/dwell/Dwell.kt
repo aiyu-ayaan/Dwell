@@ -16,7 +16,10 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
+import org.json.JSONException
+import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.Locale
@@ -68,6 +71,8 @@ public data class DwellStatus(
 
 /** Sends usage, feedback and sign-ins to your Dwell and reads its controls. Nothing here throws, waits for the network, or does anything before [start]. */
 public object Dwell {
+    /** Why [start] found nothing to start with. */
+    @Volatile private var noFile: String? = null
     /** Exists from [start] on, or when the system starts the sending without the app. */
     @Volatile private var client: Client? = null
     @Volatile private var started = false
@@ -97,6 +102,20 @@ public object Dwell {
         }
     }
 
+    /**
+     * The same with `assets/dwell-services.json`, the file that the admin app gives for your app.
+     * Without a usable file nothing starts, and [status] says why.
+     */
+    @JvmStatic @JvmOverloads public fun start(context: Context, controls: ControlSettings = ControlSettings(), login: DwellLogin? = null) {
+        val text = try { context.assets.open(FILE).bufferedReader().use { it.readText() } } catch (_: IOException) { null }
+        val read = text?.let { fromFile(it, controls, login) }
+        noFile = when {
+            read != null -> return start(context, read)
+            text == null -> "There is no assets/$FILE. Download it from the admin app."
+            else -> "assets/$FILE cannot be read. Download it again from the admin app."
+        }
+    }
+
     /** Asks for nothing: the app asks the person and says the answer here. It is remembered and sent to Dwell: a no of somebody who is signed in counts on all their devices. Before the first `true` no event is kept. `false` deletes what waits, and counts from any process of the app. */
     @JvmStatic public fun setConsent(analytics: Boolean) {
         running()?.setConsent(analytics)
@@ -123,7 +142,7 @@ public object Dwell {
     @JvmStatic public fun setDetails(details: Map<String, Any?>) { running()?.setDetails(details) }
 
     @JvmStatic public fun status(): DwellStatus = running()?.status
-        ?: DwellStatus(problem = if (elsewhere != null) "Dwell works only in the main process of the app. Here it only reads saved controls." else "Dwell.start was not called.")
+        ?: DwellStatus(problem = if (elsewhere != null) "Dwell works only in the main process of the app. Here it only reads saved controls." else noFile ?: "Dwell.start was not called.")
 
     /** Sends now, unless Dwell asked to wait. */
     @JvmStatic public fun flush() { running()?.flush() }
@@ -183,6 +202,16 @@ public object Dwell {
     } catch (_: RuntimeException) {
         // Some phones refuse this. Then the usual waiting times count.
     }
+}
+
+private const val FILE = "dwell-services.json"
+
+/** Null when it is not the file. */
+internal fun fromFile(text: String, controls: ControlSettings, login: DwellLogin?): DwellConfig? = try {
+    val file = JSONObject(text)
+    DwellConfig(file.getString("url"), file.getString("appKey"), controls, login)
+} catch (_: JSONException) {
+    null
 }
 
 /** The app is in use while an activity is started. */
