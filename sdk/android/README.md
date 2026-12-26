@@ -201,6 +201,19 @@ DwellFeedbackForm(draft, { draft = it }, onSend = { draft = draft.send() }, onCl
 
 Do not put the form inside `Modifier.height(IntrinsicSize.…)` or `width(IntrinsicSize.…)`: it measures the room it has, and Compose stops the app there.
 
+**Your own design.** `DwellFeedbackContainer` gives your composables the state and the actions, and draws nothing itself. It keeps what was filled in, checks it and sends it.
+
+```kotlin
+DwellFeedbackContainer(onClose = { open = false }) { form ->
+    if (form.sent) MyThanks(form.close)
+    else Column {
+        MyKinds(form.kinds, form.kind, form::setKind)
+        MyTextField(form.message, form::setMessage, error = form.needsMessage)
+        MyButton("Send", form.send)
+    }
+}
+```
+
 With no Compose at all: `Dwell.feedback(FeedbackKind.PROBLEM, message = "The export stops")`. It says at once whether it is valid.
 
 Never lead from a rating to a Google Play review.
