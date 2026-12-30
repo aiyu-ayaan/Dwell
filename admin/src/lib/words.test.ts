@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { change, country, dayName, decimal, duration, idle, keyFor, nameField, newest, number, outOf, percent, rulesFor, say, sayChange, sayEvent, sayField, sayGets, sayRule, uncounted, when } from './words.ts';
+import { change, country, dayName, decimal, duration, idle, keyFor, nameField, newest, number, outOf, percent, rulesFor, say, sayChange, sayEvent, sayField, sayGets, sayRule, uncounted, when, deviceWords } from './words.ts';
 import type { Rule } from './api.ts';
 import { csv } from './csv.ts';
 import { moves, sets } from './paths.ts';
@@ -67,4 +67,10 @@ test('cached Intl formatters for numbers, dates and countries', () => {
   assert.equal(nameField({ key: 'plan_tier', name: 'Plan' }), 'Plan');
   assert.equal(sayChange('app.create'), 'Added an app');
   assert.equal(sayChange('custom.event'), 'custom.event');
+});
+
+test('the device of a piece of feedback, as far as it is known', () => {
+  assert.deepEqual(deviceWords({ system: 'android', system_version: '17', device: 'Xiaomi 2201116SC', language: 'en-US' }), ['Android 17', 'Xiaomi 2201116SC', 'en-US']);
+  assert.deepEqual(deviceWords({ system: 'windows', system_version: '', device: '', language: '' }), ['Windows']);
+  assert.deepEqual(deviceWords({ system: '', system_version: '', device: '', language: '' }), []);
 });

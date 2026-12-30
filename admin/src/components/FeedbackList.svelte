@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, message, type App, type Feedback } from '../lib/api';
-  import { country, number, PLATFORM, when } from '../lib/words';
+  import { country, deviceWords, number, PLATFORM, when } from '../lib/words';
   import { note } from '../lib/toast.svelte';
   import Confirm from './Confirm.svelte';
   import AppTag from './AppTag.svelte';
@@ -40,7 +40,7 @@
     <li>
       <div>
       {#if f.message}<p class="letter">{f.message}</p>{/if}
-      <div class="meta"><span class="chip">{KINDS[f.kind]}</span>{#if f.score}<strong>{f.score} of 5</strong>{/if}{#if !app}<AppTag app={apps.find(a => a.id === f.app)} />{/if}<span class="with"><Icon name={f.platform} />{PLATFORM[f.platform]} {f.version}</span>{#if f.country}<span>{country(f.country)}</span>{/if}<time datetime={f.at}>{when(f.at)}</time></div>
+      <div class="meta"><span class="chip">{KINDS[f.kind]}</span>{#if f.score}<strong>{f.score} of 5</strong>{/if}{#if !app}<AppTag app={apps.find(a => a.id === f.app)} />{/if}<span class="with"><Icon name={f.platform} />{PLATFORM[f.platform]} {f.version}</span>{#each deviceWords(f) as part, i (i)}<span>{part}</span>{/each}{#if f.country}<span>{country(f.country)}</span>{/if}<time datetime={f.at}>{when(f.at)}</time></div>
       </div>
       {#if mayChange(f.app)}<div class="actions"><button type="button" class="button" disabled={busyId === `${f.app}:${f.id}`} aria-busy={busyId === `${f.app}:${f.id}`} onclick={() => mark(f)}>{done ? 'Move back to new' : 'Mark as done'}</button><button type="button" class="button quiet danger" disabled={busyId === `${f.app}:${f.id}`} onclick={() => remove(f)}>Delete</button></div>{/if}
     </li>{/each}</ul>

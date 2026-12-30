@@ -109,3 +109,8 @@ const CHANGES: Record<string, string> = {
   'provider.add': 'Added a login service', 'provider.secret': 'Replaced the secret of a login service', 'provider.remove': 'Removed a login service', 'identity.connect': 'Connected a login service', 'identity.disconnect': 'Disconnected a login service',
 };
 export const sayChange = (action: string) => CHANGES[action] ?? action;
+
+const SYSTEMS: Record<string, string> = { windows: 'Windows', macos: 'macOS', linux: 'Linux', android: 'Android', ios: 'iOS', chromeos: 'ChromeOS' };
+/** What feedback was written on, one part for each thing that is known. Older libraries say nothing. */
+export const deviceWords = (f: { system: string; system_version: string; device: string; language: string }): string[] =>
+  [f.system && `${SYSTEMS[f.system] ?? f.system} ${f.system_version}`.trim(), f.device, f.language].filter(Boolean);

@@ -26,7 +26,7 @@ export type Rule = { platforms: Platform[]; from: string | null; below: string |
 export type Setting = { name: string; about: string; unit: string; value: unknown; rules: Rule[]; off: boolean; share_group: string; built_in: boolean };
 export type Kind = 'switch' | 'number' | 'text' | 'json';
 export type Control = Setting & { app: number; key: string; kind: Kind; version: number };
-export type Feedback = { app: number; id: string; kind: 'problem' | 'idea' | 'rating' | 'other'; score: number | null; message: string; platform: Platform; version: string; country: string; at: string };
+export type Feedback = { app: number; id: string; kind: 'problem' | 'idea' | 'rating' | 'other'; score: number | null; message: string; platform: Platform; version: string; country: string; at: string; system: string; system_version: string; device: string; language: string };
 
 export type Metric = 'people' | 'fresh' | 'visits' | 'time';
 /** `back`: percent of new people who returned after 1, 7 and 30 days. null: too early to know. Times are seconds. */
@@ -61,7 +61,7 @@ export type Person = {
   first: number; last: number; from: string; to: string; days: { day: string; platform: Platform; minutes: number }[];
   events: { id: string; name: string; at: number; day: string; platform: Platform; version: string; props: string }[];
   devices: { install: string; platform: Platform; version: string; country: string; region: string; city: string; first: number; last: number }[];
-  fields: { key: string; name: string; unit: string }[]; controls: { key: string; name: string; value: unknown; built_in: boolean }[]; feedback: { id: string; kind: string; score: number | null; message: string; platform: Platform; version: string; at: string }[]; consent: { install: string; platform: Platform; purpose: string; agreed: boolean; at: string }[];
+  fields: { key: string; name: string; unit: string }[]; controls: { key: string; name: string; value: unknown; built_in: boolean }[]; feedback: { id: string; kind: string; score: number | null; message: string; platform: Platform; version: string; at: string; system: string; system_version: string; device: string; language: string }[]; consent: { install: string; platform: Platform; purpose: string; agreed: boolean; at: string }[];
 };
 
 /** Its message is written for the person and can be shown as it is. */
