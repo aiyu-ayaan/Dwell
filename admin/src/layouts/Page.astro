@@ -1,6 +1,7 @@
 ---
 import '@fontsource-variable/mona-sans';
 import '../styles/global.css';
+import { DWELL_ICON } from '../lib/favicon';
 const { title } = Astro.props as { title: string };
 ---
 <!doctype html>
@@ -11,7 +12,7 @@ const { title } = Astro.props as { title: string };
     <meta name="color-scheme" content="dark light" />
     <meta name="robots" content="noindex" />
     <title>{title}, Dwell</title>
-    <link rel="icon" href="data:," />
+    <link rel="icon" href={DWELL_ICON} referrerpolicy="no-referrer" />
     <script is:inline>
       (() => {
         try {

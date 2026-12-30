@@ -15,6 +15,7 @@
   import { onMount, tick, type Snippet } from 'svelte';
   import { api, Failed, message, type App, type Me, type Platform } from '../lib/api';
   import { live } from '../lib/live.svelte';
+  import { DWELL_ICON, letterIcon } from '../lib/favicon';
   import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
   import { toast } from '../lib/toast.svelte';
   import { number, PLATFORM, PLATFORMS } from '../lib/words';
@@ -199,6 +200,23 @@
   $effect(() => {
     void page;
     read();
+  });
+  $effect(() => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!link) return;
+    if (!app) { link.href = DWELL_ICON; return; }
+    const style = getComputedStyle(document.documentElement), value = (name: string) => style.getPropertyValue(name).trim();
+    const letter = letterIcon(app.name, value(`--app${app.tone || 1}`), value('--on-colour'));
+    link.href = letter;
+    const address = app.icon;
+    if (!address) return;
+    // A picture that does not load leaves the letter.
+    let old = false;
+    const picture = new Image();
+    picture.referrerPolicy = 'no-referrer';
+    picture.onload = () => { if (!old) link.href = address; };
+    picture.src = address;
+    return () => { old = true; };
   });
   $effect(() => {
     if (!menu) return;
