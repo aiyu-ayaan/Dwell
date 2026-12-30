@@ -22,7 +22,9 @@ async fn main() -> anyhow::Result<()> {
         ["migrate"] => migrate::run(&postgres().await?, &ClickHouse::from_env()).await?,
         ["create-app", name, platforms, ref zone @ ..] if zone.len() < 2 => {
             let platforms: Vec<String> = platforms.split(',').map(Into::into).collect();
-            let (id, key) = apps::create(&postgres().await?, name, &platforms, zone.first().unwrap_or(&"UTC")).await?;
+            let mut tx = postgres().await?.begin().await?;
+            let (id, key) = apps::create(&mut tx, name, &platforms, zone.first().unwrap_or(&"UTC"), false).await?;
+            tx.commit().await?;
             println!("app {id}, key {key}");
         }
         ["sign-in-key", app] => {

@@ -11,16 +11,16 @@ use std::{collections::BTreeSet, sync::Arc};
 #[derive(Deserialize)] struct Used { app: i32, platform: String, people: u64 }
 
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Value>, Error> {
-    let rows: Vec<(i32, String, String, Vec<String>, i64, Option<String>, String, bool, bool, Option<String>, Column<Value>)> = sqlx::query_as("SELECT id, name, time_zone, ARRAY(SELECT platform FROM app_platform WHERE app_id = app.id ORDER BY array_position(ARRAY['web', 'desktop', 'android'], platform)),
+    let rows: Vec<(i32, String, bool, String, Vec<String>, i64, Option<String>, String, bool, bool, Option<String>, Column<Value>)> = sqlx::query_as("SELECT id, name, dev, time_zone, ARRAY(SELECT platform FROM app_platform WHERE app_id = app.id ORDER BY array_position(ARRAY['web', 'desktop', 'android'], platform)),
         (SELECT count(*) FROM feedback WHERE app_id = app.id AND done_at IS NULL), icon, location_detail, shares_accounts, sign_in_key IS NOT NULL, (SELECT kind FROM app_login WHERE app_id = app.id),
         (SELECT coalesce(jsonb_object_agg(name, title), '{}') FROM event WHERE app_id = app.id AND title <> '') FROM app ORDER BY id").fetch_all(&admin.pg).await?;
     // The menu is on every page and has to work without ClickHouse. Then `people` is missing.
     let used = admin.ch.rows::<Used>("SELECT app, platform, uniqExactIf(visitor, day > today() - 30) AS people FROM person_activity GROUP BY GROUPING SETS ((app), (app, platform))").await.inspect_err(|e| eprintln!("admin: {e}")).ok();
-    Ok(Json(rows.into_iter().filter_map(|(id, name, zone, platforms, open, icon, location, shares, key, login, Column(events))| {
+    Ok(Json(rows.into_iter().filter_map(|(id, name, dev, zone, platforms, open, icon, location, shares, key, login, Column(events))| {
         let role = member.role_in(id)?;
         let people = used.as_ref().map(|u| u.iter().find(|u| u.app == id && u.platform.is_empty()).map_or(0, |u| u.people));
         let connected: Vec<_> = used.iter().flatten().filter(|u| u.app == id && !u.platform.is_empty()).map(|u| &u.platform).collect();
-        Some(json!({ "id": id, "name": name, "time_zone": zone, "platforms": platforms, "role": role, "open_feedback": open, "icon": icon, "location_detail": location, "shares_accounts": shares, "signs_in": key || login.is_some(), "sign_in_key": key, "login": login, "event_names": events, "people": people, "connected": connected }))
+        Some(json!({ "id": id, "name": name, "dev": dev, "time_zone": zone, "platforms": platforms, "role": role, "open_feedback": open, "icon": icon, "location_detail": location, "shares_accounts": shares, "signs_in": key || login.is_some(), "sign_in_key": key, "login": login, "event_names": events, "people": people, "connected": connected }))
     }).collect()))
 }
 
@@ -45,7 +45,11 @@ fn names(platforms: &[Platform]) -> Result<Vec<String>, Error> {
 }
 
 #[derive(Deserialize)]
-pub struct NewApp { name: String, platforms: Vec<Platform>, time_zone: Option<String>, icon: Option<String>, #[serde(default)] shares_accounts: bool, copy_controls_from: Option<i32> }
+pub struct NewApp { name: String, platforms: Vec<Platform>, time_zone: Option<String>, icon: Option<String>, #[serde(default)] shares_accounts: bool, copy_controls_from: Option<i32>,
+    /// This app is for development.
+    #[serde(default)] dev: bool,
+    /// Also make a second app for development.
+    #[serde(default)] dev_app: bool }
 
 pub async fn create(State(admin): State<Arc<Admin>>, member: Member, Json(form): Json<NewApp>) -> Result<impl IntoResponse, Error> {
     member.require(Permission::CreateApp)?;
@@ -54,11 +58,16 @@ pub async fn create(State(admin): State<Arc<Admin>>, member: Member, Json(form):
     check_icon(&form.icon)?;
     if zone.parse::<chrono_tz::Tz>().is_err() { return Err(Error::Bad("Unknown time zone")) }
     let platforms = names(&form.platforms)?;
-    let (id, key) = apps::create(&admin.pg, form.name.trim(), &platforms, zone).await?;
-    let mut tx = admin.pg.begin().await?;
-    sqlx::query("UPDATE app SET icon = $2, shares_accounts = $3 WHERE id = $1").bind(id).bind(&form.icon).bind(form.shares_accounts).execute(&mut *tx).await?;
-    if let Some(from) = form.copy_controls_from {
-        for Control { key, kind, mut setting, .. } in controls::read(&mut *tx, Some(&[from]), false).await? {
+    let (name, mut tx) = (form.name.trim(), admin.pg.begin().await?);
+    let second = form.dev_app && !form.dev;
+    let dev_name = format!("{name} (dev)");
+    if second { check_name(&dev_name)? }
+    let controls = match form.copy_controls_from { Some(from) => controls::read(&mut *tx, Some(&[from]), false).await?, None => vec![] };
+    let mut made = vec![];
+    for (name, dev) in [(name, form.dev)].into_iter().chain(second.then_some((dev_name.as_str(), true))) {
+        let (id, key) = apps::create(&mut tx, name, &platforms, zone, dev).await?;
+        sqlx::query("UPDATE app SET icon = $2, shares_accounts = $3 WHERE id = $1").bind(id).bind(&form.icon).bind(form.shares_accounts).execute(&mut *tx).await?;
+        for Control { key, kind, mut setting, .. } in controls.clone() {
             // Lines for devices that the new app does not have are left out.
             setting.rules.retain_mut(|r| { let all = r.platforms.is_empty(); r.platforms.retain(|p| platforms.iter().any(|q| q == p.name())); all || !r.platforms.is_empty() });
             // A line with a version may have been for one device only, and now it would be for several.
@@ -66,14 +75,18 @@ pub async fn create(State(admin): State<Arc<Admin>>, member: Member, Json(form):
             controls::insert(&mut tx, id, &key, kind, &setting).await?;
             super::controls::remember(&mut tx, id, &key, member.id, &setting).await?;
         }
+        audit(&mut *tx, member.id, Some(id), "app.create", json!({})).await?;
+        made.push((id, key));
     }
-    audit(&mut *tx, member.id, Some(id), "app.create", json!({})).await?;
     tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(json!({ "id": id, "key": key }))))
+    let dev_app = made.get(1).map(|(id, key)| json!({ "id": id, "key": key }));
+    Ok((StatusCode::CREATED, Json(json!({ "id": made[0].0, "key": made[0].1, "dev_app": dev_app }))))
 }
 
 #[derive(Deserialize)]
-pub struct Edit { name: String, platforms: Vec<Platform>, icon: Option<String>, location_detail: String, shares_accounts: bool }
+pub struct Edit { name: String, platforms: Vec<Platform>, icon: Option<String>, location_detail: String, shares_accounts: bool,
+    /// Missing: it stays as it is.
+    dev: Option<bool> }
 
 /// The time zone stays, because it decided the day of every stored event.
 pub async fn change(State(admin): State<Arc<Admin>>, member: Member, Path(app): Path<i32>, Json(form): Json<Edit>) -> Result<StatusCode, Error> {
@@ -86,7 +99,7 @@ pub async fn change(State(admin): State<Arc<Admin>>, member: Member, Path(app): 
     let before: Vec<String> = sqlx::query_scalar("SELECT platform FROM app_platform WHERE app_id = $1").bind(app).fetch_all(&mut *tx).await?;
     if before.is_empty() { return Err(Error::NotFound) }
     if !before.iter().all(|p| platforms.contains(p)) { return Err(Error::Bad("Web, desktop and Android can be added, but not taken away. Their numbers would lose their place")) }
-    sqlx::query("UPDATE app SET name = $2, icon = $3, location_detail = $4, shares_accounts = $5 WHERE id = $1").bind(app).bind(form.name.trim()).bind(&form.icon).bind(&form.location_detail).bind(form.shares_accounts).execute(&mut *tx).await?;
+    sqlx::query("UPDATE app SET name = $2, icon = $3, location_detail = $4, shares_accounts = $5, dev = coalesce($6, dev) WHERE id = $1").bind(app).bind(form.name.trim()).bind(&form.icon).bind(&form.location_detail).bind(form.shares_accounts).bind(form.dev).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO app_platform (app_id, platform) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING").bind(app).bind(&platforms).execute(&mut *tx).await?;
     if let [only] = &before[..] && platforms.len() > 1 {
         // So far a line about versions could only mean this platform. From now on it has to say so.

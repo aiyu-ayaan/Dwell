@@ -2,16 +2,20 @@
 use super::{Admin, access::{Member, Permission}, audit, error::Error, reports::SMALL};
 use dwell_contract::Platform;
 use crate::controls::{self, Control, Kind, Setting, Who};
-use axum::{Json, extract::{Path, State}, http::StatusCode, response::IntoResponse};
+use axum::{Json, extract::{Path, Query, State}, http::StatusCode, response::IntoResponse};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::types::Json as Column;
 use std::sync::Arc;
 
-/// Of every app the person may see.
-pub async fn list(State(admin): State<Arc<Admin>>, member: Member) -> Result<Json<Vec<Control>>, Error> {
-    let apps: Vec<i32> = member.apps.keys().copied().collect();
-    Ok(Json(controls::read(&admin.pg, member.role.is_none().then_some(&apps), false).await?))
+#[derive(Deserialize)]
+pub struct Which { #[serde(default)] dev: bool }
+
+/// Of every app the person may see, either the development apps or the others.
+pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Query(which): Query<Which>) -> Result<Json<Vec<Control>>, Error> {
+    let all: Vec<i32> = sqlx::query_scalar("SELECT id FROM app WHERE dev = $1").bind(which.dev).fetch_all(&admin.pg).await?;
+    let apps: Vec<i32> = all.into_iter().filter(|a| member.role_in(*a).is_some()).collect();
+    Ok(Json(controls::read(&admin.pg, Some(&apps), false).await?))
 }
 
 /// Deleted ones, which can be brought back.

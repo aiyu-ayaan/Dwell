@@ -16,7 +16,9 @@ pub const SMALL: u64 = 10;
 #[derive(Deserialize)]
 pub struct Range { days: Option<u64>, platform: Option<Platform>, app: Option<i32>,
     /// Only people who ever sent this value of a custom field: its key, and the value as JSON.
-    sent: Option<String>, is: Option<String> }
+    sent: Option<String>, is: Option<String>,
+    /// Without `app`: the development apps instead of the others.
+    #[serde(default)] dev: bool }
 
 /// One number of the overview. App 0 and platform "" mean all of them. The app is missing when there is only one.
 #[derive(Deserialize)] struct Total { #[serde(default)] app: i32, platform: String, now: f64, before: f64, #[serde(default)] most: f64 }
@@ -85,7 +87,7 @@ async fn scope(admin: &Admin, member: &Member, range: &Range) -> Result<Option<S
     let (days, only) = check(range)?;
     if let Some(app) = range.app { member.require_in(Permission::ReadApp, app)? }
     let (who, values) = sent(range)?;
-    let (apps, zones): (Vec<i32>, Vec<String>) = sqlx::query_as::<_, (i32, String)>("SELECT id, time_zone FROM app ORDER BY id").fetch_all(&admin.pg).await?
+    let (apps, zones): (Vec<i32>, Vec<String>) = sqlx::query_as::<_, (i32, String)>("SELECT id, time_zone FROM app WHERE $1::int IS NOT NULL OR dev = $2 ORDER BY id").bind(range.app).bind(range.dev).fetch_all(&admin.pg).await?
         .into_iter().filter(|(a, _)| member.role_in(*a).is_some() && range.app.is_none_or(|only| only == *a)).unzip();
     if apps.is_empty() { return if range.app.is_some() { Err(Error::NotFound) } else { Ok(None) } }
     let (before, first, today) = period(&zones, days);

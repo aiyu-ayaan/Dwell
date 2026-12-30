@@ -7,14 +7,14 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 #[derive(Deserialize)]
-pub struct Filter { app: Option<i32>, #[serde(default)] done: bool }
+pub struct Filter { app: Option<i32>, #[serde(default)] done: bool, #[serde(default)] dev: bool }
 
 type Row = (i32, Uuid, String, Option<i16>, String, String, String, String, chrono::DateTime<chrono::Utc>);
 
 pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Query(filter): Query<Filter>) -> Result<Json<Value>, Error> {
     if let Some(app) = filter.app { member.require_in(Permission::ReadApp, app)? }
     // Asked for by app, so that hidden apps do not use up the limit.
-    let all: Vec<i32> = sqlx::query_scalar("SELECT id FROM app").fetch_all(&admin.pg).await?;
+    let all: Vec<i32> = sqlx::query_scalar("SELECT id FROM app WHERE $1::int IS NOT NULL OR dev = $2").bind(filter.app).bind(filter.dev).fetch_all(&admin.pg).await?;
     let apps: Vec<i32> = all.into_iter().filter(|a| filter.app.is_none_or(|f| f == *a) && member.role_in(*a).is_some()).collect();
     // shortcut: only the newest 200, add pages when a team has more
     let rows: Vec<Row> = sqlx::query_as("SELECT app_id, id, kind, score, message, platform, version, country, received_at FROM feedback WHERE app_id = ANY($1) AND (done_at IS NOT NULL) = $2 ORDER BY received_at DESC LIMIT 200")

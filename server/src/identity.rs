@@ -59,7 +59,7 @@ pub async fn link(pg: &PgPool, app: i32, user: &str, who: &Identify) -> Result<L
     let mut tx = pg.begin().await?;
     save_install(&mut tx, app, who.install, who.platform).await?;
     // shortcut: if somebody signs in to two apps for the first time in the same instant, they stay two people. Merge them by hand when owners can.
-    sqlx::query("INSERT INTO person (app_id, user_id, key) SELECT a.id, $2, coalesce((SELECT p.key FROM person p JOIN app o ON o.id = p.app_id WHERE a.shares_accounts AND o.shares_accounts AND p.user_id = $2 ORDER BY p.id LIMIT 1), gen_random_uuid())
+    sqlx::query("INSERT INTO person (app_id, user_id, key) SELECT a.id, $2, coalesce((SELECT p.key FROM person p JOIN app o ON o.id = p.app_id WHERE a.shares_accounts AND o.shares_accounts AND o.dev = a.dev AND p.user_id = $2 ORDER BY p.id LIMIT 1), gen_random_uuid())
         FROM app a WHERE a.id = $1 ON CONFLICT (app_id, user_id) DO NOTHING").bind(app).bind(user).execute(&mut *tx).await?;
     let (id, person): (i64, Uuid) = sqlx::query_as("SELECT id, key FROM person WHERE app_id = $1 AND user_id = $2").bind(app).bind(user).fetch_one(&mut *tx).await?;
     sqlx::query("INSERT INTO visitor (app_id, id, install_id, person_id, linked_at) VALUES ($1, $2, $3, $4, now()) ON CONFLICT (app_id, id) DO UPDATE SET person_id = $4, linked_at = now() WHERE visitor.person_id IS NULL")

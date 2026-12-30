@@ -92,7 +92,7 @@ pub struct Setting {
     pub built_in: bool,
 }
 
-#[derive(Serialize, FromRow)]
+#[derive(Clone, Serialize, FromRow)]
 pub struct Control {
     #[sqlx(rename = "app_id")]
     pub app: i32,

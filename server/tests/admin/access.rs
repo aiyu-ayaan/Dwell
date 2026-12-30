@@ -43,6 +43,7 @@ async fn every_route_with_every_role() {
         (delete.clone(), format!("/api/apps/{two}/login"), none.clone(), [401, 404, 403, 404, 404]),
         (post.clone(), format!("/api/apps/{two}/login/test"), json!({ "kind": "oidc", "issuer": "https://10.0.0.1", "audiences": ["us"] }), [401, 404, 403, 400, 400]),
         (get.clone(), "/api/controls".into(), none.clone(), [401, 200, 200, 200, 200]),
+        (get.clone(), "/api/controls?dev=true".into(), none.clone(), [401, 200, 200, 200, 200]),
         (post.clone(), format!("/api/apps/{two}/controls"), json!({ "key": "a", "kind": "switch", "name": "A", "value": true }), [401, 404, 403, 201, 409]),
         (put.clone(), format!("/api/apps/{one}/controls/missing"), json!({ "version": 1, "name": "A", "value": true }), [401, 404, 403, 404, 404]),
         (put.clone(), format!("/api/apps/{two}/controls/a"), json!({ "version": 1, "name": "A", "value": false }), [401, 404, 403, 204, 409]),

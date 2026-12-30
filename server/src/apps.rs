@@ -9,13 +9,11 @@ use std::{collections::{HashMap, HashSet}, sync::Arc};
 pub struct AppInfo { pub id: i32, pub time_zone: chrono_tz::Tz, pub detail: Detail, /** Encrypted, see identity.rs. */ pub sign_in_key: Option<Vec<u8>>, /** The login service of the app. */ pub login: Option<Arc<Service>>, /** Nothing is saved that recognises a device again. */ pub anonymous: bool, pub platforms: Vec<String>, /** Some: Android has to prove that it is one of these, as "package signer". */ pub only_builds: Option<Arc<HashSet<String>>> }
 
 /// Returns the app's ID and its public key.
-pub async fn create(pg: &PgPool, name: &str, platforms: &[String], time_zone: &str) -> anyhow::Result<(i32, String)> {
+pub async fn create(tx: &mut sqlx::PgConnection, name: &str, platforms: &[String], time_zone: &str, dev: bool) -> anyhow::Result<(i32, String)> {
     time_zone.parse::<chrono_tz::Tz>().map_err(|_| anyhow::anyhow!("unknown time zone: {time_zone}"))?;
-    let mut tx = pg.begin().await?;
-    let id: i32 = sqlx::query_scalar("INSERT INTO app (name, time_zone) VALUES ($1, $2) RETURNING id").bind(name).bind(time_zone).fetch_one(&mut *tx).await?;
+    let id: i32 = sqlx::query_scalar("INSERT INTO app (name, time_zone, dev) VALUES ($1, $2, $3) RETURNING id").bind(name).bind(time_zone).bind(dev).fetch_one(&mut *tx).await?;
     sqlx::query("INSERT INTO app_platform (app_id, platform) SELECT $1, unnest($2::text[])").bind(id).bind(platforms).execute(&mut *tx).await?;
     let key = add_key(&mut *tx, id).await?.expect("the app was made in this transaction");
-    tx.commit().await?;
     Ok((id, key))
 }
 

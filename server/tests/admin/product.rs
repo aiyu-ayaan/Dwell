@@ -396,3 +396,33 @@ async fn a_person_who_signs_in_counts_once_on_all_devices() {
     for (app, name) in [(id, "A"), (id + 1, "B")] { assert_eq!(owner.status(Method::DELETE, &format!("/api/apps/{app}"), json!({ "confirm": name })).await, 204); }
     s.stop().await;
 }
+
+#[tokio::test]
+async fn development_apps_are_never_counted_with_the_others() {
+    let s = Server::start().await;
+    let mut owner = s.owner().await;
+    // A request without the new fields, as before there were development apps.
+    let old = owner.json(Method::POST, "/api/apps", json!({ "name": "Old", "platforms": ["web"] })).await;
+    assert_eq!(old["dev_app"], Value::Null);
+    assert_eq!(owner.status(Method::POST, &format!("/api/apps/{}/controls", old["id"]), json!({ "key": "a", "kind": "switch", "name": "A", "value": true })).await, 201);
+    let made = owner.json(Method::POST, "/api/apps", json!({ "name": "Notes", "platforms": ["web"], "dev_app": true, "copy_controls_from": old["id"] })).await;
+    let (live, dev) = (made["id"].clone(), made["dev_app"]["id"].clone());
+    assert_ne!(made["key"], made["dev_app"]["key"]);
+    let apps = owner.get("/api/apps").await;
+    assert_eq!(apps.as_array().unwrap().iter().map(|a| (a["name"].as_str().unwrap(), a["dev"].as_bool().unwrap())).collect::<Vec<_>>(), [("Old", false), ("Notes", false), ("Notes (dev)", true)]);
+    let of = |list: Value| list.as_array().unwrap().iter().map(|c| c["app"].clone()).collect::<Vec<_>>();
+    assert_eq!(of(owner.get("/api/controls").await), [old["id"].clone(), live.clone()]);
+    assert_eq!(of(owner.get("/api/controls?dev=true").await), std::slice::from_ref(&dev));
+
+    // A change from a page that does not know the field keeps it, and any app can be turned into one.
+    let path = format!("/api/apps/{dev}");
+    let form = json!({ "name": "Notes (dev)", "platforms": ["web"], "location_detail": "country", "shares_accounts": false });
+    assert_eq!(owner.status(Method::PUT, &path, form.clone()).await, 204);
+    assert_eq!(owner.get("/api/apps").await[2]["dev"], true);
+    let mut marked = form;
+    marked["name"] = json!("Old");
+    marked["dev"] = json!(true);
+    assert_eq!(owner.status(Method::PUT, &format!("/api/apps/{}", old["id"]), marked).await, 204);
+    assert_eq!(of(owner.get("/api/controls").await), [live]);
+    s.stop().await;
+}
