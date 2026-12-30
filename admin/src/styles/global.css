@@ -358,6 +358,7 @@ dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--li
   .bar .crumb strong { font-size: .9375rem; }
   .bar .live { order: 6; flex: 1 1 100%; border: 0; background: transparent; padding: 0 0 .5rem; }
   .bar .live.off { border: 1px solid var(--warn-line); background: var(--warn-panel); padding: .25rem .6rem; margin-bottom: .5rem; flex: 0 1 auto; }
+  .bar:has(.dev-mode)::after { content: ''; order: 5; flex-basis: 100%; } .bar .dev-mode { order: 6; margin-bottom: .5rem; } .bar .dev-mode + .live { flex: 1 1 0; }
   .bar-range { margin-left: 0; }
   .bar-trigger { padding: 0 .5rem; gap: .3125rem; font-size: .8125rem; }
   .bar-tabs { order: 7; justify-content: space-between; gap: 0; }
