@@ -139,4 +139,15 @@ pub struct Feedback {
     /// Only a rating may leave it empty.
     #[serde(default)]
     pub message: String,
+    // The device it was written on. All four are optional: older libraries do not send them.
+    /// windows, macos, linux, android, ios or chromeos.
+    #[serde(default)]
+    pub system: String,
+    #[serde(default)]
+    pub system_version: String,
+    /// The model of a phone, for example "Google Pixel 9", or the browser, for example "Firefox 140".
+    #[serde(default)]
+    pub device: String,
+    #[serde(default)]
+    pub language: String,
 }

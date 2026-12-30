@@ -188,10 +188,11 @@ What an app does:
 
 ```json
 { "id": "0192…", "install": "7c9e…", "platform": "web", "version": "2.1.0",
-  "kind": "problem", "score": null, "message": "The export stops at page 12." }
+  "kind": "problem", "score": null, "message": "The export stops at page 12.",
+  "system": "windows", "system_version": "10.0.22631", "device": "", "language": "de-DE" }
 ```
 
-`kind` is `problem`, `idea`, `rating` or `other`. A rating needs a `score` from 1 to 5 and may have no message; the others need a message of at most 5,000 characters. Only the answer 200 with `{"id": "..."}` of this feedback means it is saved. `id` never changes on a retry, so sending twice saves it once. 422 means it will never be valid. 429 and 503 mean the same as for events.
+`kind` is `problem`, `idea`, `rating` or `other`. A rating needs a `score` from 1 to 5 and may have no message; the others need a message of at most 5,000 characters. `system`, `system_version`, `device` (the phone model or the browser) and `language` are optional. Set them when the feedback is written. Dwell keeps the first 100 characters of each, and drops `device` for an app that forgets devices after each visit. A server before 0.1.0-alpha.3 ignores them. Only the answer 200 with `{"id": "..."}` of this feedback means it is saved. `id` never changes on a retry, so sending twice saves it once. 422 means it will never be valid. 429 and 503 mean the same as for events.
 
 ## Export and delete people, from the company's backend
 

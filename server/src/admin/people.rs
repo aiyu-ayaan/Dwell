@@ -72,10 +72,10 @@ async fn devices(admin: &Admin, who: &str) -> anyhow::Result<Vec<Device>> {
         FROM (SELECT install, platform AS p, version AS v, country AS c, region AS r, city AS i, corrected AS t FROM events WHERE {who}) GROUP BY install, p ORDER BY last DESC")).await
 }
 
-type Said = (Uuid, String, Option<i16>, String, String, String, chrono::DateTime<chrono::Utc>);
+type Said = (Uuid, String, Option<i16>, String, String, String, chrono::DateTime<chrono::Utc>, String, String, String, String);
 async fn feedback(admin: &Admin, app: i32, installs: &[Uuid], limit: Option<i64>) -> sqlx::Result<Vec<Value>> {
-    let rows: Vec<Said> = sqlx::query_as("SELECT id, kind, score, message, platform, version, received_at FROM feedback WHERE app_id = $1 AND install = ANY($2) ORDER BY received_at DESC LIMIT $3").bind(app).bind(installs).bind(limit).fetch_all(&admin.pg).await?;
-    Ok(rows.into_iter().map(|(id, kind, score, message, platform, version, at)| json!({ "id": id, "kind": kind, "score": score, "message": message, "platform": platform, "version": version, "at": at.to_rfc3339() })).collect())
+    let rows: Vec<Said> = sqlx::query_as("SELECT id, kind, score, message, platform, version, received_at, system, system_version, device, language FROM feedback WHERE app_id = $1 AND install = ANY($2) ORDER BY received_at DESC LIMIT $3").bind(app).bind(installs).bind(limit).fetch_all(&admin.pg).await?;
+    Ok(rows.into_iter().map(|(id, kind, score, message, platform, version, at, system, system_version, device, language)| json!({ "id": id, "kind": kind, "score": score, "message": message, "platform": platform, "version": version, "at": at.to_rfc3339(), "system": system, "system_version": system_version, "device": device, "language": language })).collect())
 }
 /// Without what somebody else said on the same device.
 async fn consent(admin: &Admin, app: i32, installs: &[Uuid], person: Option<i64>, limit: Option<i64>) -> sqlx::Result<Vec<Value>> {
