@@ -5,17 +5,18 @@
   import type { Context } from './Shell.svelte';
   import Icon from './Icon.svelte';
   import IconInput from './IconInput.svelte';
-  let { apps }: Context = $props();
-  let name = $state(''), icon = $state<string | null>(null), platforms = $state<Platform[]>([]), zone = $state('UTC'), shared = $state(false), copy = $state(0), problem = $state(''), busy = $state(false);
+  let { every: apps }: Context = $props();
+  let name = $state(''), icon = $state<string | null>(null), platforms = $state<Platform[]>([]), zone = $state('UTC'), shared = $state(false), copy = $state(0), problem = $state(''), busy = $state(false), withDev = $state(false);
   let nameError = $state(''), platformError = $state(''), nameField = $state<HTMLInputElement>(), first = $state<HTMLInputElement[]>([]);
   onMount(() => { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; });
   async function create(e: SubmitEvent) {
     e.preventDefault(); const n = name.trim();
-    nameError = !n ? 'Enter a name.' : apps.some(a => a.name.toLowerCase() === n.toLowerCase()) ? 'Another app already has this name.' : '';
+    nameError = !n ? 'Enter a name.' : apps.some(a => a.name.toLowerCase() === n.toLowerCase()) ? 'Another app already has this name.'
+      : withDev && apps.some(a => a.name.toLowerCase() === `${n} (dev)`.toLowerCase()) ? `An app called “${n} (dev)” already exists.` : '';
     platformError = platforms.length ? '' : 'Choose at least one.';
     if (nameError) return nameField?.focus(); if (platformError) return first[0]?.focus();
     busy = true; problem = '';
-    try { const made = await api<{ id: number }>('POST', '/apps', { name: n, icon, platforms, time_zone: zone, shares_accounts: shared, copy_controls_from: copy || null }); location.assign(`/add/?connect=${made.id}`); } catch (e) { problem = message(e); busy = false; }
+    try { const made = await api<{ id: number }>('POST', '/apps', { name: n, icon, platforms, time_zone: zone, shares_accounts: shared, copy_controls_from: copy || null, dev_app: withDev }); location.assign(`/add/?connect=${made.id}`); } catch (e) { problem = message(e); busy = false; }
   }
 </script>
 
@@ -23,6 +24,8 @@
   <div class="field"><label for="name">What is it called?</label><input id="name" bind:this={nameField} bind:value={name} maxlength="100" autocomplete="off" aria-describedby="name-error" aria-invalid={!!nameError} /><span class="bad small" id="name-error" role="alert">{nameError}</span></div>
   <IconInput bind:value={icon} {name} />
   <fieldset class="field" aria-describedby="platform-error"><legend>Where does it run?</legend><div class="choices">{#each PLATFORMS as p, i (p)}<label class="choice"><input bind:this={first[i]} type="checkbox" value={p} bind:group={platforms} /><Icon name={p} />{PLATFORM[p]}</label>{/each}</div><small>You can add more later.</small><span class="bad small" id="platform-error" role="alert">{platformError}</span></fieldset>
+  <fieldset class="field"><legend>For your developers</legend>
+    <label class="choice"><input type="checkbox" bind:checked={withDev} /><span><strong>Also make a development app</strong><small>A second app, “{name.trim() || 'Name'} (dev)”, with its own key and numbers, for emulators and local builds. Test data stays out of your real numbers.</small></span></label></fieldset>
   <fieldset class="field"><legend>How do people sign in?</legend>
     <label class="choice"><input type="radio" value={true} bind:group={shared} /><span><strong>Same account as your other apps</strong><small>Someone who uses several apps can then count as one person, when apps can tell Dwell who signed in. That is not built yet.</small></span></label>
     <label class="choice"><input type="radio" value={false} bind:group={shared} /><span><strong>A separate account, or no sign-in</strong><small>Dwell then cannot know who also uses your other apps.</small></span></label></fieldset>

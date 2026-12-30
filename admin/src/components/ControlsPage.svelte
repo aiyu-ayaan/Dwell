@@ -9,7 +9,7 @@
   import ValueInput from './ValueInput.svelte';
   import AppTag from './AppTag.svelte';
   import Icon from './Icon.svelte';
-  let { apps, app }: { apps: App[]; app: App | undefined } = $props();
+  let { apps, app, dev }: { apps: App[]; app: App | undefined; dev: boolean } = $props();
   const START: Record<Kind, unknown> = { switch: false, number: 0, text: '', json: {} };
   let list = $state<Control[]>(), key = $state(''), error = $state(''), dirty = $state(false);
   let deleted = $state.raw<Control[]>([]);
@@ -34,7 +34,7 @@
   const keys = $derived([...new Map((list ?? []).map(c => [c.key, c.name]))].sort((a, b) => (list ?? []).filter(c => c.key === b[0]).length - (list ?? []).filter(c => c.key === a[0]).length));
   const brief = (c: Control) => c.off ? 'Off for everyone' : c.rules.length ? 'Different for some people' : `${sayGets(c, c.unit).slice(0, 40)} for everyone`;
 
-  async function load() { try { list = await api<Control[]>('GET', '/controls'); error = ''; } catch (e) { error = message(e); } }
+  async function load() { try { list = await api<Control[]>('GET', `/controls${dev ? '?dev=true' : ''}`); error = ''; } catch (e) { error = message(e); } }
   onMount(() => { key = new URLSearchParams(location.search).get('key') ?? ''; load(); });
   // Only for the list at the bottom, so the page works without it.
   $effect(() => {

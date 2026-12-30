@@ -7,7 +7,7 @@
   import AccessInput from './AccessInput.svelte';
   import Confirm from './Confirm.svelte';
   import Secret from './Secret.svelte';
-  let { me, apps, owner, reload }: Context = $props();
+  let { me, every: apps, owner, reload }: Context = $props();
   type Invite = Access & { id: number; email: string; expires_at: string };
   let team = $state<{ members: TeamMember[]; invites: Invite[] }>(), error = $state(''), confirm: Confirm;
   let email = $state(''), name = $state(''), access = $state<Access>({ role: 'viewer', apps: {} }), way = $state<'password' | 'link'>('password'), problem = $state(''), busy = $state(false);

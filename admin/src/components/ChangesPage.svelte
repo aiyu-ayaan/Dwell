@@ -2,7 +2,7 @@
   import { api, message, type Member } from '../lib/api';
   import { sayChange, when } from '../lib/words';
   import type { Context } from './Shell.svelte';
-  let { apps, owner }: Context = $props();
+  let { every: apps, owner }: Context = $props();
   type Entry = { id: number; at: string; member: number | null; app: number | null; action: string; details: Record<string, unknown> };
   const appNames = $derived(new Map(apps.map(a => [a.id, a.name])));
   const load = async () => {

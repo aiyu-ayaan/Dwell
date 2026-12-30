@@ -21,7 +21,7 @@
   import Plat from './Plat.svelte';
   import Stay from './Stay.svelte';
 
-  let { apps, app, owner, days, platform, platforms, sent, query, to }: Context = $props();
+  let { apps, app, dev, owner, days, platform, platforms, sent, query, to }: Context = $props();
 
   const METRICS: { id: Metric; name: string; help: string }[] = [
     { id: 'people', name: 'People', help: 'Who used it at least once that day.' },
@@ -32,7 +32,7 @@
 
   const reportPath = $derived(`/reports?${query}`);
   const devicesPath = $derived(`/reports/devices?${query}`);
-  const feedbackPath = $derived(`/feedback${app ? `?app=${app.id}` : ''}`);
+  const feedbackPath = $derived(`/feedback${app ? `?app=${app.id}` : dev ? '?dev=true' : ''}`);
 
   let reportState = $state.raw<{ key: string; value: Overview | null } | undefined>();
   let devicesState = $state.raw<{ key: string; value: Devices } | undefined>();

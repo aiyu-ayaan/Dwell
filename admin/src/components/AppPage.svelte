@@ -19,7 +19,7 @@
   const DETAILS: { id: Detail; name: string; text: string }[] = [
     { id: 'city', name: 'City', text: 'For example near Hamburg, Germany. The most personal choice.' }, { id: 'region', name: 'Region', text: 'For example Bavaria, Germany.' },
     { id: 'country', name: 'Country', text: 'For example Germany.' }, { id: 'off', name: 'Nothing', text: 'Places and rules for countries do not work for this app.' }];
-  const start = () => ({ name: edited.name, icon: edited.icon, platforms: [...edited.platforms], location_detail: edited.location_detail, shares_accounts: edited.shares_accounts });
+  const start = () => ({ name: edited.name, icon: edited.icon, platforms: [...edited.platforms], location_detail: edited.location_detail, shares_accounts: edited.shares_accounts, dev: edited.dev });
   let form = $state(start()), keys = $state<Key[]>(), error = $state(''), problem = $state(''), busy = $state(false), confirm: Confirm;
   const mayChange = $derived(edited.role !== 'viewer'), dirty = $derived(JSON.stringify(form) !== JSON.stringify(start()));
 
@@ -42,6 +42,8 @@
       <IconInput bind:value={form.icon} name={form.name} tone={edited.tone} />
       <div class="field"><label for="name">Name</label><input id="name" bind:value={form.name} required maxlength="100" autocomplete="off" /></div>
       <div class="field"><span class="label">Time zone</span><span>{edited.time_zone}</span><small>A day in reports starts and ends here. It stays, because every saved event already belongs to a day.</small></div></section>
+    <section class="card"><header><h2>Development</h2></header>
+      <label class="choice"><input type="checkbox" bind:checked={form.dev} /><span><strong>This is a development app</strong><small>For emulators and local builds. It is shown only under “Development apps”, and its numbers are never counted with your live apps. What it has collected stays. People who were already counted as one across apps stay so.</small></span></label></section>
     <section class="card"><header><h2>Where does it run?</h2><p class="soft small">You can add more, but take none away, because their numbers belong to it.</p></header>
       <div class="choices">{#each PLATFORMS as p (p)}<label class="choice"><input type="checkbox" value={p} bind:group={form.platforms} disabled={edited.platforms.includes(p)} /><Icon name={p} />{PLATFORM[p]}</label>{/each}</div></section>
     <section class="card"><header><h2>How exactly may Dwell save the place?</h2><p class="soft small">Dwell looks the place up from the internet address and never saves the address. This counts for what arrives from now on.</p></header>

@@ -4,5 +4,5 @@
 </script>
 
 <Shell page="feedback" title="Feedback" lead="What people write to you from inside your apps.">
-  {#snippet children({ apps, app, reload })}<FeedbackList {apps} {app} {reload} />{/snippet}
+  {#snippet children({ apps, app, dev, reload })}{#key dev}<FeedbackList {apps} {app} {dev} {reload} />{/key}{/snippet}
 </Shell>

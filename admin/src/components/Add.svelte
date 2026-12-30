@@ -13,5 +13,5 @@
 {/snippet}
 
 <Shell page="add" title={id ? 'Connect an app' : 'Add app'} lead={id ? 'A developer has to do this once. You only pass on the instructions.' : 'One app can run on the web, on desktop and on Android. Add it once.'} crumbs={[{ name: 'Apps', href: '/settings/' }]}>
-  {#snippet children(context)}{@render content(context, context.apps.find(a => a.id === id))}{/snippet}
+  {#snippet children(context)}{@render content(context, context.every.find(a => a.id === id))}{/snippet}
 </Shell>

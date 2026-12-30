@@ -1,7 +1,7 @@
 <!-- The frame of every page after sign-in: menu, app switcher, account, and the bar with the choices. Pages get what everybody needs through `children`. -->
 <script lang="ts" module>
   export type Context = {
-    me: Me; apps: App[]; app: App | undefined; owner: boolean; reload: () => Promise<void>;
+    me: Me; /** Of the chosen mode: the live apps, or the development apps. */ apps: App[]; /** All of them. */ every: App[]; dev: boolean; app: App | undefined; owner: boolean; reload: () => Promise<void>;
     /** What is chosen at the top. `query` is the same for a request, for example "days=30&app=4". */
     days: number; platform: Platform | undefined; platforms: Platform[]; /** Only people who ever sent this value of a custom field. */ sent: Sent | undefined; query: string;
     /** An address in this app that keeps the choices. */
@@ -43,28 +43,31 @@
     { value: 'light', icon: 'sun', label: 'Light' },
     { value: 'dark', icon: 'moon', label: 'Dark' },
   ];
-  let me = $state(kept?.me), apps = $state<App[]>(kept?.apps ?? []), error = $state(''), menu = $state(false), chosen = $state<number>(), days = $state(30), device = $state<Platform>(), only = $state.raw<Sent>();
+  let me = $state(kept?.me), apps = $state<App[]>(kept?.apps ?? []), error = $state(''), menu = $state(false), chosen = $state<number>(), days = $state(30), device = $state<Platform>(), only = $state.raw<Sent>(), askedDev = $state(false);
   let openMenu = $state<PopoverId | null>(null);
   let sideEl = $state<HTMLElement>(), switcher = $state<HTMLDetailsElement>(), account = $state<HTMLDetailsElement>(), opener = $state<HTMLButtonElement>(), closer = $state<HTMLButtonElement>();
   let rangeWrap = $state<HTMLDivElement>(), rangeBtn = $state<HTMLButtonElement>(), rangeMenu = $state<HTMLDivElement>();
   let themeWrap = $state<HTMLDivElement>(), themeBtn = $state<HTMLButtonElement>(), themeMenu = $state<HTMLDivElement>();
   let drawerReturnFocus: HTMLElement | null = null;
   const app = $derived(apps.find(a => a.id === chosen)), owner = $derived(me?.member.role === 'owner');
-  const news = $derived((app ? [app] : apps).reduce((n, a) => n + a.open_feedback, 0));
-  const platforms = $derived(PLATFORMS.filter(p => (app ? [app] : apps).some(a => a.platforms.includes(p))));
+  // Only the address says it, so that test numbers are never shown to somebody who did not ask for them.
+  const dev = $derived(app ? app.dev : askedDev), shown = $derived(apps.filter(a => a.dev === dev)), devApps = $derived(apps.filter(a => a.dev).length);
+  const allHref = (path: string, d = dev) => d ? `${path}?dev=true` : path;
+  const news = $derived((app ? [app] : shown).reduce((n, a) => n + a.open_feedback, 0));
+  const platforms = $derived(PLATFORMS.filter(p => (app ? [app] : shown).some(a => a.platforms.includes(p))));
   const platform = $derived(device && platforms.includes(device) ? device : undefined);
   /** The same in an address and in a request. */
   const asked = (s: Sent) => ({ sent: s.key, is: JSON.stringify(s.value) });
   // A custom field belongs to one app.
   const sent = $derived(app ? only : undefined);
-  const query = $derived(`days=${days}${app ? `&app=${app.id}` : ''}${platform ? `&platform=${platform}` : ''}${sent ? `&${new URLSearchParams(asked(sent))}` : ''}`);
+  const query = $derived(`days=${days}${app ? `&app=${app.id}` : dev ? '&dev=true' : ''}${platform ? `&platform=${platform}` : ''}${sent ? `&${new URLSearchParams(asked(sent))}` : ''}`);
   const heading = $derived(typeof title === 'string' ? title : title(app));
   const here = $derived(SCOPED.includes(page) ? GROUPS.flatMap(g => g.links).find(l => l.id === page)!.href : '/');
   const activeRange = $derived(RANGES.find(r => r.days === days) ?? RANGES[1]);
   const activeTheme = $derived(THEMES.find(t => t.value === theme.choice) ?? THEMES[0]);
   const systemLabel = $derived(theme.system === 'dark' ? 'Dark' : 'Light');
   const activeThemeHint = $derived(theme.choice === 'system' ? `Theme: Auto (${systemLabel})` : `Theme: ${activeTheme.label}`);
-  const context = $derived<Context | undefined>(me ? { me, apps, app, owner, reload, days, platform, platforms, sent, query, to } : undefined);
+  const context = $derived<Context | undefined>(me ? { me, apps: shown, every: apps, dev, app, owner, reload, days, platform, platforms, sent, query, to } : undefined);
 
   function stepGroup(e: KeyboardEvent) {
     const k = e.key;
@@ -134,14 +137,14 @@
   }
   function to(path: string, id = chosen): string {
     const q = new URLSearchParams();
-    if (id) q.set('app', String(id)); if (days !== 30) q.set('days', String(days)); if (platform) q.set('platform', platform);
+    if (id) q.set('app', String(id)); else if (dev) q.set('dev', 'true'); if (days !== 30) q.set('days', String(days)); if (platform) q.set('platform', platform);
     if (only && id === chosen) for (const [k, v] of Object.entries(asked(only))) q.set(k, v);
     return q.size ? `${path}${path.includes('?') ? '&' : '?'}${q}` : path;
   }
   /** What else stands in the address stays, for example which person this page is about. */
   function choose(d: number, p: Platform | undefined) {
     days = d; device = p;
-    const q = new URLSearchParams(location.search); for (const own of ['app', 'days', 'platform', 'sent', 'is']) q.delete(own);
+    const q = new URLSearchParams(location.search); for (const own of ['app', 'dev', 'days', 'platform', 'sent', 'is']) q.delete(own);
     history.replaceState(null, '', to(q.size ? `${location.pathname}?${q}` : location.pathname) + location.hash);
   }
   const said = (a: App) => a.people === null ? a.platforms.map(p => PLATFORM[p]).join(', ') : a.connected.length ? `${number(a.people)} ${a.people === 1 ? 'person' : 'people'}` : 'Not connected yet';
@@ -188,6 +191,7 @@
     chosen = q.get('app') ? Number(q.get('app')) : undefined;
     days = [7, 90].includes(d) ? d : 30;
     device = PLATFORMS.includes(p) ? p : undefined;
+    askedDev = q.get('dev') === 'true';
     const key = q.get('sent');
     try { only = chosen && key ? { key, value: JSON.parse(q.get('is') ?? '') } : undefined; } catch { only = undefined; }
   }
@@ -239,12 +243,13 @@
       <details class="switch" bind:this={switcher}>
         <summary aria-label="App: {app?.name ?? 'All apps'}. Change app">
           {#if app}<Mark {app} />{:else}<span class="mark all" aria-hidden="true"><Icon name="apps" /></span>{/if}
-          <span><strong>{app?.name ?? 'All apps'}</strong><small>{app ? said(app) : `${apps.length} ${apps.length === 1 ? 'app' : 'apps together'}`}</small></span>
+          <span><strong>{app?.name ?? 'All apps'}</strong><small>{app ? said(app) : `${shown.length} ${dev ? 'development ' : ''}${shown.length === 1 ? 'app' : 'apps together'}`}</small></span>
           <Icon name="updown" />
         </summary>
         <div class="drop">
-          <ul><li><a href={here} aria-current={app ? undefined : 'true'}><span class="mark all" aria-hidden="true"><Icon name="apps" /></span><span><strong>All apps</strong><small>Next to each other, and together</small></span>{#if !app}<Icon name="check" />{/if}</a></li></ul>
-          <ul>{#each apps as a (a.id)}<li><a href={to(here, a.id)} aria-current={a === app ? 'true' : undefined}><Mark app={a} /><span><strong>{a.name}</strong><small>{said(a)}</small></span>{#if a === app}<Icon name="check" />{/if}</a></li>{/each}</ul>
+          <ul><li><a href={allHref(here)} aria-current={app ? undefined : 'true'}><span class="mark all" aria-hidden="true"><Icon name="apps" /></span><span><strong>{dev ? 'All development apps' : 'All apps'}</strong><small>Next to each other, and together</small></span>{#if !app}<Icon name="check" />{/if}</a></li></ul>
+          <ul>{#each shown as a (a.id)}<li><a href={to(here, a.id)} aria-current={a === app ? 'true' : undefined}><Mark app={a} /><span><strong>{a.name}</strong><small>{said(a)}</small></span>{#if a === app}<Icon name="check" />{/if}</a></li>{/each}</ul>
+          {#if devApps || dev}<a class="add" href={allHref(here, !dev)}><Icon name={dev ? 'back' : 'devices'} />{dev ? 'Back to live apps' : `Development apps (${devApps})`}</a>{/if}
           {#if owner}<a class="add" href="/add/"><Icon name="plus" />Add app</a>{/if}
         </div>
       </details>
@@ -253,7 +258,7 @@
           <h2 id="nav-{group.name}">{group.name}</h2>
           <ul aria-labelledby="nav-{group.name}">
             {#each group.links as l (l.id)}
-              <li><a href={SCOPED.includes(l.id) ? to(l.href) : l.href} aria-current={l.id === page ? 'page' : undefined}><Icon name={l.id} />{l.name}{#if l.dev}<small>{l.dev}</small>{/if}{#if l.id === 'feedback' && news}<span class="count">{news}<span class="sr"> new</span></span>{/if}</a></li>
+              <li><a href={SCOPED.includes(l.id) ? to(l.href) : allHref(l.href)} aria-current={l.id === page ? 'page' : undefined}><Icon name={l.id} />{l.name}{#if l.dev}<small>{l.dev}</small>{/if}{#if l.id === 'feedback' && news}<span class="count">{news}<span class="sr"> new</span></span>{/if}</a></li>
             {/each}
           </ul>
         {/each}
@@ -288,6 +293,7 @@
         {/if}
       </div>
       <div class="bar-end">
+        {#if me && dev}<span class="chip dev-mode">Development</span>{/if}
         {#if me && filters}
           {#if platforms.length > 1}
             <div class="bar-tabs" role="group" aria-label="Filter by platform">

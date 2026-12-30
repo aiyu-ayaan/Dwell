@@ -11,8 +11,8 @@
 
 <Shell page="people" title="One person" filters group={false} crumbs={[{ name: 'People', href: '/people/' }]}>
   {#snippet children(context)}
-    {#if findApp(context.apps) && /^[0-9a-f-]{36}$/.test(id)}
+    {#if findApp(context.every) && /^[0-9a-f-]{36}$/.test(id)}
       <!-- Not again and again: each time is a line in the change log. -->
-      <Load path="/apps/{of}/people/{id}?days={context.days}" every={0}>{#snippet children(data: Person)}<PersonPage {...context} {data} {id} from={findApp(context.apps)!} />{/snippet}</Load>
+      <Load path="/apps/{of}/people/{id}?days={context.days}" every={0}>{#snippet children(data: Person)}<PersonPage {...context} {data} {id} from={findApp(context.every)!} />{/snippet}</Load>
     {:else}<p>This address does not lead to a person. <a href="/people/">All people</a></p>{/if}{/snippet}
 </Shell>

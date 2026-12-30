@@ -13,5 +13,5 @@
 {/snippet}
 
 <Settings section="apps" title="App settings" lead="They count for this app only." crumbs={[{ name: 'Apps', href: '/settings/' }]}>
-  {#snippet children(context)}{@render content(context, context.apps.find(a => a.id === id))}{/snippet}
+  {#snippet children(context)}{@render content(context, context.every.find(a => a.id === id))}{/snippet}
 </Settings>

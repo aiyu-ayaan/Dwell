@@ -5,7 +5,7 @@
   import Confirm from './Confirm.svelte';
   import AppTag from './AppTag.svelte';
   import Icon from './Icon.svelte';
-  let { apps, app, reload }: { apps: App[]; app: App | undefined; reload: () => Promise<void> } = $props();
+  let { apps, app, dev, reload }: { apps: App[]; app: App | undefined; dev: boolean; reload: () => Promise<void> } = $props();
   const KINDS = { problem: 'Problem', idea: 'Idea', rating: 'Rating', other: 'Other' };
   let done = $state(false), kind = $state(''), list = $state<Feedback[]>(), error = $state(''), busyId = $state(''), confirm: Confirm;
   const shown = $derived(list?.filter(f => !kind || f.kind === kind) ?? []);
@@ -13,7 +13,7 @@
   const path = (f: Feedback) => `/apps/${f.app}/feedback/${f.id}`;
 
   async function load(isDone: boolean) {
-    try { list = await api<Feedback[]>('GET', `/feedback?done=${isDone}${app ? `&app=${app.id}` : ''}`); error = ''; } catch (e) { error = message(e); }
+    try { list = await api<Feedback[]>('GET', `/feedback?done=${isDone}${app ? `&app=${app.id}` : dev ? '&dev=true' : ''}`); error = ''; } catch (e) { error = message(e); }
   }
   $effect(() => { load(done); });
   async function mark(f: Feedback) {
