@@ -254,3 +254,7 @@ Until somebody agrees, nothing is recorded, and Overview and Reports stay empty 
 ## Not in the first version
 
 Surveys with questions made in the admin app, the inbox and push, and the live connection: the server has no request for them yet. Page views are not recorded by themselves, because addresses of pages can hold secrets; the app calls `track`.
+
+## Device details on feedback (30.12.2026)
+
+The libraries fill `system`, `system_version`, `device` and `language` on every piece of feedback. All four are optional in the request. Rust sends no device model.

@@ -139,3 +139,9 @@ Both give advice in general terms. This document decides: Learn's colours and ty
 Rules kept from Learn: no gradients or glow, no grids of identical cards, no labels in capitals, no motion that nobody started, and never colour as the only signal. Every chart has a table form. WCAG 2.2 AA contrast.
 
 Every screen also needs its empty, loading, error and "import is late" state.
+
+## Development apps and feedback device details (30.12.2026)
+
+- An app can be a development app, chosen when it is added or in its settings. It is listed only in development mode and is never counted with live apps.
+- Feedback shows the system, its version, the device model or browser, and the language. Feedback from older libraries has none.
+- The browser tab shows the chosen app's icon or letter, and the Dwell logo for "All apps".
