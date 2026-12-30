@@ -325,7 +325,7 @@ dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--li
   .bar-context, .bar-end { display: contents; }
   .bar-menu-btn { order: 1; }
   .bar .crumb { order: 2; min-width: 0; padding-block: .625rem; }
-  .bar .live { order: 3; }
+  .bar .live, .bar .dev-mode { order: 3; }
   .bar-range { order: 4; margin-left: auto; }
   .bar-theme { order: 5; }
   .bar-sep-tabs { display: none; }

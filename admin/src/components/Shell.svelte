@@ -300,6 +300,7 @@
             </ol>
           {/if}
         </nav>
+        {#if me && dev}<span class="chip dev-mode">Development</span>{/if}
         {#if me && live.at}
           <span class={['live', live.off && 'off']} role="status" aria-atomic="true">
             {#if live.off}
@@ -311,7 +312,6 @@
         {/if}
       </div>
       <div class="bar-end">
-        {#if me && dev}<span class="chip dev-mode">Development</span>{/if}
         {#if me && filters}
           {#if platforms.length > 1}
             <div class="bar-tabs" role="group" aria-label="Filter by platform">
