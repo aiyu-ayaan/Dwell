@@ -1,3 +1,7 @@
+## 0.1.0-alpha.3 (2026-12-30)
+
+- feat(web): feedback says which browser, system and language (#43)
+
 ## 0.1.0-alpha.2 (2026-12-26)
 
 - docs(web): install line that gets the newest alpha

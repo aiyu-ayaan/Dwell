@@ -1,3 +1,16 @@
+## 0.1.0-alpha.3 (2026-12-30)
+
+- fix(admin): the page title stays readable on a phone in development mode (#42)
+- fix(admin): the development tag sits by the page title on a phone (#42)
+- feat(admin): Dwell's logo in the tab for all apps (#44)
+- fix(admin): copy controls between a development app and its live app (#42)
+- feat(admin): show the device of each piece of feedback (#43)
+- feat(server): feedback keeps the device it was written on (#43)
+- feat(admin): the tab icon follows the chosen app (#44)
+- feat(admin): development apps have their own section (#42)
+- feat(mcp): tell agents to test with the development app (#42)
+- feat(server): development apps, never counted with the live ones (#42)
+
 ## 0.1.0-alpha.2 (2026-12-26)
 
 - feat(admin): setup for Copilot, Antigravity, Cursor and Codex on the AI agents screen (#37)
