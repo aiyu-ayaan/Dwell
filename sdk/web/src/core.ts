@@ -277,7 +277,7 @@ export class Core implements Dwell {
   feedback(kind: Kind, score: number | null, message = ''): boolean {
     if (typeof message === 'string') message = message.trim();
     if (this.closed || !goodFeedback(kind, score, message)) return false;
-    if (!this.out.off) void this.out.store.put({ id: uuid(this.now), feedback: { version: this.version, kind, score: score ?? null, message } }).then(() => this.send());
+    if (!this.out.off) void this.out.store.put({ id: uuid(this.now), feedback: { version: this.version, kind, score: score ?? null, message, ...this.out.about(), device: this.out.device?.() } }).then(() => this.send());
     return true;
   }
 

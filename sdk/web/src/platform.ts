@@ -19,6 +19,8 @@ export interface Platform {
   /** Runs only while no other tab does the same: sending, or looking who is signed in. */
   alone(run: () => Promise<void>, what?: string): Promise<void>;
   about(): { language?: string; system?: string; system_version?: string };
+  /** The browser and its main version. Only feedback says it. */
+  device?(): string | undefined;
   /** A website starts again with each page. That neither ends a waiting time nor opens the app again. */
   pages: boolean;
   /** Milliseconds without input after which nobody uses the app. */

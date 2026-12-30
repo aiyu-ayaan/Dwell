@@ -1,3 +1,4 @@
+import { device } from '../src/web.ts';
 // The website's client in Node, with a stand-in for the window. What needs a real browser is in browser.test.ts.
 import assert from 'node:assert/strict';
 import { afterEach } from 'node:test';
@@ -169,4 +170,13 @@ test('two tabs that both see a sign-out make one new visitor', async () => {
   who = null; for (const f of changed) f(); await clock.go(0);
   who = token('8'); for (const f of changed) f(); await clock.go(0);
   assert.equal(visitors.size, 1);
+});
+
+test('the browser of a piece of feedback', () => {
+  const agent = (more: string) => `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ${more}`;
+  assert.equal(device(agent('Chrome/141.0.0.0 Safari/537.36')), 'Chrome 141');
+  assert.equal(device(agent('Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0')), 'Edge 141');
+  assert.equal(device(agent('Version/19.0 Safari/605.1.15')), 'Safari 19');
+  assert.equal(device('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'), 'Firefox 140');
+  assert.equal(device('something'), undefined);
 });

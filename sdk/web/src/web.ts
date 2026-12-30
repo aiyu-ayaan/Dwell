@@ -125,6 +125,15 @@ function system(): string | undefined {
   return ([[/Android/, 'android'], [/CrOS/, 'chromeos'], [/Windows/, 'windows'], [/Macintosh/, 'macos'], [/Linux/, 'linux']] as const).find(([sign]) => sign.test(agent))?.[1];
 }
 
+/** For example "Firefox 140". Never the whole user agent. Edge and Opera also name Chrome, and Chrome also names Safari, so the order counts. */
+export function device(agent = navigator.userAgent): string | undefined {
+  for (const [name, sign] of [['Edge', /Edg(?:e|A|iOS)?\/(\d+)/], ['Opera', /OPR\/(\d+)/], ['Samsung Internet', /SamsungBrowser\/(\d+)/], ['Firefox', /(?:Firefox|FxiOS)\/(\d+)/], ['Chrome', /(?:Chrome|CriOS)\/(\d+)/], ['Safari', /Version\/(\d+).*Safari/]] as const) {
+    const version = sign.exec(agent)?.[1];
+    if (version) return `${name} ${version}`;
+  }
+  return undefined;
+}
+
 /** One tab at a time. Without locks each tab may send, and repeats count once. Chrome has them and refuses when site data is blocked. */
 async function alone(run: () => Promise<void>, what = 'send') {
   let began = false;
@@ -133,7 +142,7 @@ async function alone(run: () => Promise<void>, what = 'send') {
 }
 
 export const browser = (): Platform => ({
-  name: 'web', store: new WebStore(), clock, fetch: (...args) => fetch(...args), random: Math.random, about: () => ({ language: navigator.language, system: system() }),
+  name: 'web', store: new WebStore(), clock, fetch: (...args) => fetch(...args), random: Math.random, about: () => ({ language: navigator.language, system: system() }), device,
   alone, pages: true, idle: 5 * 60_000, sleep: 7 * 86_400_000,
 });
 
