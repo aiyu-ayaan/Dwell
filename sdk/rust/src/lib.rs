@@ -161,7 +161,7 @@ impl Dwell {
     /// Saves it for sending, also without consent, and says at once whether it is valid. A rating needs a score from 1 to 5, the others a message of at most 5,000 characters.
     pub fn feedback(&self, kind: FeedbackKind, score: Option<i16>, message: impl Into<String>) -> bool {
         let Inner { install, platform, version, .. } = &*self.0;
-        let f = Feedback { id: Uuid::now_v7(), install: *install, platform: *platform, version: version.clone(), kind, score, message: message.into() };
+        let f = Feedback { id: Uuid::now_v7(), install: *install, platform: *platform, version: version.clone(), kind, score, message: message.into(), system: String::new(), system_version: String::new(), device: String::new(), language: String::new() };
         let good = check::feedback(&f);
         if good { self.0.tell(move |core| core.feedback(f)) }
         good

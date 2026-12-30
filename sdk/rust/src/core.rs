@@ -222,7 +222,9 @@ impl Core {
     }
 
     /// Needs no consent: the person sends it on purpose, and it has no visitor.
-    pub fn feedback(&mut self, f: Feedback) {
+    pub fn feedback(&mut self, mut f: Feedback) {
+        let c = &self.config;
+        (f.system, f.system_version, f.language) = (c.system.clone(), c.system_version.clone(), c.language.clone());
         self.state.feedback.push(f);
         self.dirty = true;
     }
