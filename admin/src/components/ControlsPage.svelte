@@ -9,7 +9,9 @@
   import ValueInput from './ValueInput.svelte';
   import AppTag from './AppTag.svelte';
   import Icon from './Icon.svelte';
-  let { apps, app, dev }: { apps: App[]; app: App | undefined; dev: boolean } = $props();
+  let { apps, every, app, dev }: { apps: App[]; every: App[]; app: App | undefined; dev: boolean } = $props();
+  // A control tried out in a development app is copied to the live one, so the editor needs both.
+  let other = $state.raw<Control[]>([]);
   const START: Record<Kind, unknown> = { switch: false, number: 0, text: '', json: {} };
   let list = $state<Control[]>(), key = $state(''), error = $state(''), dirty = $state(false);
   let deleted = $state.raw<Control[]>([]);
@@ -34,7 +36,7 @@
   const keys = $derived([...new Map((list ?? []).map(c => [c.key, c.name]))].sort((a, b) => (list ?? []).filter(c => c.key === b[0]).length - (list ?? []).filter(c => c.key === a[0]).length));
   const brief = (c: Control) => c.off ? 'Off for everyone' : c.rules.length ? 'Different for some people' : `${sayGets(c, c.unit).slice(0, 40)} for everyone`;
 
-  async function load() { try { list = await api<Control[]>('GET', `/controls${dev ? '?dev=true' : ''}`); error = ''; } catch (e) { error = message(e); } }
+  async function load() { try { [list, other] = await Promise.all([dev, !dev].map(d => api<Control[]>('GET', `/controls${d ? '?dev=true' : ''}`))); error = ''; } catch (e) { error = message(e); } }
   onMount(() => { key = new URLSearchParams(location.search).get('key') ?? ''; load(); });
   // Only for the list at the bottom, so the page works without it.
   $effect(() => {
@@ -90,7 +92,7 @@
         <button type="button" class="button" onclick={values}>Values for your developer</button><p class="soft small">A file with what everyone gets now, to build into the next version of {app.name}.</p>
         {#if deleted.length}{@render gone()}{/if}
       </section>
-      {#key open.key + open.version}<ControlEditor control={open} {app} {apps} all={list} bind:dirty saved={load} />{/key}
+      {#key open.key + open.version}<ControlEditor control={open} {app} apps={every} all={[...list!, ...other]} bind:dirty saved={load} />{/key}
     </div>
   {/if}
 {/if}

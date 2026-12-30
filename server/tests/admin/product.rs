@@ -423,6 +423,37 @@ async fn development_apps_are_never_counted_with_the_others() {
     marked["name"] = json!("Old");
     marked["dev"] = json!(true);
     assert_eq!(owner.status(Method::PUT, &format!("/api/apps/{}", old["id"]), marked).await, 204);
-    assert_eq!(of(owner.get("/api/controls").await), [live]);
+    assert_eq!(of(owner.get("/api/controls").await), std::slice::from_ref(&live));
+    s.stop().await;
+}
+
+/// Reports, feedback and people: the three places where test data could reach the real numbers.
+#[tokio::test]
+async fn test_data_of_a_development_app_stays_out_of_reports_feedback_and_people() {
+    use dwell_contract::{Identify, Platform};
+    use dwell_server::identity;
+    let s = Server::start().await;
+    let mut owner = s.owner().await;
+    let id = 1_000_000 + (Uuid::new_v4().as_u128() % 1_000_000_000) as i32;
+    sqlx::query(sqlx::AssertSqlSafe(format!("ALTER TABLE app ALTER id RESTART WITH {id}"))).execute(&s.pg).await.unwrap();
+    owner.json(Method::POST, "/api/apps", json!({ "name": "N", "platforms": ["web"], "shares_accounts": true, "dev_app": true })).await;
+    let (install, visitor) = (Uuid::new_v4(), Uuid::new_v4());
+    let at = chrono::Utc::now().format("%F %T%.3f").to_string();
+    let day = chrono::Utc::now().date_naive();
+    let event = |app: i32, visitor: Uuid| json!({ "app": app, "name": "open", "ts": at, "corrected": at, "day": day, "event_id": Uuid::new_v4(), "install": install, "visitor": visitor, "session": visitor, "platform": "web", "version": "1", "country": "DE", "region": "", "city": "", "props": "{}" }).to_string();
+    ClickHouse::from_env().insert_events([event(id, visitor), event(id + 1, Uuid::new_v4()), event(id + 1, Uuid::new_v4())].join("\n")).await.unwrap();
+    for (query, people) in [("", 1.0), ("&dev=true", 2.0), (&format!("&app={}", id + 1), 2.0)] {
+        assert_eq!(owner.get(&format!("/api/reports?days=7{query}")).await["all"]["sum"]["people"], people, "{query}");
+    }
+    for (app, text) in [(id, "live"), (id + 1, "test")] {
+        sqlx::query("INSERT INTO feedback (app_id, id, install, kind, message, platform, version, country) VALUES ($1, $2, $3, 'idea', $4, 'web', '1', '')").bind(app).bind(Uuid::new_v4()).bind(install).bind(text).execute(&s.pg).await.unwrap();
+    }
+    for (query, text) in [("", "live"), ("?dev=true", "test")] {
+        let list = owner.get(&format!("/api/feedback{query}")).await;
+        assert_eq!((list.as_array().unwrap().len(), &list[0]["message"]), (1, &json!(text)), "{query}");
+    }
+    let mut keys = vec![];
+    for app in [id, id + 1] { keys.push(identity::link(&s.pg, app, "anna", &Identify { install, visitor, platform: Platform::Web, token: String::new() }).await.unwrap().person); }
+    assert_ne!(keys[0], keys[1], "the same account in a development app is somebody else");
     s.stop().await;
 }
