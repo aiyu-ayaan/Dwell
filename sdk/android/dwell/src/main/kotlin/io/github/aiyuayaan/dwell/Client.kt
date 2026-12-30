@@ -285,6 +285,7 @@ internal class Client(private val env: Env, private val controls: DwellControls)
         act {
             val body = JSONObject().put("id", id).put("install", store["install"]).put("platform", "android").put("version", env.version)
                 .put("kind", kind.name.lowercase()).put("score", score ?: JSONObject.NULL).put("message", message)
+                .put("system", "android").put("system_version", env.system).put("device", env.device).put("language", env.language())
             store.change { store.addFirst(Ask.FEEDBACK, id, "", body.toString()) }
             sendAt = env.now().clock
             if (!front) env.work(ExistingWorkPolicy.KEEP, pause.left())

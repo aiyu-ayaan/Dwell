@@ -61,7 +61,7 @@ class Phone(val folder: File, val server: TinyServer = TinyServer()) {
         timers.clear()
         controls = DwellControls()
         val direct = Executor { it.run() }
-        return Client(Env({ folder }, { Moment(wall, clock) }, run, loop, direct, direct, { policy, ms -> works += policy to ms }, version, "16", { language }, { random }, maxBytes) { chain(it) }, controls)
+        return Client(Env({ folder }, { Moment(wall, clock) }, run, loop, direct, direct, { policy, ms -> works += policy to ms }, version, "16", { language }, { random }, maxBytes, { chain(it) }, "Google Pixel 9"), controls)
     }
 
     /** Lets time pass and does on the way what is due. */

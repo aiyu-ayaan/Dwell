@@ -290,6 +290,12 @@ class OutageTest {
         assertTrue(server.requests.all { it.path == "/v1/config" })
     }
 
+    @Test fun feedback_says_which_phone_it_was_written_on() {
+        phone.client().feedback(FeedbackKind.IDEA, null, "More colours")
+        val sent = server.asked("/v1/feedback").single().json
+        assertEquals(listOf("android", "16", "Google Pixel 9", "pt-BR"), listOf("system", "system_version", "device", "language").map { sent.getString(it) })
+    }
+
     @Test fun consent_withdrawn_deletes_events_and_links_but_not_feedback() {
         server.answer = { null }
         val client = agreed()

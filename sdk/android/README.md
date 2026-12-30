@@ -258,6 +258,7 @@ Read on 2026-12-22 against [Google's page about the form](https://support.google
 | --- | --- | --- | --- | --- |
 | Device or other IDs: the random ID of the install | Yes | No, see below | Required, because the request for controls has it before any consent | App functionality, Analytics |
 | App interactions: events | Yes | No | Optional, if your app really asks for consent | Analytics |
+| With feedback a person sends: phone model, Android version and language. Declare them with the feedback | Yes | No | Optional, only when somebody sends feedback | App functionality |
 | App activity: the choice about consent, sent to your Dwell with the random IDs | Yes | No | Required, because a no is sent too | App functionality |
 | User IDs: the `sub` of the sign-in token | **Only with `login` or `identify`** | No | Optional, if your app really asks for consent | Analytics |
 | Other user-generated content: feedback | **Only if you offer feedback** | No | Optional | App functionality, and Analytics if you evaluate it |

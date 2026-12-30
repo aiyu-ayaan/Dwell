@@ -38,6 +38,8 @@ internal class Env(
     val maxBytes: Long = MOST_BYTES_KEPT,
     /** The certificates of a new hardware key that was made with this challenge. */
     chain: (ByteArray) -> List<ByteArray> = { emptyList() },
+    /** The phone's model. Only feedback says it. */
+    val device: String = "",
 ) {
     val proof = Proof(chain) { now().clock }
 }

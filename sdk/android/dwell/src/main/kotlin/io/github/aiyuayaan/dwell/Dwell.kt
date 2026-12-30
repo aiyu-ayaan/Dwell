@@ -184,6 +184,7 @@ public object Dwell {
             system = Build.VERSION.RELEASE.takeIf { it.all { c -> c.isDigit() || c == '.' } }.orEmpty(),
             language = { Locale.getDefault().toLanguageTag() },
             chain = ::attestedChain,
+            device = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}",
         )
     }
 
