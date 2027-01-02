@@ -9,4 +9,4 @@
   });
 </script>
 
-<svg class="trend" viewBox="0 0 96 24" preserveAspectRatio="none" aria-hidden="true">{#if points}<polyline {points} />{/if}</svg>
+<svg class="trend" viewBox="0 0 96 24" preserveAspectRatio="none" aria-hidden="true">{#if points}<polygon points="0,24 {points} 96,24" /><polyline {points} />{/if}</svg>

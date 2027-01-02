@@ -12,5 +12,5 @@
 <style>
   .stars { position: relative; display: inline-block; flex: none; width: 5em; height: 1em; line-height: 1; }
   .stars svg { display: block; width: 5em; height: 1em; fill: var(--hover); }
-  .stars > span { position: absolute; inset: 0 auto 0 0; overflow: hidden; } .stars > span svg { fill: var(--ink); }
+  .stars > span { position: absolute; inset: 0 auto 0 0; overflow: hidden; } .stars > span svg { fill: var(--star); }
 </style>

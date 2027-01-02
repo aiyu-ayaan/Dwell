@@ -27,13 +27,12 @@
   let { page, title, lead = '', filters = false, group = filters, crumbs = [], children, actions }: { page: string; title: string | ((app: App | undefined) => string); lead?: string; filters?: boolean; group?: boolean; crumbs?: { name: string; href: string }[]; children: Snippet<[Context]>; actions?: Snippet<[Context]> } = $props();
 
   type PopoverId = 'range' | 'theme';
-  const GROUPS: { name: string; links: { id: IconName; name: string; href: string; /** What developers and other products call it. */ dev?: string }[] }[] = [
-    { name: 'Understand', links: [{ id: 'overview', name: 'Overview', href: '/' }, { id: 'reports', name: 'Reports', href: '/reports/' }, { id: 'devices', name: 'Devices', href: '/devices/' }, { id: 'places', name: 'Places', href: '/places/' }, { id: 'people', name: 'People', href: '/people/' }] },
-    { name: 'Act', links: [{ id: 'controls', name: 'Controls', href: '/controls/', dev: 'Remote config' }, { id: 'feedback', name: 'Feedback', href: '/feedback/' }] },
-    { name: 'Set up', links: [{ id: 'settings', name: 'Settings', href: '/settings/' }] },
+  const LINKS: { id: IconName; name: string; href: string; /** What developers and other products call it. */ dev?: string }[] = [
+    { id: 'overview', name: 'Overview', href: '/' }, { id: 'reports', name: 'Reports', href: '/reports/' }, { id: 'devices', name: 'Devices', href: '/devices/' }, { id: 'places', name: 'Places', href: '/places/' }, { id: 'people', name: 'People', href: '/people/' },
+    { id: 'controls', name: 'Controls', href: '/controls/', dev: 'Remote config' }, { id: 'feedback', name: 'Feedback', href: '/feedback/' }, { id: 'settings', name: 'Settings', href: '/settings/' },
   ];
   // What belongs to one app keeps the chosen app in its address, so it can be shared.
-  const SCOPED = GROUPS[0].links.concat(GROUPS[1].links).map(l => l.id as string);
+  const SCOPED = LINKS.filter(l => l.id !== 'settings').map(l => l.id as string);
   const RANGES: { days: number; label: string; short: string }[] = [
     { days: 7, label: 'Last 7 days', short: '7d' },
     { days: 30, label: 'Last 30 days', short: '30d' },
@@ -65,7 +64,7 @@
   const sent = $derived(app ? only : undefined);
   const query = $derived(`days=${days}${app ? `&app=${app.id}` : dev ? '&dev=true' : ''}${platform ? `&platform=${platform}` : ''}${sent ? `&${new URLSearchParams(asked(sent))}` : ''}`);
   const heading = $derived(typeof title === 'string' ? title : title(app));
-  const here = $derived(SCOPED.includes(page) ? GROUPS.flatMap(g => g.links).find(l => l.id === page)!.href : '/');
+  const here = $derived(SCOPED.includes(page) ? LINKS.find(l => l.id === page)!.href : '/');
   const activeRange = $derived(RANGES.find(r => r.days === days) ?? RANGES[1]);
   const activeTheme = $derived(THEMES.find(t => t.value === theme.choice) ?? THEMES[0]);
   const systemLabel = $derived(theme.system === 'dark' ? 'Dark' : 'Light');
@@ -155,8 +154,8 @@
   async function reload() {
     try {
       const [who, list] = await Promise.all([api<Me>('GET', '/me'), api<App[]>('GET', '/apps')]);
-      // The apps with the most people get the three colours of the charts.
-      [...list].sort((a, b) => (b.people ?? 0) - (a.people ?? 0) || a.id - b.id).forEach((a, i) => (a.tone = i % 3 + 1));
+      // The apps with the most people get the colours first.
+      [...list].sort((a, b) => (b.people ?? 0) - (a.people ?? 0) || a.id - b.id).forEach((a, i) => (a.tone = i % 6 + 1));
       me = who; apps = list; error = ''; kept = { me: who, apps: list };
     } catch (e) { if (e instanceof Failed && e.status === 401) location.replace('/sign-in/'); else error = message(e); }
   }
@@ -248,7 +247,7 @@
   }} />
 
 <a class="skip" href="#main">Skip to content</a>
-<div class="app">
+<div class="app" data-room={page}>
   {#if menu}<button type="button" class="drawer-backdrop" aria-label="Close menu" tabindex="-1" onclick={() => show(false)}></button>{/if}
   <aside
     bind:this={sideEl}
@@ -274,16 +273,11 @@
           {#if owner}<a class="add" href="/add/"><Icon name="plus" />Add app</a>{/if}
         </div>
       </details>
-      <nav aria-label="Main">
-        {#each GROUPS as group (group.name)}
-          <h2 id="nav-{group.name}">{group.name}</h2>
-          <ul aria-labelledby="nav-{group.name}">
-            {#each group.links as l (l.id)}
-              <li><a href={SCOPED.includes(l.id) ? to(l.href) : allHref(l.href)} aria-current={l.id === page ? 'page' : undefined}><Icon name={l.id} />{l.name}{#if l.dev}<small>{l.dev}</small>{/if}{#if l.id === 'feedback' && news}<span class="count">{news}<span class="sr"> new</span></span>{/if}</a></li>
-            {/each}
-          </ul>
+      <nav aria-label="Main"><ul>
+        {#each LINKS as l (l.id)}
+          <li data-room={l.id}><a href={SCOPED.includes(l.id) ? to(l.href) : allHref(l.href)} title={l.dev} aria-current={l.id === page ? 'page' : undefined}><Icon name={l.id} /><span>{l.name}</span>{#if l.id === 'feedback' && news}<span class="count">{news > 99 ? '99+' : news}<span class="sr"> new</span></span>{/if}</a></li>
         {/each}
-      </nav>
+      </ul></nav>
       <details class="me" bind:this={account}>
         <summary aria-label="Your account: {me.member.name}"><span class="face" aria-hidden="true">{me.member.name.slice(0, 1).toUpperCase()}</span><span><strong>{me.member.name}</strong>{#if me.member.name !== me.member.email}<small>{me.member.email}</small>{/if}</span><Icon name="updown" /></summary>
         <div class="drop"><a class="add" href="/settings/account/">Your account</a><button class="add" onclick={leave}>Sign out</button></div>
@@ -297,9 +291,8 @@
         <nav class="crumb" aria-label="Breadcrumb">
           {#if me}
             <ol>
-              {#if SCOPED.includes(page)}<li><span>{app?.name ?? 'All apps'}</span><Icon name="next" /></li>{/if}
-              {#each crumbs as c, i (i)}<li><a href={c.href === here ? to(c.href) : c.href}>{c.name}</a><Icon name="next" /></li>{/each}
-              <li class="crumb-current"><strong aria-current="page">{heading}</strong></li>
+              {#if SCOPED.includes(page)}<li><span>{app?.name ?? 'All apps'}</span></li>{/if}
+              {#each crumbs as c, i (i)}<li><a href={c.href === here ? to(c.href) : c.href}>{c.name}</a></li>{/each}
             </ol>
           {/if}
         </nav>
@@ -323,7 +316,6 @@
                 <button type="button" class="bar-tab" data-platform={p} aria-pressed={platform === p} onclick={() => choose(days, p)} onkeydown={stepGroup}><Icon name={p} /><span>{PLATFORM[p]}</span></button>
               {/each}
             </div>
-            <span class="bar-sep bar-sep-tabs" aria-hidden="true"></span>
           {/if}
           <div class="bar-pop bar-range" bind:this={rangeWrap}>
             <button
@@ -388,7 +380,7 @@
                   <Icon name={t.icon} />
                   <span class="bar-option-main">
                     <span class="bar-option-label">{t.label}</span>
-                    {#if t.value === 'system'}<span class="bar-option-sub">System · {systemLabel}</span>{/if}
+                    {#if t.value === 'system'}<span class="bar-option-sub">Your device says {systemLabel.toLowerCase()}</span>{/if}
                   </span>
                   <span class="bar-option-check" aria-hidden="true">{#if theme.choice === t.value}<Icon name="check" />{/if}</span>
                 </button>
@@ -399,10 +391,11 @@
       </div>
     </header>
     <main id="main" tabindex="-1">
+      <div class="top">{#if context}<div class="head"><div><h1>{heading}</h1>{#if lead}<p class="soft">{lead}</p>{/if}</div>{@render actions?.(context)}{#if group && app}<FieldFilter {app} {sent} choose={s => { only = s; choose(days, device); }} />{/if}</div>{/if}</div>
+      <div class="floor">
       {#if error}<div class="notice bad" role="alert"><Icon name="warn" /><p>{error}</p><button type="button" class="button" onclick={reload}>Try again</button></div>{/if}
       {#if context}
         {#if chosen && !app}<div class="notice"><Icon name="warn" /><p>This app is gone, or you may not see it. These are all your apps.</p></div>{/if}
-        <div class="head"><div><h1>{heading}</h1>{#if lead}<p class="soft">{lead}</p>{/if}</div>{@render actions?.(context)}{#if group && app}<FieldFilter {app} {sent} choose={s => { only = s; choose(days, device); }} />{/if}</div>
         <svelte:boundary onerror={e => console.error(e)}>{@render children(context)}{#snippet failed()}<Blank icon="warn" title="This page has a fault" text="Your data is safe. Load the page again, and tell whoever looks after Dwell if it stays like this."><button type="button" class="button main" onclick={() => location.reload()}>Load again</button></Blank>{/snippet}</svelte:boundary>
       {:else if !error}
         <div class="skeleton" role="status" aria-label="Loading">
@@ -428,6 +421,7 @@
           </div>
         </div>
       {/if}
+      </div>
     </main>
   </div>
 </div>

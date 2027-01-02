@@ -1,6 +1,6 @@
 <!-- Lines, day by day, until today, which is not over and therefore dashed. The table form holds the same numbers. -->
 <script lang="ts" module>
-  export type Line = { name: string; color: string; icon?: Platform; values: number[] };
+  export type Line = { name: string; color: string; /** Of the area under the first line. */ fill?: string; icon?: Platform; values: number[] };
   type SeriesGeometry = {
     line: Line;
     points: [number, number][];
@@ -134,9 +134,9 @@
           {#each { length: rows + 1 }, k (k)}<line class="grid" x1={L} x2={width - R} y1={y(k * step)} y2={y(k * step)} /><text x={L - 10} y={y(k * step) + 4} text-anchor="end">{show(k * step)}</text>{/each}
           {#each xTicks as t (t.i)}<text x={t.x} y={H - 6} text-anchor={t.i ? 'middle' : 'start'}>{t.label}</text>{/each}
           {#each series as s, n (n)}
-            {#if s.area}<path d={s.area} fill={s.line.color} opacity=".07" />{/if}
-            {#if s.solid}<path d={s.solid} fill="none" stroke={s.line.color} stroke-width="2" stroke-linecap="round" />{/if}
-            {#if s.dashed}<path d={s.dashed} fill="none" stroke={s.line.color} stroke-width="2" stroke-dasharray="3 4" />{/if}
+            {#if s.area}<path d={s.area} fill={s.line.fill ?? "var(--x)"} opacity=".14" />{/if}
+            {#if s.solid}<path d={s.solid} fill="none" stroke={s.line.color} stroke-width="2.25" stroke-linecap="round" />{/if}
+            {#if s.dashed}<path d={s.dashed} fill="none" stroke={s.line.color} stroke-width="2.25" stroke-linecap="round" stroke-dasharray="1 5" />{/if}
           {/each}
           {#if at !== undefined}<line class="at" x1={x(at)} x2={x(at)} y1={T} y2={H - B} />{#each visibleLines as l, n (n)}<circle cx={x(at)} cy={y(l.values[at])} r="5" fill={l.color} />{/each}{/if}
         </svg>

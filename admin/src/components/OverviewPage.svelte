@@ -20,15 +20,16 @@
   import Overlap from './Overlap.svelte';
   import Plat from './Plat.svelte';
   import Ratings from './Ratings.svelte';
+  import Trend from './Trend.svelte';
   import Stay from './Stay.svelte';
 
   let { apps, app, dev, owner, days, platform, platforms, sent, query, to }: Context = $props();
 
-  const METRICS: { id: Metric; name: string; help: string }[] = [
-    { id: 'people', name: 'People', help: 'Who used it at least once that day.' },
-    { id: 'fresh', name: 'New people', help: 'Who opened it for the first time.' },
-    { id: 'visits', name: 'Visits', help: 'How many times it was used. One person can visit often.' },
-    { id: 'time', name: 'Typical time', help: 'Half of the people stay longer that day, half shorter.' },
+  const METRICS: { id: Metric; name: string; help: string; color: string }[] = [
+    { id: 'people', name: 'People', help: 'Who used it at least once that day.', color: 'blue' },
+    { id: 'fresh', name: 'New people', help: 'Who opened it for the first time.', color: 'green' },
+    { id: 'visits', name: 'Visits', help: 'How many times it was used. One person can visit often.', color: 'rose' },
+    { id: 'time', name: 'Typical time', help: 'Half of the people stay longer that day, half shorter.', color: 'amber' },
   ];
 
   const reportPath = $derived(`/reports?${query}`);
@@ -60,7 +61,8 @@
   const find = (id: number) => apps.find(a => a.id === id);
   const say = (m: Metric, n: number) => m === 'time' ? duration(n) : number(n);
   // Minutes give the scale of the chart round steps.
-  const values = (p: Part) => metric === 'time' ? p.days.time.map(s => s / 60) : p.days[metric];
+  const daily = (p: Part, m: Metric) => m === 'time' ? p.days.time.map(s => s / 60) : p.days[m];
+  const values = (p: Part) => daily(p, metric);
 
   async function load() {
     const mine = ++latest;
@@ -184,19 +186,19 @@
 
   const lines = $derived.by((): Line[] => {
     if (!data) return [];
-    const all: Line = { name: platform ? PLATFORM[platform] : 'Everyone', color: platform ? `var(--${platform})` : 'var(--ink)', icon: platform, values: values(data.all) };
+    const all: Line = { name: platform ? PLATFORM[platform] : 'Everyone', color: platform ? `var(--${platform})` : 'var(--ink)', fill: `var(--${shown.color})`, icon: platform, values: values(data.all) };
     const parts: Line[] = several && by === 'app'
       ? data.apps.filter(p => p.sum.people).sort((a, b) => find(a.app)!.tone - find(b.app)!.tone || b.sum.people - a.sum.people).filter((p, i, list) => list.findIndex(q => find(q.app)!.tone === find(p.app)!.tone) === i).map(p => ({ name: find(p.app)!.name, color: `var(--app${find(p.app)!.tone})`, values: values(p) }))
       : platform || data.platforms.length < 2 ? [] : data.platforms.map(p => ({ name: PLATFORM[p.platform as Platform], color: `var(--${p.platform})`, icon: p.platform as Platform, values: values(p) }));
     return [all, ...(parts.length > 1 ? parts : [])];
   });
-  const more = $derived(data ? change(data.all.sum.people, data.all.sum.before.people) : null);
   const back = $derived(data ? [{ name: several ? 'Any app' : app?.platforms.length === 1 || platform ? 'Everyone' : 'Anywhere', values: data.all.sum.back, part: undefined as Part | undefined },
     ...(several ? data.apps.filter(p => p.sum.people).slice(0, 6).map(p => ({ name: find(p.app)!.name, values: p.sum.back, part: p })) : data.platforms.length > 1 ? data.platforms.map(p => ({ name: PLATFORM[p.platform as Platform], values: p.sum.back_same, part: p })) : [])] : []);
   const nobody = $derived(!data || !data.all.sum.people && !data.all.sum.before.people);
   const appRows = $derived(
     apps
-      .map(a => ({ app: a, sum: data?.apps.find(p => p.app === a.id)?.sum }))
+      .map(a => ({ app: a, part: data?.apps.find(p => p.app === a.id) }))
+      .map(r => ({ ...r, sum: r.part?.sum }))
       .sort((a, b) => (b.sum?.people ?? 0) - (a.sum?.people ?? 0))
   );
   const recentFeedback = $derived((feedback ?? []).filter(f => !platform || f.platform === platform).slice(0, 3));
@@ -230,41 +232,34 @@
       {:else}<Blank icon="apps" title="{app.name} has no data yet" text="Ask your developer to connect the app, then open it once. It appears here a few seconds later."><a class="button main" href="/add/?connect={app.id}">Connect it</a></Blank>{/if}
     {:else}
       {#if !nobody}
-        <p class="say">{number(data.all.sum.people)} {data.all.sum.people === 1 ? 'person' : 'people'} used {app?.name ?? 'your apps'}{platform ? ` on ${PLATFORM[platform]}` : ''} in the last {days} days{#if more !== null}, {more === 0 ? 'the same as' : `${number(Math.abs(more))}% ${more < 0 ? 'fewer' : 'more'} than`} in the {days} days before{/if}.</p>
-        <section class="card now" aria-labelledby="now">
-          <div class="now-head">
-            <div class="now-title">
-              <h2 id="now">Right now</h2>
-              <span class={['now-state', held && 'paused']} role="status">
-                <i class="now-dot" aria-hidden="true"></i>{held ? 'Paused' : 'Live'}
-              </span>
-            </div>
-            <p><b>{number(now!.now)}</b> <span class="soft">{now!.now === 1 ? 'person' : 'people'} in the last 5 minutes</span></p>
-            {#if sent}<p class="soft small">Everyone, not only the people chosen above.</p>{/if}
-          </div>
-          <ul>{#each now!.recent.slice(0, 3) as r, i (i)}<li><Icon name={r.platform} /><span class="sr">{PLATFORM[r.platform]}: </span><span><strong>{sayEvent(r.name, find(r.app))}</strong>{#if !app}<span class="soft">{` in ${find(r.app)?.name}`}</span>{/if}</span><time class="soft small" datetime={new Date(r.at).toISOString()}>{new Date(r.at).toLocaleTimeString('en-GB')}</time></li>{:else}<li class="soft">Nothing in the last 24 hours</li>{/each}</ul>
-          <button type="button" class="button" aria-pressed={!!held} onclick={() => (held = held ? undefined : data)}>{held ? 'Continue' : 'Pause'}</button>
-          <div class="now-counted"><Counted of={['now']} /></div>
-        </section>
-        <section class="card flush" aria-label="Key numbers">
+        <div class="main">
+        <section class="card flush" aria-label="Key numbers, day by day">
           <div class="kpis" role="tablist" aria-label="Number shown in the chart" bind:this={tabs}>
-            {#each METRICS as m (m.id)}<button type="button" role="tab" aria-selected={m.id === metric} aria-controls="chart" tabindex={m.id === metric ? 0 : -1} onclick={() => (metric = m.id)} onkeydown={key}><span>{m.name}</span><strong>{say(m.id, data.all.sum[m.id])}</strong><Delta value={change(data.all.sum[m.id], data.all.sum.before[m.id])} /></button>{/each}
+            {#each METRICS as m (m.id)}<button type="button" role="tab" style:--x="var(--{m.color})" aria-selected={m.id === metric} aria-controls="chart" tabindex={m.id === metric ? 0 : -1} onclick={() => (metric = m.id)} onkeydown={key}><span>{m.name}</span><strong>{say(m.id, data.all.sum[m.id])}</strong><Trend values={daily(data.all, m.id)} /><Delta value={change(data.all.sum[m.id], data.all.sum.before[m.id])} /></button>{/each}
           </div>
-          <div class="in" id="chart" role="tabpanel" aria-label={shown.name}>
+          <div id="chart" class="in" role="tabpanel" aria-label={shown.name}>
             <Chart {lines} days={data.days} label={shown.name} help={shown.help} show={metric === 'time' ? m => duration(m * 60) : number} least={metric === 'time' ? 2 : 4}>
               {#snippet side()}{#if several && !platform}<div class="pick" role="group" aria-label="Lines in the chart"><button type="button" aria-pressed={by === 'app'} onclick={() => (by = 'app')}>By app</button><button type="button" aria-pressed={by === 'platform'} onclick={() => (by = 'platform')}>By device</button></div>{/if}{/snippet}
             </Chart></div>
           <footer>{several ? 'Someone who uses two apps counts once in “Everyone”, but only when both apps know it is the same person. ' : ''}The dashed end is today.<Counted of={['people', 'fresh', 'visits', 'time', 'change']} /></footer>
         </section>
+        <section class="card" aria-labelledby="now">
+          <header class="line"><h2 id="now">Right now</h2><button type="button" class="button" aria-pressed={!!held} onclick={() => (held = held ? undefined : data)}>{held ? 'Continue' : 'Pause'}</button></header>
+          <p class="live-now"><strong>{number(now!.now)}</strong> {now!.now === 1 ? 'person' : 'people'} in the last 5 minutes</p>
+          {#if sent}<p class="soft small">Everyone, not only the people chosen above.</p>{/if}
+          <ul class="events">{#each now!.recent.slice(0, 6) as r, i (i)}<li><span class="dot"><Icon name={r.platform} /></span><span><span class="sr">{PLATFORM[r.platform]}: </span><strong>{sayEvent(r.name, find(r.app))}</strong><small class="soft">{#if !app}{`${find(r.app)?.name}, `}{/if}<time datetime={new Date(r.at).toISOString()}>{new Date(r.at).toLocaleTimeString('en-GB')}</time></small></span></li>{:else}<li class="soft">Nothing in the last 24 hours</li>{/each}</ul>
+          <Counted of={['now']} />
+        </section>
+        </div>
       {/if}
       {#if !app}
         <section class="card"><header class="line"><div><h2>Apps</h2><p class="soft small">Each app on its own</p></div>{#if owner}<a class="button" href="/add/"><Icon name="plus" />Add app</a>{/if}</header>
-          <div class="scroll"><table><thead><tr><th scope="col">App</th><th scope="col">Used on</th><th scope="col" class="r">People</th><th scope="col" class="r">Change</th><th scope="col" class="r">New people</th><th scope="col" class="r">Visits</th><th scope="col" class="r">Back after 30 days</th><th scope="col" class="r">Typical time</th></tr></thead>
-            <tbody>{#each appRows as { app: a, sum: s } (a.id)}
-              <tr><td><a href={to('/', a.id)}><AppTag app={a} /></a></td><td><Icons on={a.platforms} /></td>
-                {#if !a.connected.length && a.people !== null}<td colspan="6" class="soft">Not connected yet{#if owner}. <a href="/add/?connect={a.id}">Connect it</a>{/if}</td>
-                {:else if platform && !a.platforms.includes(platform)}<td colspan="6" class="soft">Not on {PLATFORM[platform]}</td>
-                {:else if s}<td class="r"><strong>{number(s.people)}</strong></td><td class="r"><Delta value={change(s.people, s.before.people)} /></td><td class="r">{number(s.fresh)}</td><td class="r">{number(s.visits)}</td><td class="r">{s.back[2] === null ? 'Not yet' : `${s.back[2]}%`}</td><td class="r">{duration(s.time)}</td>{/if}</tr>{/each}</tbody></table></div><Counted of={['people', 'change', 'fresh', 'visits', 'back', 'time']} /></section>
+          <div class="scroll"><table><thead><tr><th scope="col">App</th><th scope="col">Used on</th><th scope="col">Day by day</th><th scope="col" class="r">People</th><th scope="col" class="r">Change</th><th scope="col" class="r">New people</th><th scope="col" class="r">Visits</th><th scope="col" class="r">Back after 30 days</th><th scope="col" class="r">Typical time</th></tr></thead>
+            <tbody>{#each appRows as { app: a, part, sum: s } (a.id)}
+              <tr style:--x="var(--app{a.tone})"><td><a href={to('/', a.id)}><AppTag app={a} /></a></td><td><Icons on={a.platforms} /></td>
+                {#if !a.connected.length && a.people !== null}<td colspan="7" class="soft">Not connected yet{#if owner}. <a href="/add/?connect={a.id}">Connect it</a>{/if}</td>
+                {:else if platform && !a.platforms.includes(platform)}<td colspan="7" class="soft">Not on {PLATFORM[platform]}</td>
+                {:else if s}<td>{#if part}<Trend values={part.days.people} />{/if}</td><td class="r"><strong>{number(s.people)}</strong></td><td class="r"><Delta value={change(s.people, s.before.people)} /></td><td class="r">{number(s.fresh)}</td><td class="r">{number(s.visits)}</td><td class="r">{s.back[2] === null ? 'Not yet' : `${s.back[2]}%`}</td><td class="r">{duration(s.time)}</td>{/if}</tr>{/each}</tbody></table></div><Counted of={['people', 'change', 'fresh', 'visits', 'back', 'time']} /></section>
       {/if}
       {#if !nobody}
         <div class="row32">
@@ -330,35 +325,8 @@
 {/if}
 
 <style>
-  .now-counted { grid-column: 1 / -1; }
-  .now-head { display: grid; gap: var(--s1); }
-  .now-title { display: flex; align-items: center; gap: var(--s2); }
-  .now-state {
-    display: inline-flex;
-    align-items: center;
-    gap: .375rem;
-    padding: .125rem .5rem;
-    border-radius: 999px;
-    background: var(--status-bg);
-    border: 1px solid var(--status-border);
-    color: var(--soft);
-    font-size: .75rem;
-    font-weight: var(--label);
-    line-height: 1.3;
-  }
-  .now-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--good);
-    flex: none;
-  }
-  .now-state.paused {
-    color: var(--warn);
-    background: var(--warn-panel);
-    border-color: var(--warn-line);
-  }
-  .now-state.paused .now-dot {
-    background: var(--warn);
-  }
+  .main { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr) 19rem; } .main > .card { display: flex; flex-direction: column; } .main > .card > :global(.counted:last-child) { margin-top: auto; align-self: start; }
+  .live-now { color: var(--soft); } .live-now strong { color: var(--x); font-size: 1.75rem; line-height: 1.2; font-weight: var(--title); letter-spacing: -.02em; }
+  .events li { grid-template-columns: 2rem minmax(0, 1fr); }
+  @media (max-width: 80rem) { .main { grid-template-columns: minmax(0, 1fr); } }
 </style>

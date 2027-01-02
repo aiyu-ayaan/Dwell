@@ -7,7 +7,6 @@
   import { tick } from 'svelte';
   import { api, message, type Places } from '../lib/api';
   import { country, number, percent, PLATFORM } from '../lib/words';
-  import { theme } from '../lib/theme.svelte';
   import type { Context } from './Shell.svelte';
   import Bars from './Bars.svelte';
   import Counted from './Counted.svelte';
@@ -44,12 +43,7 @@
     const mapShades = new Map<string, string>();
     const max = places[0]?.people ?? 0;
     if (!max) return mapShades;
-    const light = theme.resolved === 'light';
-    const [from, to] = light ? [[228, 230, 236], [45, 48, 57]] : [[51, 53, 61], [230, 232, 236]];
-    for (const p of places) {
-      const t = 0.2 + 0.8 * Math.sqrt(p.people / max);
-      mapShades.set(p.place, `rgb(${from.map((a, i) => Math.round(a + (to[i] - a) * t))})`);
-    }
+    for (const p of places) mapShades.set(p.place, `color-mix(in srgb, var(--many) ${Math.round(Math.sqrt(p.people / max) * 100)}%, var(--many-from))`);
     return mapShades;
   });
 
@@ -117,7 +111,7 @@
   <section class="card">
     <header>
       <h2>Where are your people?</h2>
-      <p class="soft small">{theme.resolved === 'light' ? 'Darker' : 'Lighter'} countries have more people. Select one to see its cities.</p>
+      <p class="soft small">Stronger colour means more people. Select one to see its cities.</p>
     </header>
     <div class="where">
       <!-- The list is the way in for keyboards and screen readers, so the shapes are for pointers only. -->

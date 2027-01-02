@@ -138,7 +138,7 @@
     {#if used.length}
       <ul class="tiles">
         {#each used as { app: a, part: s, actions: did } (a.id)}
-          <li class="card">
+          <li class="card" style:--x="var(--app{a.tone})">
             <header class="line">
               <h2 class="with"><Mark app={a} /><a href={to('/reports/', a.id)}>{a.name}</a></h2>
               <Icons on={a.platforms.filter(p => !platform || p === platform)} />

@@ -52,11 +52,11 @@
 
 <style>
   .grid { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.1fr); gap: 1.25rem 2.5rem; align-items: start; } .grid:not(:has(.parts)) { grid-template-columns: auto minmax(0, 32rem); }
-  .sum { display: grid; gap: .5rem; font-size: 1.25rem; } .sum p { font-size: .9375rem; } .sum p.small { font-size: .8125rem; } .sum strong { font-size: 3.25rem; line-height: 1; font-weight: var(--title); letter-spacing: -.04em; }
+  .sum { display: grid; gap: .5rem; font-size: 1.25rem; } .sum p { font-size: .9375rem; } .sum p.small { font-size: .8125rem; } .sum strong { font-size: 2.75rem; line-height: 1.1; font-weight: var(--title); letter-spacing: -.03em; }
   .scores, .parts { display: grid; } .scores li { display: grid; grid-template-columns: .75rem minmax(0, 1fr) 2.5rem 3rem; gap: .75rem; align-items: center; min-height: 1.5rem; } .scores li > :nth-child(n+3) { text-align: right; } .scores .soft { font-size: .8125rem; }
-  .track { height: 6px; margin: 0; border-radius: 3px; background: var(--raised); overflow: hidden; } .track i { position: static; display: block; height: 100%; border-radius: 3px; background: var(--ink); }
+  .track { height: 8px; margin: 0; border-radius: 4px; background: var(--raised); overflow: hidden; } .track i { position: static; display: block; height: 100%; border-radius: 4px; background: var(--star); }
   .parts { border-left: 1px solid var(--hair); padding-left: 2.5rem; } .parts li { display: grid; grid-template-columns: minmax(0, 1fr) auto 6rem; gap: .5rem 1rem; align-items: center; min-height: 2.125rem; } .parts li > :last-child { text-align: right; } .parts .with { gap: .5rem; } .parts :global(.tag) { white-space: normal; overflow-wrap: anywhere; }
-  .brief { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; } .brief strong { font-size: 1.75rem; line-height: 1.2; font-weight: var(--title); letter-spacing: -.03em; }
+  .brief { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; } .brief strong { font-size: 1.75rem; line-height: 1.2; font-weight: var(--title); }
   @media (max-width: 72rem) { .grid, .grid:not(:has(.parts)) { grid-template-columns: auto minmax(0, 1fr); } .parts { grid-column: 1 / -1; border-left: 0; padding-left: 0; border-top: 1px solid var(--hair); padding-top: .75rem; } }
   @media (max-width: 34rem) { .grid, .grid:not(:has(.parts)) { grid-template-columns: minmax(0, 1fr); } .parts li { grid-template-columns: minmax(0, 1fr) auto; } .parts li > :last-child { grid-column: 1 / -1; text-align: left; margin-top: -.5rem; padding-bottom: .5rem; } }
 </style>
