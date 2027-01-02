@@ -81,6 +81,20 @@ claude mcp add --transport http dwell https://your.domain/mcp --header "Authoriz
 
 A token reads, or reads and changes, and never more than its member. It ends when it is removed, when the member is removed, and when their password or second factor changes. Agents can make an app and check its connection. They get no tools for single people's data, the team, sign-in or privacy settings, more keys for an app or deleting apps. What an agent reads, including feedback that users wrote, goes to the company that runs the agent.
 
+## Notifications for new feedback
+
+An owner can add Discord, ntfy or email in Settings, Notifications. Dwell sends a test message first and saves the channel only if it went through.
+
+| Kind | Needs |
+| --- | --- |
+| Discord | The address of a webhook: in Discord under the settings of the channel, Integrations, Webhooks |
+| ntfy | The address of the topic with `https://`, and a token if the topic is protected |
+| Email | An SMTP server with TLS: port 465, or another port with STARTTLS |
+
+The `admin` service sends, so it needs a way out to the service. The text of the feedback goes to that service, but never who wrote it, where or on which device. If a service is down, Dwell tries again for a day. The page shows the last error.
+
+An ntfy or mail server in your own network must be in `LOGIN_NETWORKS`.
+
 ## Backups
 
 `./deploy/backup.sh` saves PostgreSQL completely and of ClickHouse what is new since the backup before. It runs while Dwell runs. **Nothing runs it by itself.** Once a day is enough, for example with `crontab -e`, as a user that may use Docker:
@@ -152,7 +166,7 @@ Versions of the server have tags like `server-v1.2.3` on GitHub, apart from thos
 | `DWELL_SECRET_KEY` | none, needed | `admin`, `intake`, `sign-in-key`: encrypts stored credentials, the secrets of second factors and the keys for sign-ins, and hashes the IDs of deleted users. The same everywhere |
 | `DWELL_PUBLIC_URL` | `https://localhost:8443` | `admin`, `invite-owner`: links, callbacks, and the only page that may send changes |
 | `TRUSTED_PROXIES` | `127.0.0.0/8` | `intake`: networks whose `X-Forwarded-For` is believed |
-| `LOGIN_NETWORKS` | none | `admin`: networks besides the public internet in which login services of apps may be, for example `10.1.2.0/24`. It never reads from others. Their HTTPS certificate must be one that computers trust |
+| `LOGIN_NETWORKS` | none | `admin`: networks besides the public internet in which login services of apps, ntfy and mail servers may be, for example `10.1.2.0/24`. It never reads from others. Their HTTPS certificate must be one that computers trust |
 | `ADMIN_FILES` | `admin/dist` | `admin`: folder of the built admin app |
 | `LOCATION_FILE` | `server/data/city.mmdb` | `intake` |
 | `MAX_ACTIVE` | `1000` | `intake`: requests handled at once, for each copy |

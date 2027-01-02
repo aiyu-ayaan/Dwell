@@ -93,6 +93,8 @@ The words changed with the mockups on 2026-12-21 (proposed): what other document
 | Message state | What one person did with one campaign |
 | Connection | Service, encrypted credentials, last import, last error |
 | Imported metric | Source, day, metric, dimensions, value |
+| Channel | Discord, ntfy or email address for news to the team, encrypted; paused, last error |
+| Waiting message | One piece of feedback that a channel still has to get |
 | Team member | Role: owner, editor or viewer, for all apps or single apps |
 | Audit entry | Who changed or viewed what, and when |
 
@@ -154,6 +156,17 @@ The company sees each app alone, or all apps as one.
 ## Live data
 
 The admin app and running apps get changes over a WebSocket. Events still travel in batches with a receipt. See [10-live-data.md](10-live-data.md).
+
+## Notifications for the team
+
+An owner adds up to 20 channels for the whole installation: a Discord webhook, an ntfy topic or an email address over SMTP.
+
+- The intake writes the feedback and one waiting line for each channel in one statement, so nothing is lost while a service is down, and the app never waits for it. Only new feedback of live apps counts. A paused channel gets no lines.
+- The admin service looks every 5 seconds. Lines are claimed in the database, so several copies never send at once. A crash right after sending can send a message twice.
+- One message holds up to 10 pieces of feedback, an email up to 50. After a message the channel rests for 5 seconds, email for 5 minutes. After a failure it waits 1 to 60 minutes, and gives up what is older than a day.
+- A channel is saved only after a test message went through. Its address and password are encrypted and never shown again.
+- Discord accepts only Discord's own hosts, and mentions are off. ntfy needs HTTPS, and email always uses TLS. Both follow the rule for private networks.
+- The text that people wrote goes to the chosen service. The person, place and device do not.
 
 ## Reliability
 
