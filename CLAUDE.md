@@ -89,7 +89,7 @@ Proposed unless marked as decided.
 - Click rate is opened divided by shown, never by sent.
 - Settings and controls belong to one app. "All apps" compares them and never edits several at once.
 - Show live data wherever the source allows it, and say clearly when a page is not live. Events still go in batches with a receipt, never only over the WebSocket.
-- Use a visitor's address only to find the place, then drop it. Never store or log it, also not in nginx. A place with fewer than 10 people is not named.
+- Use a visitor's address only to find the place, then drop it. Never store or log it, also not in nginx. A place with fewer than 10 people is not named, except countries on request: in the order of the alphabet, without numbers.
 - Screens use everyday words. The developer's name for a thing comes second, in small letters.
 - Every admin route asks `access.rs` and has a line in the table of `server/tests/admin/access.rs`.
 - Never connect a login to a person by email address. Only by invite or while signed in.

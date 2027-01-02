@@ -29,6 +29,7 @@ The sample is small, and home and mobile connections were not tested. They are u
 
 - Each app has its own setting: off, country, region or city.
 - A place with fewer than 10 people is not named. If only one place would be hidden, the next smallest is hidden with it, because the missing number would give it away.
+- **Names on request** (owner, 2027-01-02): a button on the page names the countries with fewer than 10 people and marks them on the map. They stand in the order of the alphabet, without a number for each. Cities and regions stay hidden.
 - A person counts in one country: the one used on most days. So countries add up to all people.
 - Place never links two devices to one person.
 - Places are part of a person's data. They are exported and deleted with it.

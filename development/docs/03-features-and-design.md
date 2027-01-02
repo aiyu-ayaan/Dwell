@@ -41,6 +41,7 @@ Dwell is the internal admin app of a product company. One place holds all its pr
 | Adoption | Users per feature and per app version |
 | Funnel | Share of users who complete ordered steps. The time limit counts from the first step to the last |
 | Custom field | A detail in the `props` of an event. For each value: distinct people who sent it, and how many events had it. If every value is a number, also lowest, median, average, highest and sum over events |
+| Rating | Average of the stars from 1 to 5. The newest rating of each install counts, over all days, also if it is marked as done. Stars that came with a problem or an idea do not count |
 
 - A few long sessions distort an average, so the median always stands beside it.
 - A person counts once across platforms only after signing in. Otherwise each install counts. Reports show the signed-in share.
@@ -112,31 +113,33 @@ The owner asked on 2026-12-21 that people without a technical job understand eve
 | Adoption | Which version do people have? |
 | Config key, rule, default | Control, line, everyone else |
 | Event | What people do |
+| Rating | Average stars, for each app and platform, with the number of each score |
 | Event property | Custom field, a card on the dashboard of the app. “Add custom field” is there and in “All apps”, where it asks for the app first. A team ticks ready-made fields or makes its own. The app still has to send them |
 | Remote config | Controls. The developer's name stands beside it in the menu |
 
 ## Visual direction
 
-The look uses Learn's colours and type, laid out as a dense product dashboard. Mockups: [../mockups](../mockups). They wait for the owner's approval.
+A calm charcoal frame, and the colour is in the data: key numbers, charts, bars, the map and the signs in the menu. Decided by the owner on 2027-01-02. It replaces the greys of Learn and the rule that ink is the only accent. The mockups in [../mockups](../mockups) show the look before it. All tokens: [13-design-system.md](13-design-system.md).
 
-- **Colours:** the neutral greys and text colours from `learn/src/styles/global.css`: page `#15161a`, card `#1d1e22`, raised `#282a30`, hover `#34363e`, ink `#f4f4f2`, soft `#a9acb8`, focus `#8cbcff`, good `#6fd69a`.
-- **Type:** Mona Sans at normal width. Learn's wide, heavy headings looked clumsy at dashboard size. Atkinson Hyperlegible Mono for IDs, keys and event names.
-- **Not copied:** course colours and the memory-drawing colours. They have a meaning in Learn that does not exist here.
-- **Different:** tighter spacing and smaller headings, because an admin app shows more at once. Equal-width digits only in long tables.
+- **Frame, dark:** page `#161718`, menu `#1b1c1e`, card `#212325`, raised `#2c2e31`, ink `#f4f4f3`, soft `#b4b7bb`. **Light:** page `#f4f4f3`, white cards, ink `#1d1f21`, soft `#55595e`.
+- **Main button and focus:** green, `#43d9a3` in the dark theme and `#0b7a55` in the light one.
+- **Each page has one data colour:** Overview blue, reports teal, devices cyan, places green, people rose, controls amber, feedback orange, settings slate.
+- **Type:** Mona Sans at normal width. Wide, heavy headings looked clumsy at dashboard size. Atkinson Hyperlegible Mono for IDs, keys and event names.
+- **Dense:** tight spacing and small headings, because an admin app shows more at once. Equal-width digits only in long tables.
 - **Main idea:** three platform lanes, always in the order web, desktop, Android. They show the overlap on Overview, the devices on a person's page, and who gets a value in Config.
-- **Charts, proposed:** web `#338ced`, desktop `#e76624`, Android `#00a888`, everyone in ink. Apps use pale blue `#7cc4d4`, amber `#d28e05` and pink `#e24d8b`, always with their first letter. Both sets pass the contrast and red-green checks on the card colour. Blue and green are close for the rare blue-yellow colour blindness, so a platform always has its icon and name too.
-- **Shares and heat tables** use greys, because each colour already means a platform.
+- **Charts:** web, desktop and Android each keep one colour on every page, and everyone is ink. Six colours for apps take turns, always with the app's icon or first letter. Blue and green are close for the rare blue-yellow colour blindness, so a platform always has its icon and name too.
+- **Shares, heat tables and the map** use steps of the page's colour. Stronger means more, and the number stands beside it.
 
 **Skills for UI work.** Every mockup and screen is made with two skills, loaded before the work starts:
 
 - `/ui-ux-pro-max` for layout, accessibility, charts and checks of states and contrast
 - `/frontend-design:frontend-design` for the overall look, so that it does not feel like a template
 
-Both give advice in general terms. This document decides: Learn's colours and type stay, whatever a skill suggests.
+Both give advice in general terms. This document decides, whatever a skill suggests.
 
-**No purple** anywhere, decided by the owner on 2026-12-22. Ink is the accent: the main button, the chosen tab and the chosen menu item.
+**No purple** anywhere, decided by the owner on 2026-12-22. No illustrations, pastel headers or round toy fonts either: the owner found them too much like a cartoon.
 
-Rules kept from Learn: no gradients or glow, no grids of identical cards, no labels in capitals, no motion that nobody started, and never colour as the only signal. Every chart has a table form. WCAG 2.2 AA contrast.
+Other rules: no gradients or glow, no grids of identical cards, no labels in capitals, no motion that nobody started, and never colour as the only signal. Every chart has a table form. WCAG 2.2 AA contrast.
 
 Every screen also needs its empty, loading, error and "import is late" state.
 
@@ -145,3 +148,10 @@ Every screen also needs its empty, loading, error and "import is late" state.
 - An app can be a development app, chosen when it is added or in its settings. It is listed only in development mode and is never counted with live apps.
 - Feedback shows the system, its version, the device model or browser, and the language. Feedback from older libraries has none.
 - The browser tab shows the chosen app's icon or letter, and the Dwell logo for "All apps".
+
+## Ratings, notifications for the team and small countries (02.01.2027)
+
+- **Rating:** the feedback page shows the live average of each app and platform, with the number of each score and the ratings of the last 30 days. Definition: the table under "Analytics".
+- **Notifications for the team:** an owner can add Discord, ntfy or email in the settings. Each new piece of feedback of a live app is sent there: app, kind, stars, text, platform and version. Never the person, place or device. This is not about messages to the people who use the apps, see [08-notifications.md](08-notifications.md). How it works: [02-architecture.md](02-architecture.md#notifications-for-the-team).
+- **Countries with fewer than 10 people** are named when somebody asks for them, see [11-location.md](11-location.md#rules).
+- **Development apps** that still count as live apps because of their age get a hint in the list of apps, with a way to change it.
