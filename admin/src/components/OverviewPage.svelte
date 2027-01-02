@@ -19,6 +19,7 @@
   import Icons from './Icons.svelte';
   import Overlap from './Overlap.svelte';
   import Plat from './Plat.svelte';
+  import Ratings from './Ratings.svelte';
   import Stay from './Stay.svelte';
 
   let { apps, app, dev, owner, days, platform, platforms, sent, query, to }: Context = $props();
@@ -284,6 +285,7 @@
           <section class="card"><header><h2>How long do people stay?</h2><p class="soft small">Typical time on a day they use it</p></header><Stay parts={data.platforms} /><Counted of={['time', 'most', 'average']} /></section>
           <section class="card"><header class="line"><h2>Latest feedback</h2><a class="link" href={to('/feedback/')}>View all</a></header>
             {#if sent}<p class="soft small">From everyone, not only from the people chosen above.</p>{/if}
+            <Ratings {apps} {app} {dev} {platform} brief />
             {#if feedback}
               {#if recentFeedback.length}<ul class="rows">{#each recentFeedback as f (f.app + f.id)}<li><p>{f.message || `Rated ${f.score} of 5`}</p><div class="meta">{#if !app}<AppTag app={find(f.app)} />{/if}<Plat on={f.platform} text="{PLATFORM[f.platform]} {f.version}" /><span>{when(f.at)}</span></div></li>{/each}</ul>{:else}<p class="soft">Nothing new.</p>{/if}
             {:else if feedbackError}
