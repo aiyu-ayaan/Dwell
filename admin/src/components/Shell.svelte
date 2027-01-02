@@ -18,7 +18,7 @@
   import { DWELL_ICON, letterIcon } from '../lib/favicon';
   import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
   import { toast } from '../lib/toast.svelte';
-  import { number, PLATFORM, PLATFORMS } from '../lib/words';
+  import { looksDev, number, PLATFORM, PLATFORMS } from '../lib/words';
   import Blank from './Blank.svelte';
   import FieldFilter, { type Sent } from './FieldFilter.svelte';
   import Icon, { type IconName } from './Icon.svelte';
@@ -53,6 +53,8 @@
   const app = $derived(apps.find(a => a.id === chosen)), owner = $derived(me?.member.role === 'owner');
   // Only the address says it, so that test numbers are never shown to somebody who did not ask for them.
   const dev = $derived(app ? app.dev : askedDev), shown = $derived(apps.filter(a => a.dev === dev)), devApps = $derived(apps.filter(a => a.dev).length);
+  // Made before there were development apps, or added without the choice. Only people who may change it are told.
+  const misfiled = $derived(apps.filter(a => !a.dev && a.role !== 'viewer' && looksDev(a.name)).length);
   const allHref = (path: string, d = dev) => d ? `${path}?dev=true` : path;
   const news = $derived((app ? [app] : shown).reduce((n, a) => n + a.open_feedback, 0));
   const platforms = $derived(PLATFORMS.filter(p => (app ? [app] : shown).some(a => a.platforms.includes(p))));
@@ -265,9 +267,10 @@
           <Icon name="updown" />
         </summary>
         <div class="drop">
-          <ul><li><a href={allHref(here)} aria-current={app ? undefined : 'true'}><span class="mark all" aria-hidden="true"><Icon name="apps" /></span><span><strong>{dev ? 'All development apps' : 'All apps'}</strong><small>Next to each other, and together</small></span>{#if !app}<Icon name="check" />{/if}</a></li></ul>
+          <ul><li><a href={allHref(here)} aria-current={app ? undefined : 'true'}><span class="mark all" aria-hidden="true"><Icon name="apps" /></span><span><strong>{dev ? 'All development apps' : 'All apps'}</strong><small>{shown.length} together</small></span>{#if !app}<Icon name="check" />{/if}</a></li></ul>
           <ul>{#each shown as a (a.id)}<li><a href={to(here, a.id)} aria-current={a === app ? 'true' : undefined}><Mark app={a} /><span><strong>{a.name}</strong><small>{said(a)}</small></span>{#if a === app}<Icon name="check" />{/if}</a></li>{/each}</ul>
           {#if devApps || dev}<a class="add" href={allHref(here, !dev)}><Icon name={dev ? 'back' : 'devices'} />{dev ? 'Back to live apps' : `Development apps (${devApps})`}</a>{/if}
+          {#if misfiled && !dev}<a class="add" href="/settings/"><Icon name="warn" /><span>Move {misfiled === 1 ? 'an app' : `${misfiled} apps`} to development<small>Named “dev”, but counted as live</small></span></a>{/if}
           {#if owner}<a class="add" href="/add/"><Icon name="plus" />Add app</a>{/if}
         </div>
       </details>

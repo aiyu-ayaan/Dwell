@@ -5,7 +5,7 @@
 
 <script lang="ts">
   import { tick } from 'svelte';
-  import type { Places } from '../lib/api';
+  import { api, message, type Places } from '../lib/api';
   import { country, number, percent, PLATFORM } from '../lib/words';
   import { theme } from '../lib/theme.svelte';
   import type { Context } from './Shell.svelte';
@@ -23,6 +23,17 @@
   let back = $state<HTMLButtonElement>();
   let list = $state<HTMLElement>();
   let mapRect: DOMRect | undefined;
+  let showFew = $state(false), few = $state.raw<string[]>(), fewError = $state('');
+  // Asked for only when somebody wants to see them, and again with every fresh number or other choice at the top.
+  $effect(() => {
+    void data;
+    if (!showFew) return;
+    const path = `/reports/places?${query}&small=true`;
+    let old = false;
+    api<Places | null>('GET', path).then(d => { if (!old) { few = [...d?.small_places ?? []].sort((a, b) => country(a).localeCompare(country(b))); fewError = ''; } }, e => { if (!old) { few = undefined; fewError = message(e); } });
+    return () => { old = true; };
+  });
+  const fewOnMap = $derived(new Set(showFew && data?.small ? few : []));
 
   const places = $derived(data?.places ?? []);
   const count = $derived(new Map(places.map(p => [p.place, p.people])));
@@ -114,18 +125,18 @@
       <div class="map" bind:this={map} onpointerenter={enter} onpointermove={move} onpointerleave={leave} onclick={e => { const c = (e.target as SVGElement).dataset?.c; if (c && count.has(c)) pick(c); }}>
         <svg viewBox="0 0 1000 436" role="img" aria-label="World map. The list beside it has the same numbers.">
           {#each WORLD_OTHER as d, i (i)}<path {d} fill="var(--none)" />{/each}
-          {#each WORLD_COUNTRIES as [c, d] (c)}<path data-c={c} {d} fill={shades.get(c) ?? 'var(--none)'} class={[count.has(c) && 'some', (c === open || c === hint) && 'open']} />{/each}
+          {#each WORLD_COUNTRIES as [c, d] (c)}<path data-c={c} {d} fill={shades.get(c) ?? (fewOnMap.has(c) ? 'var(--few)' : 'var(--none)')} class={[count.has(c) && 'some', (c === open || c === hint) && 'open']} />{/each}
         </svg>
         {#if tip}
           <div class="tip" style:left="{tip.x}px" style:top="{tip.y}px">
             <strong>{country(tip.code)}</strong>
             <div>
-              <span>{count.has(tip.code) ? `${number(count.get(tip.code)!)} people` : 'Nobody, or fewer than 10'}</span>
+              <span>{count.has(tip.code) ? `${number(count.get(tip.code)!)} people` : fewOnMap.has(tip.code) ? 'A few people' : few && showFew ? 'Nobody' : 'Nobody, or fewer than 10'}</span>
               {#if count.has(tip.code)}<b>{percent(count.get(tip.code)!, total)}</b>{/if}
             </div>
           </div>
         {/if}
-        <div class="scale" aria-hidden="true"><span>Fewer</span><i></i><span>More</span><span class="none"></span><span>Nobody, or fewer than 10</span></div>
+        <div class="scale" aria-hidden="true"><span>Fewer</span><i></i><span>More</span>{#if fewOnMap.size}<span class="none few"></span><span>A few</span><span class="none"></span><span>Nobody</span>{:else}<span class="none"></span><span>Nobody, or fewer than 10</span>{/if}</div>
       </div>
       <div bind:this={list}>
         {#if open}
@@ -159,11 +170,27 @@
             {/each}
           </ul>
           {#if data.small || data.unknown}<Bars {total} rows={[{ name: 'Countries with fewer than 10 people', people: data.small }, { name: 'Not known', people: data.unknown }].filter(p => p.people)} />{/if}
+          {#if data.small}
+            <button type="button" class="button" aria-expanded={showFew} aria-controls="few" onclick={() => (showFew = !showFew)}>{showFew ? 'Hide' : 'Show'} the countries with fewer than 10</button>
+            <div id="few" hidden={!showFew}>
+              {#if fewError}<p class="bad" role="alert">{fewError}</p>
+              {:else if few}<p class="soft small">{few.length === 1 ? 'One country' : `${few.length} countries`}, {number(data.small)} people together. In the order of the alphabet, without a number for each.</p><ul class="few">{#each few as c (c)}<li>{country(c)}</li>{/each}</ul>
+              {:else}<p class="soft small" role="status">Loading</p>{/if}
+            </div>
+          {/if}
         {/if}
-        <p class="soft small">Places with fewer than 10 people are not named, so that nobody can be picked out.</p>
+        {#if open || !data.small}<p class="soft small">Places with fewer than 10 people are not named, so that nobody can be picked out.</p>{/if}
       </div>
     </div>
     <footer>Dwell looks this up from the internet address when an app connects, and does not keep the address. The country is reliable. The city is only near, and can be wrong. Someone using a VPN appears somewhere else. <a href="https://db-ip.com" rel="noreferrer">IP Geolocation by DB-IP</a></footer>
     <Counted of={['people', 'place']} />
   </section>
 {/if}
+
+<style>
+  #few { display: grid; gap: .5rem; } #few[hidden] { display: none; }
+  .few:is(ul) { columns: 2; column-gap: 1.25rem; } .few li { padding: .2rem 0; break-inside: avoid; overflow-wrap: anywhere; }
+  .scale .few { background: var(--few); } .scale .none + span + .none { margin-left: .25rem; }
+  /* The list is longer than the map, so the map stays in view beside it. */
+  @media (min-width: 72.01rem) { .map { position: sticky; top: calc(var(--bar-h) + var(--s4)); } }
+</style>
