@@ -11,17 +11,30 @@ pub struct Filter { app: Option<i32>, #[serde(default)] done: bool, #[serde(defa
 
 type Row = (i32, Uuid, String, Option<i16>, String, String, String, String, chrono::DateTime<chrono::Utc>, String, String, String, String);
 
-pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Query(filter): Query<Filter>) -> Result<Json<Value>, Error> {
+/// The chosen app, or all that the person may see: either the development apps or the others.
+async fn readable(admin: &Admin, member: &Member, filter: &Filter) -> Result<Vec<i32>, Error> {
     if let Some(app) = filter.app { member.require_in(Permission::ReadApp, app)? }
-    // Asked for by app, so that hidden apps do not use up the limit.
     let all: Vec<i32> = sqlx::query_scalar("SELECT id FROM app WHERE $1::int IS NOT NULL OR dev = $2").bind(filter.app).bind(filter.dev).fetch_all(&admin.pg).await?;
-    let apps: Vec<i32> = all.into_iter().filter(|a| filter.app.is_none_or(|f| f == *a) && member.role_in(*a).is_some()).collect();
+    Ok(all.into_iter().filter(|a| filter.app.is_none_or(|f| f == *a) && member.role_in(*a).is_some()).collect())
+}
+
+pub async fn list(State(admin): State<Arc<Admin>>, member: Member, Query(filter): Query<Filter>) -> Result<Json<Value>, Error> {
+    // Asked for by app, so that hidden apps do not use up the limit.
+    let apps = readable(&admin, &member, &filter).await?;
     // shortcut: only the newest 200, add pages when a team has more
     let rows: Vec<Row> = sqlx::query_as("SELECT app_id, id, kind, score, message, platform, version, country, received_at, system, system_version, device, language FROM feedback WHERE app_id = ANY($1) AND (done_at IS NOT NULL) = $2 ORDER BY received_at DESC LIMIT 200")
         .bind(apps).bind(filter.done).fetch_all(&admin.pg).await?;
     Ok(Json(rows.into_iter().map(|(app, id, kind, score, message, platform, version, country, at, system, system_version, device, language)| json!({
         "app": app, "id": id, "kind": kind, "score": score, "message": message, "platform": platform, "version": version, "country": country, "at": at.to_rfc3339(),
         "system": system, "system_version": system_version, "device": device, "language": language })).collect()))
+}
+
+/// Ratings for each app, platform and score. The newest rating of each device counts, so nobody counts twice. Marking one as done changes nothing.
+pub async fn ratings(State(admin): State<Arc<Admin>>, member: Member, Query(filter): Query<Filter>) -> Result<Json<Value>, Error> {
+    let apps = readable(&admin, &member, &filter).await?;
+    let rows: Vec<(i32, String, i16, i64, i64)> = sqlx::query_as("SELECT app_id, platform, score, count(*), count(*) FILTER (WHERE received_at > now() - interval '30 days') FROM (SELECT DISTINCT ON (app_id, install) app_id, platform, score, received_at FROM feedback WHERE app_id = ANY($1) AND kind = 'rating' AND score IS NOT NULL ORDER BY app_id, install, received_at DESC, id) newest GROUP BY app_id, platform, score ORDER BY app_id, platform, score")
+        .bind(apps).fetch_all(&admin.pg).await?;
+    Ok(Json(rows.into_iter().map(|(app, platform, score, count, recent)| json!({ "app": app, "platform": platform, "score": score, "count": count, "recent": recent })).collect()))
 }
 
 #[derive(Deserialize)]

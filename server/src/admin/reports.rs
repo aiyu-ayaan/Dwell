@@ -341,7 +341,9 @@ pub async fn devices(State(admin): State<Arc<Admin>>, member: Member, Query(rang
 }
 
 #[derive(Deserialize)]
-pub struct Where { country: Option<String> }
+pub struct Where { country: Option<String>,
+    /// Also name the countries with few people, without a number for each.
+    #[serde(default)] small: bool }
 
 /// Each person is in one place: the one of most days. So places add up to all people.
 pub async fn places(State(admin): State<Arc<Admin>>, member: Member, Query(range): Query<Range>, Query(at): Query<Where>) -> Result<Json<Value>, Error> {
@@ -360,5 +362,12 @@ pub async fn places(State(admin): State<Arc<Admin>>, member: Member, Query(range
     // One hidden place would be given away by the missing number.
     if hidden.len() == 1 && let Some(next) = named.pop() { hidden.push(next) }
     let sum = |list: &[Place]| list.iter().map(|p| p.people).sum::<u64>();
-    Ok(Json(json!({ "small": sum(&hidden), "unknown": sum(&unknown), "places": named })))
+    let mut answer = json!({ "small": sum(&hidden), "unknown": sum(&unknown), "places": named });
+    // Only countries, never cities. In the order of the alphabet, because the order by people would say who has more.
+    if at.small && at.country.is_none() {
+        let mut names: Vec<_> = hidden.iter().map(|p| &p.place).collect();
+        names.sort();
+        answer["small_places"] = json!(names);
+    }
+    Ok(Json(answer))
 }

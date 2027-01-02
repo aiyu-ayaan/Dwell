@@ -19,6 +19,8 @@ dwell-contract = { path = "../contract" }
 getrandom = "0.4.4"
 hmac = "0.13.0"
 ipnet = "2"
+# Email to the team about new feedback. The same TLS as reqwest.
+lettre = { version = "0.11.27", default-features = false, features = ["aws-lc-rs", "builder", "rustls-platform-verifier", "smtp-transport", "tokio1-rustls"] }
 maxminddb = "0.34"
 qrcodegen = "1.8.0"
 redis = { version = "1", features = ["tokio-comp", "connection-manager", "streams"] }

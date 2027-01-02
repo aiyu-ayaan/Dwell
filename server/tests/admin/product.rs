@@ -84,6 +84,31 @@ async fn feedback_is_read_marked_and_deleted_only_in_ones_own_apps() {
     s.stop().await;
 }
 
+#[tokio::test]
+async fn ratings_count_the_newest_of_each_device() {
+    let s = Server::start().await;
+    let mut owner = s.owner().await;
+    let mut apps = vec![];
+    for (name, dev) in [("A", false), ("B", false), ("Test", true)] { apps.push(owner.json(Method::POST, "/api/apps", json!({ "name": name, "platforms": ["web", "android"], "dev": dev })).await["id"].as_i64().unwrap() as i32); }
+    let (anna, ben, cleo) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    for (app, install, kind, score, platform, days_ago, done) in [
+        (apps[0], anna, "rating", Some(1i16), "web", 50, false), (apps[0], anna, "rating", Some(5), "web", 40, true), // changed her mind, and the team is done with it
+        (apps[0], ben, "rating", Some(5), "web", 1, false), (apps[0], cleo, "rating", Some(2), "android", 1, false),
+        (apps[0], cleo, "problem", Some(1), "android", 0, false), // not a rating
+        (apps[1], anna, "rating", Some(3), "web", 1, false), (apps[2], anna, "rating", Some(1), "web", 1, false)] {
+        sqlx::query("INSERT INTO feedback (app_id, id, install, kind, score, message, platform, version, country, received_at, done_at) VALUES ($1, $2, $3, $4, $5, '', $6, '1', '', now() - make_interval(days => $7), CASE WHEN $8 THEN now() END)")
+            .bind(app).bind(Uuid::new_v4()).bind(install).bind(kind).bind(score).bind(platform).bind(days_ago).bind(done).execute(&s.pg).await.unwrap();
+    }
+    let row = |app: i32, platform: &str, score: i32, count: i32, recent: i32| json!({ "app": app, "platform": platform, "score": score, "count": count, "recent": recent });
+    let first = [row(apps[0], "android", 2, 1, 1), row(apps[0], "web", 5, 2, 1)];
+    assert_eq!(owner.get(&format!("/api/feedback/ratings?app={}", apps[0])).await, json!(first));
+    assert_eq!(owner.get("/api/feedback/ratings").await, json!([first[0], first[1], row(apps[1], "web", 3, 1, 1)]), "without the development app");
+    assert_eq!(owner.get("/api/feedback/ratings?dev=true").await, json!([row(apps[2], "web", 1, 1, 1)]));
+    let mut viewer = s.member(&mut owner, json!({ "apps": { apps[1].to_string(): "viewer" } })).await;
+    assert_eq!(viewer.get("/api/feedback/ratings").await, json!([row(apps[1], "web", 3, 1, 1)]), "only ones own apps");
+    s.stop().await;
+}
+
 /// Counted by hand. ClickHouse is shared between tests, so the app gets a random ID.
 #[tokio::test]
 async fn numbers_match_a_hand_count() {
@@ -139,6 +164,8 @@ async fn numbers_match_a_hand_count() {
     assert!(d["actions"].as_array().unwrap().contains(&json!({ "app": id, "platform": "web", "name": "open", "people": 11.0 })));
     let places = owner.get("/api/reports/places?days=7").await;
     assert_eq!(places, json!({ "places": [], "small": 11, "unknown": 1 }), "each person once, and small places without a name");
+    assert_eq!(owner.get("/api/reports/places?days=7&small=true").await, json!({ "places": [], "small": 11, "unknown": 1, "small_places": ["DE", "FR", "PT"] }), "their names when asked, without a number for each");
+    assert!(owner.get("/api/reports/places?days=7&small=true&country=PT").await.get("small_places").is_none(), "never cities");
     assert_eq!(owner.status(Method::GET, "/api/reports/places?country=de'", Value::Null).await, 400);
 
     let people = owner.get("/api/people?days=7").await;

@@ -21,7 +21,8 @@ pub async fn save(State(intake): State<Arc<Intake>>, ConnectInfo(peer): ConnectI
     if !good(&f) { return StatusCode::UNPROCESSABLE_ENTITY.into_response() }
     let country = intake.place(peer, &headers, &app).country.unwrap_or_default();
     let kind = match f.kind { FeedbackKind::Problem => "problem", FeedbackKind::Idea => "idea", FeedbackKind::Rating => "rating", FeedbackKind::Other => "other" };
-    let saved = sqlx::query("INSERT INTO feedback (app_id, id, install, kind, score, message, platform, version, country, system, system_version, device, language) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING")
+    // In one step with what the team is told, so neither is there without the other. A repeated one saves nothing and tells nobody.
+    let saved = sqlx::query("WITH saved AS (INSERT INTO feedback (app_id, id, install, kind, score, message, platform, version, country, system, system_version, device, language) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING RETURNING app_id, id) INSERT INTO channel_waiting (channel_id, app_id, feedback_id) SELECT c.id, s.app_id, s.id FROM saved s JOIN app a ON a.id = s.app_id AND NOT a.dev CROSS JOIN channel c WHERE NOT c.paused")
         .bind(app.id).bind(f.id).bind(f.install).bind(kind).bind(f.score).bind(f.message.trim()).bind(f.platform.name()).bind(&f.version).bind(country)
         .bind(short(&f.system)).bind(short(&f.system_version)).bind(if app.anonymous { String::new() } else { short(&f.device) }).bind(short(&f.language)).execute(&intake.pg).await;
     match saved {

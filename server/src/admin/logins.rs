@@ -16,7 +16,7 @@ const MAX_ANSWER: usize = 256 * 1024;
 
 #[derive(thiserror::Error, Debug)]
 #[error("{0} is not on the public internet, see LOGIN_NETWORKS")]
-struct Inside(String);
+pub(super) struct Inside(String);
 
 /// Reads from addresses that people entered. It reaches the public internet and `networks`, and follows no redirects.
 #[derive(Clone)]
@@ -49,11 +49,26 @@ impl Reader {
         Ok(Self { http, allowed })
     }
 
-    async fn get<T: DeserializeOwned>(&self, url: &str) -> anyhow::Result<T> {
+    fn may(&self, url: &str) -> anyhow::Result<()> {
         encrypted(url)?;
         // An address made of numbers is never looked up.
-        let ip = Url::parse(url)?.host_str().and_then(|h| h.trim_matches(['[', ']']).parse::<IpAddr>().ok());
-        if ip.is_some_and(|ip| !self.allowed.contains(ip)) { return Err(Inside(url.into()).into()) }
+        let url = Url::parse(url)?;
+        let host = url.host_str().unwrap_or_default();
+        if host.trim_matches(['[', ']']).parse().is_ok_and(|ip| !self.allowed.contains(ip)) { return Err(Inside(host.into()).into()) }
+        Ok(())
+    }
+
+    /// To an address that people entered, with the same limits.
+    pub(super) fn post(&self, url: &str) -> anyhow::Result<reqwest::RequestBuilder> { self.may(url)?; Ok(self.http.post(url)) }
+
+    /// For what is not HTTP: the first address of a name that may be reached.
+    pub(super) async fn address(&self, host: &str) -> anyhow::Result<IpAddr> {
+        let mut found = tokio::net::lookup_host((host, 0)).await.with_context(|| format!("{host} was not found"))?;
+        found.find(|a| self.allowed.contains(a.ip())).map(|a| a.ip()).ok_or_else(|| Inside(host.into()).into())
+    }
+
+    async fn get<T: DeserializeOwned>(&self, url: &str) -> anyhow::Result<T> {
+        self.may(url)?;
         let mut answer = self.http.get(url).header(header::ACCEPT, "application/json").send().await?;
         ensure!(answer.status() == StatusCode::OK, "{url} answered {}", answer.status());
         let mut body = vec![];

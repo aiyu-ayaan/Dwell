@@ -5,6 +5,7 @@ mod agents;
 mod apps;
 mod backend;
 mod builds;
+mod channels;
 mod controls;
 mod error;
 mod events;
@@ -56,6 +57,7 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
     let networks = settings::env("LOGIN_NETWORKS", "").split(',').map(str::trim).filter(|n| !n.is_empty()).map(|n| n.parse()).collect::<Result<_, _>>()?;
     let admin = Admin::new(pg.clone(), secret::Key::from_env()?, &public_url())?.reaching(networks)?;
     tokio::spawn(admin.logins.clone().keep_reading(pg.clone()));
+    tokio::spawn(channels::keep_sending(pg.clone(), secret::Key::from_env()?, admin.logins.clone(), admin.public_url.clone()));
     tokio::spawn(crate::builds::keep_reading_revoked(pg, admin.http.clone()));
     let listener = tokio::net::TcpListener::bind(settings::env("LISTEN", "127.0.0.1:18081")).await?;
     eprintln!("admin: listening on {}", listener.local_addr()?);
@@ -65,6 +67,7 @@ pub async fn run(pg: PgPool) -> anyhow::Result<()> {
 
 pub fn public_url() -> String { settings::env("DWELL_PUBLIC_URL", "https://localhost:8443") }
 pub use factor::reset_second_factor;
+pub use channels::send_due;
 pub use logins::Reader;
 pub use team::{create_owner, invite_owner};
 
@@ -85,6 +88,9 @@ fn api() -> Router<Arc<Admin>> {
         .route("/api/me/providers/{id}", post(providers::connect).delete(providers::disconnect))
         .route("/api/me/agents", get(agents::list).post(agents::create))
         .route("/api/me/agents/{id}", delete(agents::remove))
+        .route("/api/channels", get(channels::list).post(channels::add))
+        .route("/api/channels/{id}", put(channels::change).delete(channels::remove))
+        .route("/api/channels/{id}/test", post(channels::test))
         .route("/api/providers", post(providers::add))
         .route("/api/providers/{id}", put(providers::change_secret).delete(providers::remove))
         .route("/api/apps", get(apps::list).post(apps::create))
@@ -113,6 +119,7 @@ fn api() -> Router<Arc<Admin>> {
         .route("/api/apps/{id}/fields", get(fields::list))
         .route("/api/apps/{id}/fields/{key}", put(fields::describe).delete(fields::forget))
         .route("/api/feedback", get(feedback::list))
+        .route("/api/feedback/ratings", get(feedback::ratings))
         .route("/api/apps/{id}/feedback/{item}", put(feedback::mark).delete(feedback::remove))
         .route("/api/reports", get(reports::overview))
         .route("/api/reports/usage", get(reports::usage))
