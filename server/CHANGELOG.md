@@ -1,3 +1,13 @@
+## 0.1.0-alpha.4 (2027-01-02)
+
+- docs: notifications for new feedback
+- feat(admin): charcoal background
+- feat(admin): new look with colour in the data, a graph for each key number and app
+- feat(admin): names of small countries, and a hint for development apps that count as live
+- feat(admin): live average rating of each app
+- feat(admin): set up Discord, ntfy or email for new feedback
+- feat(server): tell the team about new feedback, average ratings and the names of small countries
+
 ## 0.1.0-alpha.3 (2026-12-30)
 
 - fix(admin): the page title stays readable on a phone in development mode (#42)
