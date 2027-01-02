@@ -12,6 +12,8 @@ export type Member = Access & { id: number; name: string; email: string; must_ch
 export type TeamMember = Member & { second_factor: boolean };
 export type Build = { package: string; sha256: string; allowed: boolean; last_seen: string | null };
 export type Agent = { id: number; name: string; can_change: boolean; created_at: string; last_used: string | null };
+/** Where the team hears about new feedback. Its address and passwords never come back. */
+export type Channel = { id: string; kind: 'discord' | 'ntfy' | 'email'; name: string; paused: boolean; error: string; sent_at: string | null; waiting: number };
 export type Me = { member: Member; has_password: boolean; providers: number[]; second_factor: boolean; /** How many are left. */ recovery_codes: number };
 /** `path` draws the dark dots, one unit each, on a square of `size`. */
 export type FactorSetup = { secret: string; link: string; qr: { size: number; path: string } };
@@ -28,6 +30,9 @@ export type Kind = 'switch' | 'number' | 'text' | 'json';
 export type Control = Setting & { app: number; key: string; kind: Kind; version: number };
 export type Feedback = { app: number; id: string; kind: 'problem' | 'idea' | 'rating' | 'other'; score: number | null; message: string; platform: Platform; version: string; country: string; at: string; system: string; system_version: string; device: string; language: string };
 
+/** One line for each app, platform and score. Only the newest rating of each device counts. `recent`: from the last 30 days. */
+export type Rating = { app: number; platform: Platform; score: number; count: number; recent: number };
+
 export type Metric = 'people' | 'fresh' | 'visits' | 'time';
 /** `back`: percent of new people who returned after 1, 7 and 30 days. null: too early to know. Times are seconds. */
 export type Sum = Record<Metric, number> & { most_time: number; average_time: number; /** So many of the people are recognised on all their devices. */ signed_in: number; back: (number | null)[]; /** The same, but only on the platform they started on. */ back_same: (number | null)[]; before: Record<Metric, number> };
@@ -43,7 +48,8 @@ export type Usage = {
 /** A path lists what somebody used, in the order of the first time. */
 export type Path = { path: string[]; people: number };
 export type Devices = { people: { app: number; platform: Platform | ''; people: number }[]; platforms: Path[]; apps: Path[]; actions: { app: number; platform: Platform; name: string; people: number }[] };
-export type Places = { small: number; unknown: number; places: { place: string; people: number }[] };
+/** `small_places`: the countries with few people, only when asked with small=true. */
+export type Places = { small_places?: string[]; small: number; unknown: number; places: { place: string; people: number }[] };
 /** Platform '' means all of them. */
 export type EventPart = { platform: Platform | ''; people: number; times: number; before: { people: number; times: number }; days: { people: number[]; times: number[] } };
 export type EventNumbers = { days: string[]; everyone: number; all: EventPart; platforms: EventPart[]; /** The three most common values, when split by a custom field. */ values: { value: unknown; people: number; times: number; days: EventPart['days'] }[] };

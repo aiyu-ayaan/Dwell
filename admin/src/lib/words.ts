@@ -44,6 +44,9 @@ export function language(code: string): string {
   try { return LANGUAGE_NAMES.of(code) ?? code; } catch { return code; }
 }
 
+/** Named like an app for development, for example "Findex (dev)". Only a hint: what counts is the setting of the app. */
+export const looksDev = (name: string) => /\bdev(elopment)?\b/i.test(name);
+
 /** Percent more or less than before. Without anybody before there is nothing to compare with. */
 export const change = (now: number, before: number) => before ? Math.round((now - before) / before * 100) : null;
 
@@ -106,6 +109,7 @@ const CHANGES: Record<string, string> = {
   'member.join': 'Joined the team', 'member.create': 'Added a person', 'member.change': 'Changed what a person may do', 'member.remove': 'Removed a person', 'member.new-link': 'Made a new sign-in link', 'member.return': 'Came back with a new link',
   'invite.create': 'Invited a person', 'invite.cancel': 'Cancelled an invite', 'password.change': 'Changed their password', 'build.require': 'Started to block unknown Android builds', 'build.unrequire': 'Stopped blocking unknown Android builds', 'build.allow': 'Allowed an Android build', 'build.remove': 'Removed an Android build', 'agent.create': 'Connected an AI agent', 'agent.remove': 'Removed an AI agent',
   'second-factor.on': 'Switched on two-step sign-in', 'second-factor.off': 'Switched off two-step sign-in', 'second-factor.recovery': 'Used a recovery code', 'second-factor.new-codes': 'Made new recovery codes', 'second-factor.reset': 'Reset two-step sign-in', 'second-factor.command-line': 'Two-step sign-in was reset on the server',
+  'channel.create': 'Added a channel for new feedback', 'channel.pause': 'Paused a channel for new feedback', 'channel.resume': 'Let a channel for new feedback go on', 'channel.remove': 'Removed a channel for new feedback',
   'provider.add': 'Added a login service', 'provider.secret': 'Replaced the secret of a login service', 'provider.remove': 'Removed a login service', 'identity.connect': 'Connected a login service', 'identity.disconnect': 'Disconnected a login service',
 };
 export const sayChange = (action: string) => CHANGES[action] ?? action;
